@@ -245,39 +245,20 @@ function Main(
     );
 
     /*
-         * DRY RUN support (plan chapter 30: SAFE BUILD).
-         *
-         * Set the global variable ABE_DryRun = "1" (SetVar "ABE_DryRun" "1")
-         * to run ABE in report-only mode: it discovers the patch, inspects
-         * capabilities and validates, but does NOT store any groups. Useful
-         * to check a new patch before committing to a build.
-         */
-        const dryRun: boolean =
-            (GetVar(GlobalVars(), "ABE_DryRun") === "1");
+     * Build ABE Groups
+     * from discovered fixtures.
+     */
 
-        if (
-            dryRun
-        ) {
-            Echo(
-                "[ABE] DRY RUN - groups will NOT be built.",
-            );
+    const groups =
+        BuildGroups(
+            discovery,
+        );
 
-            Echo(
-                "[ABE] Unset ABE_DryRun to build.",
-            );
-        }
-        else {
-            const groups =
-                BuildGroups(
-                    discovery,
-                );
+    ReportGroups(
+        groups,
+    );
 
-            ReportGroups(
-                groups,
-            );
-        }
-
-        ShowConfigUI();
-    }
+    ShowConfigUI();
+}
 
 export = Main;

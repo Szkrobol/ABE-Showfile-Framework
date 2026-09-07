@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <GMA3 DataVersion="2.4.2.2">
-    <Plugin Name="ABE Showfile Framework" Guid="AA 4C 9A 3F 9E 12 47 6B 8D 5A 3F 7C E1 90 22 01" Author="ABE" Version="0.1.0.0" Path="ABE_Showfile">
-        <ComponentLua Name="[main_lua]" Guid="B7 F0 15 8A 6C 3D 42 91 A8 4E 90 12 D3 5F 8C 72" FileName="main.lua"/>
+    <Plugin Name="abe-showfile-framework" Version="0.1.0" Author="ABE" Path="/ABE_Showfile">
+        <ComponentLua Name="abe-showfile-framework" FileName="main.lua">
+        </ComponentLua>
     </Plugin>
 </GMA3>
