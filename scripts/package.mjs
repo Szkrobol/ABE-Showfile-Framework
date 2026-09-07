@@ -37,16 +37,19 @@ cpSync(source, target, {
 const xmlPath = `${target}/abe-showfile-framework.xml`;
 
 /*
- * MA3 UserPlugin XML is not produced correctly by the grandma3 tstl
- * plugin (it emits a bare <Plugin>). Write the proper <UserPlugin>
- * wrapper directly.
+ * MA3 UserPlugin XML — copied EXACTLY from the working reference plugin
+ * (TSZ Bump Stack, which runs on this console's MA3 2.4.2):
+ *   - <Plugin> (NOT <UserPlugin>)
+ *   - Guid attributes
+ *   - ComponentLua Name in square brackets "[main_lua]"
+ *   - Path relative to datapools/plugins (no leading slash)
  */
 const xmlContent =
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<GMA3 DataVersion="2.4.2.2">\n` +
-    `    <UserPlugin Name="ABE Showfile Framework" Version="0.1.0" Author="ABE">\n` +
-    `        <ComponentLua Name="Main" FileName="main.lua"/>\n` +
-    `    </UserPlugin>\n` +
+    `    <Plugin Name="ABE Showfile Framework" Guid="AA 4C 9A 3F 9E 12 47 6B 8D 5A 3F 7C E1 90 22 01" Author="ABE" Version="0.1.0.0" Path="ABE_Showfile">\n` +
+    `        <ComponentLua Name="[main_lua]" Guid="B7 F0 15 8A 6C 3D 42 91 A8 4E 90 12 D3 5F 8C 72" FileName="main.lua"/>\n` +
+    `    </Plugin>\n` +
     `</GMA3>\n`;
 
 writeFileSync(
