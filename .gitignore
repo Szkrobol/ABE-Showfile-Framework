@@ -1,0 +1,15 @@
+# Node
+node_modules/
+dist/
+
+# MCP server build
+ma3_MCP_Server/
+
+# Scratch / temp
+starter-temp/
+BASIC USTALENIA POCZATKOWE/
+ocr_out/
+
+# OS
+.DS_Store
+Thumbs.db

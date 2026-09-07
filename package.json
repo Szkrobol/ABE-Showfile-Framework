@@ -1,0 +1,26 @@
+{
+  "name": "abe-showfile-framework",
+  "version": "0.1.0",
+  "description": "ABE Showfile Framework for grandMA3",
+  "author": "ABE",
+  "license": "MIT",
+  "gma_version": "2.4.2.2",
+  "scripts": {
+    "build": "tstl",
+    "dev": "tstl --watch",
+    "package": "npm run build && node scripts/package.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.4.1",
+    "@typescript-to-lua/language-extensions": "^1.19.0",
+    "grandma3-tstl-plugin": "^0.7.1",
+    "grandma3-types": "^0.11.0",
+    "lua-types": "^2.14.1",
+    "typescript": "^6.0.2",
+    "typescript-to-lua": "^1.36.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "dotenv": "^17.4.2"
+  }
+}
