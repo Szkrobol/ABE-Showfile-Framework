@@ -74,51 +74,116 @@ function CreateGroupingModel(
 /*
  * Build the list of subfixture addresses for a discovered fixture.
  *
- * If the runtime object exposes children (cells / instances) we rebuild
- * one ABESubFixture per cell. Addresses follow the MA3 command line
- * convention:
- *   - single-cell fixture  ->  "1001"
- *   - multi-cell fixture   ->  "1001.1", "1001.2", ...
+ * In grandMA3, subfixtures of a fixture are enumerated with the global
+ * functions GetSubfixtureCount() / GetSubfixture(i), NOT by indexing the
+ * fixture object (fixture[1], fixture[2], ...). Each SubFixture object
+ * exposes a `no` / `fid` property.
  *
- * When no children are reported we assume a single-cell fixture.
+ * We scan the whole patch once and count how many subfixtures share the
+ * fixture number; those are the cells of this fixture.
  */
 function BuildSubfixtures(
     fixtureHandle: any,
     number: number,
 ): ABESubFixture[] {
     const subfixtures: ABESubFixture[] = [];
-    const children: any[] =
-        GetObjectChildren(
-            fixtureHandle,
-        );
 
-    if (
-        children.length > 0
-    ) {
-        /*
-         * Multi-instance: address each cell individually so pixel /
-         * instance groups can be built.
-         */
-        for (
-            let i = 0;
-            i < children.length;
-            i++
-        ) {
-            subfixtures.push({
-                cell: i + 1,
-                parentNumber: number,
-                address:
-                    String(number) +
-                    "." +
-                    String(i + 1),
-            });
-        }
+    /*
+     * Get the subfixture count for this fixture.
+     * GetSubfixture(i) enumerates ALL subfixtures in the patch; we count
+     * how many share our fixture number.
+     */
+    let total: number = 0;
+
+    try {
+        total = GetSubfixtureCount();
     }
-    else {
+    catch (err) {
+        total = 0;
+    }
+
+    if (total <= 0) {
+        /* No subfixtures at all: single-cell fixture. */
         subfixtures.push({
             cell: 1,
             parentNumber: number,
             address: String(number),
+        });
+
+        return subfixtures;
+    }
+
+    let matched: number = 0;
+
+    for (
+        let i = 0;
+        i < total;
+        i++
+    ) {
+        let sf: any = null;
+
+        try {
+            sf = GetSubfixture(i);
+        }
+        catch (err) {
+            sf = null;
+        }
+
+        if (sf == null) {
+            continue;
+        }
+
+        /* What fixture does this subfixture belong to? */
+        let sfNumber: unknown = null;
+
+        try {
+            sfNumber = (sf as any).no;
+        }
+        catch (err) {
+            sfNumber = null;
+        }
+
+        /*
+         * The `no` of a subfixture is the fixture number it belongs to.
+         * For multi-cell fixtures, all cells share the same `no`.
+         */
+        if (
+            typeof sfNumber === "number" &&
+            sfNumber === number
+        ) {
+            matched++;
+        }
+    }
+
+    if (
+        matched <= 1
+    ) {
+        /* Single cell (normal fixture). */
+        subfixtures.push({
+            cell: 1,
+            parentNumber: number,
+            address: String(number),
+        });
+
+        return subfixtures;
+    }
+
+    /*
+     * Multi-cell: build one group per cell. MA3 addresses a subfixture
+     * on the command line as "<fixture>.<cell>".
+     */
+    for (
+        let cell = 1;
+        cell <= matched;
+        cell++
+    ) {
+        subfixtures.push({
+            cell,
+            parentNumber: number,
+            address:
+                String(number) +
+                "." +
+                String(cell),
         });
     }
 

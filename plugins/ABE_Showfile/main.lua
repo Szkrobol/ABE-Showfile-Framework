@@ -3995,25 +3995,84 @@ local function CreateGroupingModel(zone)
 end
 local function BuildSubfixtures(fixtureHandle, number)
     local subfixtures = {}
-    local children = GetObjectChildren(fixtureHandle)
-    if #children > 0 then
-        do
-            local i = 0
-            while i < #children do
-                subfixtures[#subfixtures + 1] = {
-                    cell = i + 1,
-                    parentNumber = number,
-                    address = (tostring(number) .. ".") .. tostring(i + 1)
-                }
-                i = i + 1
-            end
+    local total = 0
+    do
+        local function ____catch(err)
+            total = 0
         end
-    else
+        local ____try, ____hasReturned = pcall(function()
+            total = GetSubfixtureCount()
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    if total <= 0 then
         subfixtures[#subfixtures + 1] = {
             cell = 1,
             parentNumber = number,
             address = tostring(number)
         }
+        return subfixtures
+    end
+    local matched = 0
+    do
+        local i = 0
+        while i < total do
+            do
+                local sf = nil
+                do
+                    local function ____catch(err)
+                        sf = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        sf = GetSubfixture(i)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                if sf == nil then
+                    goto __continue8
+                end
+                local sfNumber = nil
+                do
+                    local function ____catch(err)
+                        sfNumber = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        sfNumber = sf.no
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                if type(sfNumber) == "number" and sfNumber == number then
+                    matched = matched + 1
+                end
+            end
+            ::__continue8::
+            i = i + 1
+        end
+    end
+    if matched <= 1 then
+        subfixtures[#subfixtures + 1] = {
+            cell = 1,
+            parentNumber = number,
+            address = tostring(number)
+        }
+        return subfixtures
+    end
+    do
+        local cell = 1
+        while cell <= matched do
+            subfixtures[#subfixtures + 1] = {
+                cell = cell,
+                parentNumber = number,
+                address = (tostring(number) .. ".") .. tostring(cell)
+            }
+            cell = cell + 1
+        end
     end
     return subfixtures
 end
@@ -4062,13 +4121,13 @@ local function DiscoverZone(fixturesHandle, zone)
             do
                 local fixture = DiscoverFixture(zone, children[i + 1])
                 if fixture == nil then
-                    goto __continue15
+                    goto __continue25
                 end
                 discoveredFixtures[#discoveredFixtures + 1] = fixture
                 zoneSubfixtures = zoneSubfixtures + fixture.subfixtureCount
                 Echo(((((((("[ABE] " .. zone.key) .. " fixture: ") .. tostring(fixture.number)) .. " ") .. fixture.name) .. " (") .. tostring(fixture.subfixtureCount)) .. " cells)")
             end
-            ::__continue15::
+            ::__continue25::
             i = i + 1
         end
     end
