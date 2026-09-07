@@ -3822,8 +3822,43 @@ return ____exports
 local ____lualib = require("lualib_bundle")
 local __TS__StringTrim = ____lualib.__TS__StringTrim
 local ____exports = {}
-local function AddIssue(issues, severity, zone, message)
+local AddIssue, ValidateZoneCapabilities
+function AddIssue(issues, severity, zone, message)
     issues[#issues + 1] = {severity = severity, zoneId = zone.zone.id, zoneKey = zone.zone.key, message = message}
+end
+function ValidateZoneCapabilities(zone, issues)
+    if #zone.fixtures == 0 then
+        AddIssue(issues, "WARNING", zone, "Zone has no fixtures.")
+        return
+    end
+    local hasDimmer = false
+    local hasColor = false
+    local hasPanTilt = false
+    do
+        local i = 0
+        while i < #zone.fixtures do
+            local fixture = zone.fixtures[i + 1]
+            if fixture.capabilities.dimmer then
+                hasDimmer = true
+            end
+            if fixture.capabilities.color then
+                hasColor = true
+            end
+            if fixture.capabilities.pan or fixture.capabilities.tilt then
+                hasPanTilt = true
+            end
+            i = i + 1
+        end
+    end
+    if not hasDimmer then
+        AddIssue(issues, "WARNING", zone, "No fixture with DIMMER capability.")
+    end
+    if not hasColor then
+        AddIssue(issues, "WARNING", zone, "No fixture with COLOR capability.")
+    end
+    if not hasPanTilt then
+        AddIssue(issues, "WARNING", zone, "No fixture with PAN/TILT capability.")
+    end
 end
 local function ValidateGrouping(zone, issues)
     local expectedNumber = zone.zone.start
@@ -3919,6 +3954,7 @@ local function ValidateZone(zone, issues)
         end
     end
     ValidateDuplicateNumbers(zone, issues)
+    ValidateZoneCapabilities(zone, issues)
 end
 function ____exports.ValidateDiscovery(discovery)
     local issues = {}
@@ -4781,8 +4817,17 @@ local function Main(displayHandle, args)
         return
     end
     ReportDiscovery(discovery)
-    local groups = BuildGroups(discovery)
-    ReportGroups(groups)
+    local dryRun = GetVar(
+        GlobalVars(),
+        "ABE_DryRun"
+    ) == "1"
+    if dryRun then
+        Echo("[ABE] DRY RUN - groups will NOT be built.")
+        Echo("[ABE] Unset ABE_DryRun to build.")
+    else
+        local groups = BuildGroups(discovery)
+        ReportGroups(groups)
+    end
     ShowConfigUI()
 end
 local ____exports = Main
