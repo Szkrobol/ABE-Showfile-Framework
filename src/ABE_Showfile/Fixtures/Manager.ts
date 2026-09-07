@@ -12,6 +12,10 @@ import {
     GetFixtureNumber,
 } from "./Numbers";
 
+import {
+    CreateEmptyCapabilities,
+} from "./Types";
+
 
 export function CreateGroupingFixture(
     zone: ABEZone,
@@ -45,18 +49,40 @@ export function CreateFixture(
     }
 
     return {
-        number:
-            GetFixtureNumber(
-                zone,
-                offset,
-            ),
+            number:
+                GetFixtureNumber(
+                    zone,
+                    offset,
+                ),
 
-        name:
-            cleanName,
+            name:
+                cleanName,
 
-        zone,
+            zone,
 
-        parentNumber:
-            GetGroupingFixtureNumber(zone),
-    };
-}
+            parentNumber:
+                GetGroupingFixtureNumber(zone),
+
+            subfixtures: [
+                {
+                    cell: 1,
+                    parentNumber:
+                        GetGroupingFixtureNumber(zone),
+                    address:
+                        String(
+                            GetFixtureNumber(
+                                zone,
+                                offset,
+                            ),
+                        ),
+                },
+            ],
+
+            subfixtureCount: 1,
+
+            capabilities:
+                CreateEmptyCapabilities(),
+
+            channelCount: 0,
+        };
+    }

@@ -222,10 +222,132 @@ export function GetPatchedFixtureName(
 }
 
 
+/*
+ * ---------------------------------------------------------------------------
+ * Subfixture / children helpers (defensive, MA3-version tolerant).
+ * ---------------------------------------------------------------------------
+ */
+
+/*
+ * Number of direct children of an object.
+ * MA3 objects expose :Count(); we fall back to iterating numerically.
+ */
+export function GetObjectChildCount(
+    obj: any,
+): number {
+    if (
+        obj == null
+    ) {
+        return 0;
+    }
+
+    try {
+        const fn: unknown =
+            (obj as any).Count;
+
+        if (
+            typeof fn === "function"
+        ) {
+            const result: any =
+                (obj as any).Count();
+
+            if (
+                typeof result === "number" &&
+                Number.isInteger(result)
+            ) {
+                return result;
+            }
+        }
+    }
+    catch (err) {
+        // ignore
+    }
+
+    /*
+     * Fallback: scan numerically. A child present at index N implies
+     * the object exposes children that way.
+     */
+    let count: number = 0;
+    let index: number = 1;
+
+    while (true) {
+        try {
+            const child: any =
+                (obj as any)[index];
+
+            if (
+                child == null
+            ) {
+                break;
+            }
+
+            count++;
+            index++;
+        }
+        catch (err) {
+            break;
+        }
+    }
+
+    return count;
+}
+
+
+/*
+ * Return every direct child of an object as a flat array.
+ * Iterates numerically (obj[1], obj[2], ...) which is how grandMA3
+ * exposes fixture children / subfixtures.
+ */
+export function GetObjectChildren(
+    obj: any,
+): any[] {
+    const result: any[] = [];
+
+    if (
+        obj == null
+    ) {
+        return result;
+    }
+
+    let index: number = 1;
+
+    while (true) {
+        let child: any = null;
+
+        try {
+            child = (obj as any)[index];
+        }
+        catch (err) {
+            break;
+        }
+
+        if (
+            child == null
+        ) {
+            break;
+        }
+
+        result.push(child);
+        index++;
+    }
+
+    return result;
+}
+
+
+/*
+ * True when the object exposes at least one child that is not itself.
+ * Used to decide whether a fixture is multi-instance / has subfixtures.
+ */
+export function HasChildren(
+    obj: any,
+): boolean {
+    return GetObjectChildCount(obj) > 0;
+}
+
 export function DebugPatchFixtures(
     fixtures: any,
 ): void {
-
     Echo(
         "[ABE] ================================",
     );
