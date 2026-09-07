@@ -3996,6 +3996,66 @@ local function CreateGroupingModel(zone)
         zone = zone
     }
 end
+function ____exports.DebugSubfixtures()
+    local total = 0
+    do
+        local function ____catch(err)
+            total = 0
+        end
+        local ____try, ____hasReturned = pcall(function()
+            total = GetSubfixtureCount()
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    Echo("[ABE] DEBUG GetSubfixtureCount() = " .. tostring(total))
+    local limit = total > 12 and 12 or total
+    do
+        local i = 0
+        while i < limit do
+            do
+                local sf = nil
+                local ok = true
+                do
+                    local function ____catch(err)
+                        ok = false
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        sf = GetSubfixture(i)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                if not ok or sf == nil then
+                    goto __continue7
+                end
+                local noMsg = "?"
+                local nameMsg = "?"
+                local fidMsg = "?"
+                do
+                    pcall(function()
+                        noMsg = tostring(sf.no)
+                    end)
+                end
+                do
+                    pcall(function()
+                        nameMsg = tostring(sf.name)
+                    end)
+                end
+                do
+                    pcall(function()
+                        fidMsg = tostring(sf.fid)
+                    end)
+                end
+                Echo((((((("[ABE] SFixture " .. tostring(i)) .. "  no=") .. noMsg) .. "  name=") .. nameMsg) .. "  fid=") .. fidMsg)
+            end
+            ::__continue7::
+            i = i + 1
+        end
+    end
+end
 local function BuildSubfixtures(fixtureHandle, number)
     local subfixtures = {}
     local total = 0
@@ -4036,7 +4096,7 @@ local function BuildSubfixtures(fixtureHandle, number)
                     end
                 end
                 if sf == nil then
-                    goto __continue8
+                    goto __continue19
                 end
                 local sfNumber = nil
                 do
@@ -4054,7 +4114,7 @@ local function BuildSubfixtures(fixtureHandle, number)
                     matched = matched + 1
                 end
             end
-            ::__continue8::
+            ::__continue19::
             i = i + 1
         end
     end
@@ -4124,13 +4184,13 @@ local function DiscoverZone(fixturesHandle, zone)
             do
                 local fixture = DiscoverFixture(zone, children[i + 1])
                 if fixture == nil then
-                    goto __continue25
+                    goto __continue36
                 end
                 discoveredFixtures[#discoveredFixtures + 1] = fixture
                 zoneSubfixtures = zoneSubfixtures + fixture.subfixtureCount
                 Echo(((((((("[ABE] " .. zone.key) .. " fixture: ") .. tostring(fixture.number)) .. " ") .. fixture.name) .. " (") .. tostring(fixture.subfixtureCount)) .. " cells)")
             end
-            ::__continue25::
+            ::__continue36::
             i = i + 1
         end
     end
@@ -4279,18 +4339,21 @@ return ____exports
  end,
 ["ABE_Showfile.Groups.Numbers"] = function(...) 
 local ____exports = {}
-____exports.GROUP_ROLE_ALL = 0
-____exports.GROUP_ROLE_OUTER = 1
-____exports.GROUP_ROLE_INNER = 2
-____exports.GROUP_ROLE_CENTER = 3
-____exports.GROUP_ROLE_ODD = 4
-____exports.GROUP_ROLE_EVEN = 5
+____exports.GROUP_ROLE_GRID = 0
+____exports.GROUP_ROLE_LINEAR = 1
+____exports.GROUP_ROLE_SYM = 2
+____exports.GROUP_ROLE_SPECIAL_1 = 3
+____exports.GROUP_ROLE_SPECIAL_2 = 4
 ____exports.GROUP_PIXEL_START = 10
+____exports.GROUP_RING_START = 100
 function ____exports.GetZoneGroupNumber(zone, roleOffset)
     return zone.start + roleOffset
 end
 function ____exports.GetPixelGroupNumber(zone, pixelIndex)
     return zone.start + ____exports.GROUP_PIXEL_START + pixelIndex
+end
+function ____exports.GetRingGroupNumber(zone, ringIndex)
+    return zone.start + ____exports.GROUP_RING_START + ringIndex
 end
 return ____exports
  end,
@@ -4299,12 +4362,11 @@ local ____lualib = require("lualib_bundle")
 local __TS__StringCharAt = ____lualib.__TS__StringCharAt
 local ____exports = {}
 local ____Numbers = require("ABE_Showfile.Groups.Numbers")
-local GROUP_ROLE_ALL = ____Numbers.GROUP_ROLE_ALL
-local GROUP_ROLE_OUTER = ____Numbers.GROUP_ROLE_OUTER
-local GROUP_ROLE_INNER = ____Numbers.GROUP_ROLE_INNER
-local GROUP_ROLE_CENTER = ____Numbers.GROUP_ROLE_CENTER
-local GROUP_ROLE_ODD = ____Numbers.GROUP_ROLE_ODD
-local GROUP_ROLE_EVEN = ____Numbers.GROUP_ROLE_EVEN
+local GROUP_ROLE_GRID = ____Numbers.GROUP_ROLE_GRID
+local GROUP_ROLE_LINEAR = ____Numbers.GROUP_ROLE_LINEAR
+local GROUP_ROLE_SYM = ____Numbers.GROUP_ROLE_SYM
+local GROUP_ROLE_SPECIAL_1 = ____Numbers.GROUP_ROLE_SPECIAL_1
+local GROUP_ROLE_SPECIAL_2 = ____Numbers.GROUP_ROLE_SPECIAL_2
 local GetZoneGroupNumber = ____Numbers.GetZoneGroupNumber
 local GetPixelGroupNumber = ____Numbers.GetPixelGroupNumber
 local function EscapeCommandString(value)
@@ -4366,180 +4428,87 @@ local function StoreGroup(group, selection)
     Echo(("[ABE] Group " .. tostring(group.number)) .. " stored.")
     return true
 end
-local function SelectAll(fixtures)
-    return fixtures
+local function StoreEmptyGroup(group)
+    local escapedName = EscapeCommandString(group.name)
+    Echo(((("[ABE] Creating empty Group " .. tostring(group.number)) .. " ") .. group.name) .. " (placeholder)")
+    Cmd("ClearAll")
+    Cmd(((("Store Group " .. tostring(group.number)) .. " \"") .. escapedName) .. "\" /Overwrite")
+    Cmd("ClearAll")
+    Echo(("[ABE] Empty Group " .. tostring(group.number)) .. " stored.")
+    return true
 end
-local function SelectOuter(fixtures)
-    if #fixtures <= 1 then
-        return fixtures
-    end
-    return {fixtures[1], fixtures[#fixtures]}
-end
-local function SelectInner(fixtures)
-    if #fixtures <= 2 then
-        return {}
-    end
-    local result = {}
-    do
-        local i = 1
-        while i < #fixtures - 1 do
-            result[#result + 1] = fixtures[i + 1]
-            i = i + 1
-        end
-    end
-    return result
-end
-local function SelectCenter(fixtures)
-    if #fixtures == 0 then
-        return {}
-    end
-    local mid = math.floor(#fixtures / 2)
-    if #fixtures % 2 == 1 then
-        return {fixtures[mid + 1]}
-    end
-    return {fixtures[mid], fixtures[mid + 1]}
-end
-local function SelectOdd(fixtures)
-    local result = {}
-    do
-        local i = 0
-        while i < #fixtures do
-            if i % 2 == 0 then
-                result[#result + 1] = fixtures[i + 1]
-            end
-            i = i + 1
-        end
-    end
-    return result
-end
-local function SelectEven(fixtures)
-    local result = {}
-    do
-        local i = 0
-        while i < #fixtures do
-            if i % 2 == 1 then
-                result[#result + 1] = fixtures[i + 1]
-            end
-            i = i + 1
-        end
-    end
-    return result
-end
-local function GetStructuralSelection(fixtures, role)
-    repeat
-        local ____switch37 = role
-        local ____cond37 = ____switch37 == "OUTER"
-        if ____cond37 then
-            return SelectOuter(fixtures)
-        end
-        ____cond37 = ____cond37 or ____switch37 == "INNER"
-        if ____cond37 then
-            return SelectInner(fixtures)
-        end
-        ____cond37 = ____cond37 or ____switch37 == "CENTER"
-        if ____cond37 then
-            return SelectCenter(fixtures)
-        end
-        ____cond37 = ____cond37 or ____switch37 == "ODD"
-        if ____cond37 then
-            return SelectOdd(fixtures)
-        end
-        ____cond37 = ____cond37 or ____switch37 == "EVEN"
-        if ____cond37 then
-            return SelectEven(fixtures)
-        end
-        ____cond37 = ____cond37 or ____switch37 == "ALL"
-        do
-            return SelectAll(fixtures)
-        end
-    until true
-end
-local function GetRoleOffset(role)
-    repeat
-        local ____switch39 = role
-        local ____cond39 = ____switch39 == "OUTER"
-        if ____cond39 then
-            return GROUP_ROLE_OUTER
-        end
-        ____cond39 = ____cond39 or ____switch39 == "INNER"
-        if ____cond39 then
-            return GROUP_ROLE_INNER
-        end
-        ____cond39 = ____cond39 or ____switch39 == "CENTER"
-        if ____cond39 then
-            return GROUP_ROLE_CENTER
-        end
-        ____cond39 = ____cond39 or ____switch39 == "ODD"
-        if ____cond39 then
-            return GROUP_ROLE_ODD
-        end
-        ____cond39 = ____cond39 or ____switch39 == "EVEN"
-        if ____cond39 then
-            return GROUP_ROLE_EVEN
-        end
-        ____cond39 = ____cond39 or ____switch39 == "ALL"
-        do
-            return GROUP_ROLE_ALL
-        end
-    until true
-end
-local function CreateGroupModel(zone, number, name, fixtures, role, cell)
+local function CreateGroupModel(zone, number, name, fixtures, role, cell, ring)
     return {
         number = number,
         name = name,
         zone = zone,
         fixtures = fixtures,
         role = role,
-        cell = cell
+        cell = cell,
+        ring = ring
     }
 end
-local function BuildZoneStructuralGroups(discoveredZone, groups)
+local function MakeBaseGroup(zone, role, roleOffset, fixtures, suffix)
+    return CreateGroupModel(
+        zone,
+        GetZoneGroupNumber(zone, roleOffset),
+        (zone.name .. " ") .. suffix,
+        fixtures,
+        role
+    )
+end
+local function BuildZoneBaseGroups(discoveredZone, groups)
     local zone = discoveredZone.zone
     local fixtures = discoveredZone.fixtures
     if #fixtures == 0 then
         return
     end
-    local roles = {
-        "ALL",
-        "OUTER",
-        "INNER",
-        "CENTER",
-        "ODD",
-        "EVEN"
-    }
-    do
-        local r = 0
-        while r < #roles do
-            do
-                local role = roles[r + 1]
-                local selected = GetStructuralSelection(fixtures, role)
-                if role == "ALL" and #selected == 0 then
-                    goto __continue44
-                end
-                local number = GetZoneGroupNumber(
-                    zone,
-                    GetRoleOffset(role)
-                )
-                local name = role == "ALL" and zone.name or (zone.name .. " ") .. role
-                local group = CreateGroupModel(
-                    zone,
-                    number,
-                    name,
-                    selected,
-                    role
-                )
-                groups[#groups + 1] = group
-                if #selected > 0 then
-                    StoreGroup(
-                        group,
-                        GetFixtureSelection(selected)
-                    )
-                end
-            end
-            ::__continue44::
-            r = r + 1
-        end
-    end
+    local allSelection = GetFixtureSelection(fixtures)
+    local gridGroup = MakeBaseGroup(
+        zone,
+        "GRID",
+        GROUP_ROLE_GRID,
+        fixtures,
+        "GRID"
+    )
+    groups[#groups + 1] = gridGroup
+    StoreGroup(gridGroup, allSelection)
+    local linearGroup = MakeBaseGroup(
+        zone,
+        "LINEAR",
+        GROUP_ROLE_LINEAR,
+        fixtures,
+        "LINEAR"
+    )
+    groups[#groups + 1] = linearGroup
+    StoreGroup(linearGroup, allSelection)
+    local symGroup = MakeBaseGroup(
+        zone,
+        "SYM",
+        GROUP_ROLE_SYM,
+        fixtures,
+        "SYM"
+    )
+    groups[#groups + 1] = symGroup
+    StoreGroup(symGroup, allSelection)
+    local special1 = MakeBaseGroup(
+        zone,
+        "SPECIAL_1",
+        GROUP_ROLE_SPECIAL_1,
+        {},
+        "SPECJALNE 1"
+    )
+    groups[#groups + 1] = special1
+    StoreEmptyGroup(special1)
+    local special2 = MakeBaseGroup(
+        zone,
+        "SPECIAL_2",
+        GROUP_ROLE_SPECIAL_2,
+        {},
+        "SPECJALNE 2"
+    )
+    groups[#groups + 1] = special2
+    StoreEmptyGroup(special2)
 end
 local function BuildZonePixelGroups(discoveredZone, groups)
     local zone = discoveredZone.zone
@@ -4551,7 +4520,7 @@ local function BuildZonePixelGroups(discoveredZone, groups)
             do
                 local fixture = fixtures[i + 1]
                 if fixture.subfixtureCount <= 1 then
-                    goto __continue49
+                    goto __continue25
                 end
                 do
                     local cell = 1
@@ -4562,7 +4531,7 @@ local function BuildZonePixelGroups(discoveredZone, groups)
                             local selection = GetCellSelection(fixture, cell)
                             if #selection == 0 then
                                 pixelIndex = pixelIndex + 1
-                                goto __continue52
+                                goto __continue28
                             end
                             local group = CreateGroupModel(
                                 zone,
@@ -4576,12 +4545,12 @@ local function BuildZonePixelGroups(discoveredZone, groups)
                             StoreGroup(group, selection)
                             pixelIndex = pixelIndex + 1
                         end
-                        ::__continue52::
+                        ::__continue28::
                         cell = cell + 1
                     end
                 end
             end
-            ::__continue49::
+            ::__continue25::
             i = i + 1
         end
     end
@@ -4595,7 +4564,7 @@ function ____exports.BuildGroups(discovery)
         local i = 0
         while i < #discovery.zones do
             local discoveredZone = discovery.zones[i + 1]
-            BuildZoneStructuralGroups(discoveredZone, groups)
+            BuildZoneBaseGroups(discoveredZone, groups)
             BuildZonePixelGroups(discoveredZone, groups)
             i = i + 1
         end
@@ -4726,6 +4695,7 @@ local SetupConfigCallbacks = ____Core.SetupConfigCallbacks
 local ____Discovery = require("ABE_Showfile.Fixtures.Discovery")
 local DiscoverPatch = ____Discovery.DiscoverPatch
 local GetZoneSubfixtureCount = ____Discovery.GetZoneSubfixtureCount
+local DebugSubfixtures = ____Discovery.DebugSubfixtures
 local ____Groups = require("ABE_Showfile.Groups.index")
 local BuildGroups = ____Groups.BuildGroups
 local pluginArgs = {...}
@@ -4837,6 +4807,14 @@ local function Main(displayHandle, args)
     Echo("ABE SHOWFILE")
     Echo("=====================================")
     SetupConfigCallbacks(signalTable, pluginComponent)
+    local dbg = GetVar(
+        GlobalVars(),
+        "ABE_Debug"
+    )
+    if dbg == "1" then
+        Echo("[ABE] DEBUG subfixture probe ON")
+        DebugSubfixtures()
+    end
     local discovery = DiscoverPatch()
     if discovery == nil then
         Echo("[ABE] Patch discovery failed.")

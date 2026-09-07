@@ -6,6 +6,7 @@ import {
 import {
     DiscoverPatch,
     GetZoneSubfixtureCount,
+    DebugSubfixtures,
 } from "./Fixtures/Discovery";
 
 import {
@@ -217,9 +218,25 @@ function Main(
     );
 
     SetupConfigCallbacks(
-        signalTable,
-        pluginComponent,
-    );
+            signalTable,
+            pluginComponent,
+        );
+
+        /*
+         * DEBIG mode: print raw subfixture data so we can see exactly how
+         * the console exposes instances.
+         *   SetVar $ABE_Debug "1"
+         */
+        const dbg: string | undefined =
+            GetVar(GlobalVars(), "ABE_Debug");
+
+        if (dbg === "1") {
+            Echo(
+                "[ABE] DEBUG subfixture probe ON",
+            );
+
+            DebugSubfixtures();
+        }
 
     /*
      * Read existing MA3 patch

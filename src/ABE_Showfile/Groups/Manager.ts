@@ -21,12 +21,11 @@ import {
 } from "./Types";
 
 import {
-    GROUP_ROLE_ALL,
-    GROUP_ROLE_OUTER,
-    GROUP_ROLE_INNER,
-    GROUP_ROLE_CENTER,
-    GROUP_ROLE_ODD,
-    GROUP_ROLE_EVEN,
+    GROUP_ROLE_GRID,
+    GROUP_ROLE_LINEAR,
+    GROUP_ROLE_SYM,
+    GROUP_ROLE_SPECIAL_1,
+    GROUP_ROLE_SPECIAL_2,
     GetZoneGroupNumber,
     GetPixelGroupNumber,
 } from "./Numbers";
@@ -67,7 +66,7 @@ function EscapeCommandString(
 /*
  * Selection of whole fixtures. Selecting a fixture by its number on the
  * MA3 command line automatically covers every subfixture / cell of it,
- * so multi-instance fixtures land completely in the ALL group.
+ * so multi-instance fixtures land completely in the base groups.
  */
 function GetFixtureSelection(
     fixtures: ABEFixture[],
@@ -190,172 +189,48 @@ function StoreGroup(
 
 
 /*
- * ---------------------------------------------------------------------------
- * Structural selections (by position in the zone fixture list)
- * ---------------------------------------------------------------------------
+ * Store an EMPTY group (placeholder). MA3 allows storing an empty group
+ * by name so the user can fill it manually.
  */
-
-function SelectAll(
-    fixtures: ABEFixture[],
-): ABEFixture[] {
-    return fixtures;
-}
-
-
-function SelectOuter(
-    fixtures: ABEFixture[],
-): ABEFixture[] {
-    if (
-        fixtures.length <= 1
-    ) {
-        return fixtures;
-    }
-
-    return [
-        fixtures[0],
-        fixtures[fixtures.length - 1],
-    ];
-}
-
-
-function SelectInner(
-    fixtures: ABEFixture[],
-): ABEFixture[] {
-    if (
-        fixtures.length <= 2
-    ) {
-        return [];
-    }
-
-    const result: ABEFixture[] = [];
-
-    for (
-        let i = 1;
-        i < fixtures.length - 1;
-        i++
-    ) {
-        result.push(fixtures[i]);
-    }
-
-    return result;
-}
-
-
-function SelectCenter(
-    fixtures: ABEFixture[],
-): ABEFixture[] {
-    if (
-        fixtures.length === 0
-    ) {
-        return [];
-    }
-
-    const mid: number =
-        Math.floor(
-            fixtures.length / 2,
+function StoreEmptyGroup(
+    group: ABEGroup,
+): boolean {
+    const escapedName =
+        EscapeCommandString(
+            group.name,
         );
 
-    if (
-        fixtures.length % 2 === 1
-    ) {
-        return [
-            fixtures[mid],
-        ];
-    }
+    Echo(
+        "[ABE] Creating empty Group " +
+        String(group.number) +
+        " " +
+        group.name +
+        " (placeholder)",
+    );
 
-    return [
-        fixtures[mid - 1],
-        fixtures[mid],
-    ];
-}
+    Cmd(
+        "ClearAll",
+    );
 
+    Cmd(
+        "Store Group " +
+        String(group.number) +
+        ' "' +
+        escapedName +
+        '" /Overwrite',
+    );
 
-function SelectOdd(
-    fixtures: ABEFixture[],
-): ABEFixture[] {
-    const result: ABEFixture[] = [];
+    Cmd(
+        "ClearAll",
+    );
 
-    for (
-        let i = 0;
-        i < fixtures.length;
-        i++
-    ) {
-        if (
-            i % 2 === 0
-        ) {
-            result.push(fixtures[i]);
-        }
-    }
+    Echo(
+        "[ABE] Empty Group " +
+        String(group.number) +
+        " stored.",
+    );
 
-    return result;
-}
-
-
-function SelectEven(
-    fixtures: ABEFixture[],
-): ABEFixture[] {
-    const result: ABEFixture[] = [];
-
-    for (
-        let i = 0;
-        i < fixtures.length;
-        i++
-    ) {
-        if (
-            i % 2 === 1
-        ) {
-            result.push(fixtures[i]);
-        }
-    }
-
-    return result;
-}
-
-
-function GetStructuralSelection(
-    fixtures: ABEFixture[],
-    role: ABEGroupRole,
-): ABEFixture[] {
-    switch (
-        role
-    ) {
-        case "OUTER":
-            return SelectOuter(fixtures);
-        case "INNER":
-            return SelectInner(fixtures);
-        case "CENTER":
-            return SelectCenter(fixtures);
-        case "ODD":
-            return SelectOdd(fixtures);
-        case "EVEN":
-            return SelectEven(fixtures);
-        case "ALL":
-        default:
-            return SelectAll(fixtures);
-    }
-}
-
-
-function GetRoleOffset(
-    role: ABEGroupRole,
-): number {
-    switch (
-        role
-    ) {
-        case "OUTER":
-            return GROUP_ROLE_OUTER;
-        case "INNER":
-            return GROUP_ROLE_INNER;
-        case "CENTER":
-            return GROUP_ROLE_CENTER;
-        case "ODD":
-            return GROUP_ROLE_ODD;
-        case "EVEN":
-            return GROUP_ROLE_EVEN;
-        case "ALL":
-        default:
-            return GROUP_ROLE_ALL;
-    }
+    return true;
 }
 
 
@@ -366,6 +241,7 @@ function CreateGroupModel(
     fixtures: ABEFixture[],
     role: ABEGroupRole,
     cell?: number,
+    ring?: number,
 ): ABEGroup {
     return {
         number,
@@ -374,15 +250,37 @@ function CreateGroupModel(
         fixtures,
         role,
         cell,
+        ring,
     };
 }
 
 
 /*
- * Build and store the base groups of one zone: ALL plus the structural
- * selections OUTER / INNER / CENTER / ODD / EVEN.
+ * Base group factories. GRID / LINEAR / SYM all select the whole zone so
+ * they start (the user refines the grid / symmetry / layout manually in
+ * MA3). SPECIAL_1 / 2 are empty placeholders.
  */
-function BuildZoneStructuralGroups(
+function MakeBaseGroup(
+    zone: ABEZone,
+    role: ABEGroupRole,
+    roleOffset: number,
+    fixtures: ABEFixture[],
+    suffix: string,
+): ABEGroup {
+    return CreateGroupModel(
+        zone,
+        GetZoneGroupNumber(
+            zone,
+            roleOffset,
+        ),
+        zone.name + " " + suffix,
+        fixtures,
+        role,
+    );
+}
+
+
+function BuildZoneBaseGroups(
     discoveredZone: ABEDiscoveredZone,
     groups: ABEGroup[],
 ): void {
@@ -398,74 +296,74 @@ function BuildZoneStructuralGroups(
         return;
     }
 
-    const roles: ABEGroupRole[] = [
-        "ALL",
-        "OUTER",
-        "INNER",
-        "CENTER",
-        "ODD",
-        "EVEN",
-    ];
+    /*
+     * GRID / LINEAR / SYM point at the whole zone selection.
+     */
+    const allSelection: string =
+        GetFixtureSelection(fixtures);
 
-    for (
-        let r = 0;
-        r < roles.length;
-        r++
-    ) {
-        const role: ABEGroupRole =
-            roles[r];
+    const gridGroup =
+        MakeBaseGroup(
+            zone,
+            "GRID",
+            GROUP_ROLE_GRID,
+            fixtures,
+            "GRID",
+        );
 
-        const selected: ABEFixture[] =
-            GetStructuralSelection(
-                fixtures,
-                role,
-            );
+    groups.push(gridGroup);
+    StoreGroup(gridGroup, allSelection);
 
-        /*
-         * ONLY the "ALL" group is allowed to be empty-skipped; for
-         * structural roles an empty selection simply means nothing to
-         * store (e.g. INNER on a 2-fixture zone).
-         */
-        if (
-            role === "ALL" &&
-            selected.length === 0
-        ) {
-            continue;
-        }
+    const linearGroup =
+        MakeBaseGroup(
+            zone,
+            "LINEAR",
+            GROUP_ROLE_LINEAR,
+            fixtures,
+            "LINEAR",
+        );
 
-        const number: number =
-            GetZoneGroupNumber(
-                zone,
-                GetRoleOffset(role),
-            );
+    groups.push(linearGroup);
+    StoreGroup(linearGroup, allSelection);
 
-        const name: string =
-            role === "ALL"
-                ? zone.name
-                : zone.name + " " + role;
+    const symGroup =
+        MakeBaseGroup(
+            zone,
+            "SYM",
+            GROUP_ROLE_SYM,
+            fixtures,
+            "SYM",
+        );
 
-        const group: ABEGroup =
-            CreateGroupModel(
-                zone,
-                number,
-                name,
-                selected,
-                role,
-            );
+    groups.push(symGroup);
+    StoreGroup(symGroup, allSelection);
 
-        groups.push(group);
+    /*
+     * Empty placeholders (SPECIAL 1 / 2) — user fills them.
+     */
+    const special1 =
+        MakeBaseGroup(
+            zone,
+            "SPECIAL_1",
+            GROUP_ROLE_SPECIAL_1,
+            [],
+            "SPECJALNE 1",
+        );
 
-        if (
-            selected.length > 0
-        ) {
-            StoreGroup(
-                group,
-                GetFixtureSelection(
-                    selected,
-                ),
-            );
-        }
-    }
+    groups.push(special1);
+    StoreEmptyGroup(special1);
+
+    const special2 =
+        MakeBaseGroup(
+            zone,
+            "SPECIAL_2",
+            GROUP_ROLE_SPECIAL_2,
+            [],
+            "SPECJALNE 2",
+        );
+
+    groups.push(special2);
+    StoreEmptyGroup(special2);
 }
 
 
@@ -576,15 +474,15 @@ export function BuildGroups(
         const discoveredZone =
             discovery.zones[i];
 
-        BuildZoneStructuralGroups(
+        BuildZoneBaseGroups(
             discoveredZone,
             groups,
         );
 
         BuildZonePixelGroups(
-            discoveredZone,
-            groups,
-        );
+                    discoveredZone,
+                    groups,
+                );
     }
 
     Echo(
