@@ -227,7 +227,7 @@ function sendCommandToMA3(command) {
         // Plik jeszcze nie istnieje
       }
       attempts++;
-      execSync("timeout /t 0.1 /nobreak", { shell: true });
+      execSync("timeout /t 1 /nobreak >nul", { shell: true });
     }
 
     return "Timeout: Brak odpowiedzi od GrandMA3";

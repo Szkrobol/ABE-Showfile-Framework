@@ -10,6 +10,11 @@ starter-temp/
 BASIC USTALENIA POCZATKOWE/
 ocr_out/
 
+# Reference data that must not be committed (huge binaries / caches)
+*.dat
+wiedza referencyjna z programowania ma3/Stare pluginy/*_Main.lua
+wiedza referencyjna z programowania ma3/Stare pluginy/*_Resources.lua
+
 # OS
 .DS_Store
 Thumbs.db

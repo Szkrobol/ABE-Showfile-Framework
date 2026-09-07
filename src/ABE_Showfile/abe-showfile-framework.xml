@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GMA3 DataVersion="2.4.2.2">
+    <UserPlugin Name="ABE Showfile Framework" Guid="BA AD F0 0D AB E0 00 00 00 00 00 00 00 00 00 01" Version="0.1.0" Author="ABE">
+        <ComponentLua Name="Main" Guid="BA AD F0 0D AB E0 00 00 00 00 00 00 00 00 00 02" FileName="main.lua"/>
+    </UserPlugin>
+</GMA3>
