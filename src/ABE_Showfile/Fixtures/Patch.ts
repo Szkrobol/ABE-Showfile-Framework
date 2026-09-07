@@ -266,27 +266,34 @@ export function GetObjectChildCount(
     /*
      * Fallback: scan numerically. A child present at index N implies
      * the object exposes children that way.
+     * NOTE: we must not `break` inside the try/catch, because tstl compiles
+     * try/catch to a pcall(function()); a `break` there is a syntax error
+     * ('break outside loop') that breaks the whole compiled plugin (MA3 then
+     * reports "no reference to main function found").
      */
     let count: number = 0;
     let index: number = 1;
 
     while (true) {
+        let child: any = null;
+        let ok: boolean = true;
+
         try {
-            const child: any =
-                (obj as any)[index];
-
-            if (
-                child == null
-            ) {
-                break;
-            }
-
-            count++;
-            index++;
+            child = (obj as any)[index];
         }
         catch (err) {
+            ok = false;
+        }
+
+        if (
+            !ok ||
+            child == null
+        ) {
             break;
         }
+
+        count++;
+        index++;
     }
 
     return count;
@@ -313,15 +320,17 @@ export function GetObjectChildren(
 
     while (true) {
         let child: any = null;
+        let ok: boolean = true;
 
         try {
             child = (obj as any)[index];
         }
         catch (err) {
-            break;
+            ok = false;
         }
 
         if (
+            !ok ||
             child == null
         ) {
             break;
