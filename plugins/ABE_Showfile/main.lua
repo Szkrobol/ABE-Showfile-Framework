@@ -4010,7 +4010,7 @@ function ____exports.DebugSubfixtures()
         end
     end
     Echo("[ABE] DEBUG GetSubfixtureCount() = " .. tostring(total))
-    local limit = total > 12 and 12 or total
+    local limit = total > 30 and 30 or total
     do
         local i = 0
         while i < limit do
@@ -4031,25 +4031,54 @@ function ____exports.DebugSubfixtures()
                 if not ok or sf == nil then
                     goto __continue7
                 end
-                local noMsg = "?"
-                local nameMsg = "?"
-                local fidMsg = "?"
+                local noMsg = "-"
+                local nameMsg = "-"
+                local fidMsg = "-"
+                local parentNoMsg = "-"
+                local hasFixture = "no"
                 do
                     pcall(function()
-                        noMsg = tostring(sf.no)
+                        local fixtureRef = sf.fixture
+                        if fixtureRef ~= nil then
+                            hasFixture = "yes"
+                            local pno = fixtureRef.no
+                            if type(pno) == "number" then
+                                parentNoMsg = tostring(pno)
+                            elseif type(pno) == "string" then
+                                parentNoMsg = pno
+                            end
+                        end
                     end)
                 end
                 do
                     pcall(function()
-                        nameMsg = tostring(sf.name)
+                        local n = sf.no
+                        if type(n) == "number" then
+                            noMsg = tostring(n)
+                        elseif type(n) == "string" then
+                            noMsg = n
+                        end
                     end)
                 end
                 do
                     pcall(function()
-                        fidMsg = tostring(sf.fid)
+                        local n = sf.name
+                        if type(n) == "string" then
+                            nameMsg = n
+                        end
                     end)
                 end
-                Echo((((((("[ABE] SFixture " .. tostring(i)) .. "  no=") .. noMsg) .. "  name=") .. nameMsg) .. "  fid=") .. fidMsg)
+                do
+                    pcall(function()
+                        local f = sf.fid
+                        if type(f) == "number" then
+                            fidMsg = tostring(f)
+                        elseif type(f) == "string" then
+                            fidMsg = f
+                        end
+                    end)
+                end
+                Echo((((((((((("[ABE] SFixture " .. tostring(i)) .. "  no=") .. noMsg) .. "  name=") .. nameMsg) .. "  fid=") .. fidMsg) .. "  fixtureRef=") .. hasFixture) .. "  parentNo=") .. parentNoMsg)
             end
             ::__continue7::
             i = i + 1
@@ -4096,25 +4125,42 @@ local function BuildSubfixtures(fixtureHandle, number)
                     end
                 end
                 if sf == nil then
-                    goto __continue19
+                    goto __continue28
                 end
-                local sfNumber = nil
+                local belongs = false
                 do
-                    local function ____catch(err)
-                        sfNumber = nil
-                    end
-                    local ____try, ____hasReturned = pcall(function()
-                        sfNumber = sf.no
+                    pcall(function()
+                        local parent = sf.fixture
+                        if parent ~= nil then
+                            local parentNo = parent.no
+                            if type(parentNo) == "number" and parentNo == number then
+                                belongs = true
+                            end
+                        end
                     end)
-                    if not ____try then
-                        ____catch(____hasReturned)
+                end
+                if not belongs then
+                    local sfNumber = nil
+                    do
+                        local function ____catch(err)
+                            sfNumber = nil
+                        end
+                        local ____try, ____hasReturned = pcall(function()
+                            sfNumber = sf.no
+                        end)
+                        if not ____try then
+                            ____catch(____hasReturned)
+                        end
+                    end
+                    if type(sfNumber) == "number" and sfNumber == number then
+                        belongs = true
                     end
                 end
-                if type(sfNumber) == "number" and sfNumber == number then
+                if belongs then
                     matched = matched + 1
                 end
             end
-            ::__continue19::
+            ::__continue28::
             i = i + 1
         end
     end
@@ -4184,13 +4230,13 @@ local function DiscoverZone(fixturesHandle, zone)
             do
                 local fixture = DiscoverFixture(zone, children[i + 1])
                 if fixture == nil then
-                    goto __continue36
+                    goto __continue50
                 end
                 discoveredFixtures[#discoveredFixtures + 1] = fixture
                 zoneSubfixtures = zoneSubfixtures + fixture.subfixtureCount
                 Echo(((((((("[ABE] " .. zone.key) .. " fixture: ") .. tostring(fixture.number)) .. " ") .. fixture.name) .. " (") .. tostring(fixture.subfixtureCount)) .. " cells)")
             end
-            ::__continue36::
+            ::__continue50::
             i = i + 1
         end
     end
@@ -4342,8 +4388,10 @@ local ____exports = {}
 ____exports.GROUP_ROLE_GRID = 0
 ____exports.GROUP_ROLE_LINEAR = 1
 ____exports.GROUP_ROLE_SYM = 2
-____exports.GROUP_ROLE_SPECIAL_1 = 3
-____exports.GROUP_ROLE_SPECIAL_2 = 4
+____exports.GROUP_ROLE_ODD = 3
+____exports.GROUP_ROLE_EVEN = 4
+____exports.GROUP_ROLE_SPECIAL_1 = 5
+____exports.GROUP_ROLE_SPECIAL_2 = 6
 ____exports.GROUP_PIXEL_START = 10
 ____exports.GROUP_RING_START = 100
 function ____exports.GetZoneGroupNumber(zone, roleOffset)
@@ -4365,6 +4413,8 @@ local ____Numbers = require("ABE_Showfile.Groups.Numbers")
 local GROUP_ROLE_GRID = ____Numbers.GROUP_ROLE_GRID
 local GROUP_ROLE_LINEAR = ____Numbers.GROUP_ROLE_LINEAR
 local GROUP_ROLE_SYM = ____Numbers.GROUP_ROLE_SYM
+local GROUP_ROLE_ODD = ____Numbers.GROUP_ROLE_ODD
+local GROUP_ROLE_EVEN = ____Numbers.GROUP_ROLE_EVEN
 local GROUP_ROLE_SPECIAL_1 = ____Numbers.GROUP_ROLE_SPECIAL_1
 local GROUP_ROLE_SPECIAL_2 = ____Numbers.GROUP_ROLE_SPECIAL_2
 local GetZoneGroupNumber = ____Numbers.GetZoneGroupNumber
@@ -4491,6 +4541,47 @@ local function BuildZoneBaseGroups(discoveredZone, groups)
     )
     groups[#groups + 1] = symGroup
     StoreGroup(symGroup, allSelection)
+    local odd = {}
+    local even = {}
+    do
+        local i = 0
+        while i < #fixtures do
+            if i % 2 == 0 then
+                odd[#odd + 1] = fixtures[i + 1]
+            else
+                even[#even + 1] = fixtures[i + 1]
+            end
+            i = i + 1
+        end
+    end
+    local oddGroup = MakeBaseGroup(
+        zone,
+        "ODD",
+        GROUP_ROLE_ODD,
+        odd,
+        "ODD"
+    )
+    groups[#groups + 1] = oddGroup
+    if #odd > 0 then
+        StoreGroup(
+            oddGroup,
+            GetFixtureSelection(odd)
+        )
+    end
+    local evenGroup = MakeBaseGroup(
+        zone,
+        "EVEN",
+        GROUP_ROLE_EVEN,
+        even,
+        "EVEN"
+    )
+    groups[#groups + 1] = evenGroup
+    if #even > 0 then
+        StoreGroup(
+            evenGroup,
+            GetFixtureSelection(even)
+        )
+    end
     local special1 = MakeBaseGroup(
         zone,
         "SPECIAL_1",
@@ -4520,7 +4611,7 @@ local function BuildZonePixelGroups(discoveredZone, groups)
             do
                 local fixture = fixtures[i + 1]
                 if fixture.subfixtureCount <= 1 then
-                    goto __continue25
+                    goto __continue31
                 end
                 do
                     local cell = 1
@@ -4531,7 +4622,7 @@ local function BuildZonePixelGroups(discoveredZone, groups)
                             local selection = GetCellSelection(fixture, cell)
                             if #selection == 0 then
                                 pixelIndex = pixelIndex + 1
-                                goto __continue28
+                                goto __continue34
                             end
                             local group = CreateGroupModel(
                                 zone,
@@ -4545,12 +4636,12 @@ local function BuildZonePixelGroups(discoveredZone, groups)
                             StoreGroup(group, selection)
                             pixelIndex = pixelIndex + 1
                         end
-                        ::__continue28::
+                        ::__continue34::
                         cell = cell + 1
                     end
                 end
             end
-            ::__continue25::
+            ::__continue31::
             i = i + 1
         end
     end

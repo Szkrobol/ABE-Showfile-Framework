@@ -91,9 +91,9 @@ export function DebugSubfixtures(): void {
         String(total),
     );
 
-    const limit: number = total > 12 ? 12 : total;
+    const limit: number = total > 30 ? 30 : total;
 
-    for (
+        for (
             let i = 0;
             i < limit;
             i++
@@ -115,37 +115,67 @@ export function DebugSubfixtures(): void {
                 continue;
             }
 
-        let noMsg: string = "?";
-        let nameMsg: string = "?";
-        let fidMsg: string = "?";
+            let noMsg: string = "-";
+            let nameMsg: string = "-";
+            let fidMsg: string = "-";
+            let parentNoMsg: string = "-";
+            let hasFixture: string = "no";
 
-        try {
-            noMsg = String((sf as any).no);
+            /* Try to read sf.fixture.fixture (parent reference) and parent.no */
+            try {
+                const fixtureRef: any = (sf as any).fixture;
+
+                if (
+                    fixtureRef != null
+                ) {
+                    hasFixture = "yes";
+                    const pno: unknown = (fixtureRef as any).no;
+                    if (typeof pno === "number") {
+                        parentNoMsg = String(pno);
+                    }
+                    else if (typeof pno === "string") {
+                        parentNoMsg = pno;
+                    }
+                }
+            }
+            catch (err) {}
+
+            try {
+                const n: unknown = (sf as any).no;
+                if (typeof n === "number") noMsg = String(n);
+                else if (typeof n === "string") noMsg = n;
+            }
+            catch (err) {}
+
+            try {
+                const n: unknown = (sf as any).name;
+                if (typeof n === "string") nameMsg = n;
+            }
+            catch (err) {}
+
+            try {
+                const f: unknown = (sf as any).fid;
+                if (typeof f === "number") fidMsg = String(f);
+                else if (typeof f === "string") fidMsg = f;
+            }
+            catch (err) {}
+
+            Echo(
+                "[ABE] SFixture " +
+                String(i) +
+                "  no=" +
+                noMsg +
+                "  name=" +
+                nameMsg +
+                "  fid=" +
+                fidMsg +
+                "  fixtureRef=" +
+                hasFixture +
+                "  parentNo=" +
+                parentNoMsg,
+            );
         }
-        catch (err) {}
-
-        try {
-            nameMsg = String((sf as any).name);
-        }
-        catch (err) {}
-
-        try {
-            fidMsg = String((sf as any).fid);
-        }
-        catch (err) {}
-
-        Echo(
-            "[ABE] SFixture " +
-            String(i) +
-            "  no=" +
-            noMsg +
-            "  name=" +
-            nameMsg +
-            "  fid=" +
-            fidMsg,
-        );
     }
-}
 
     /*
      * Build the list of subfixture addresses for a discovered fixture.
@@ -187,40 +217,77 @@ export function DebugSubfixtures(): void {
 
         let matched: number = 0;
 
-        for (
-            let i = 0;
-            i < total;
-            i++
-        ) {
-            let sf: any = null;
-
-            try {
-                sf = GetSubfixture(i);
-            }
-            catch (err) {
-                sf = null;
-            }
-
-            if (sf == null) {
-                continue;
-            }
-
-            let sfNumber: unknown = null;
-
-            try {
-                sfNumber = (sf as any).no;
-            }
-            catch (err) {
-                sfNumber = null;
-            }
-
-            if (
-                typeof sfNumber === "number" &&
-                sfNumber === number
+            for (
+                let i = 0;
+                i < total;
+                i++
             ) {
-                matched++;
+                let sf: any = null;
+
+                try {
+                    sf = GetSubfixture(i);
+                }
+                catch (err) {
+                    sf = null;
+                }
+
+                if (sf == null) {
+                    continue;
+                }
+
+                /*
+                 * Determine which fixture this subfixture belongs to. MA3
+                 * subfixtures carry a reference to their parent fixture (field
+                 * `fixture`) and/or a `no`. We accept several tolerant forms:
+                 *   - sf.fixture.no  == number  (parent via nested field)
+                 *   - sf.no          == number  (direct number)
+                 *   - sf.fixture     resolves to an object whose no == number
+                 */
+                let belongs: boolean = false;
+
+                try {
+                    const parent: any = (sf as any).fixture;
+
+                    if (
+                        parent != null
+                    ) {
+                        const parentNo: unknown =
+                            (parent as any).no;
+
+                        if (
+                            typeof parentNo === "number" &&
+                            parentNo === number
+                        ) {
+                            belongs = true;
+                        }
+                    }
+                }
+                catch (err) {
+                    // ignore
+                }
+
+                if (!belongs) {
+                    let sfNumber: unknown = null;
+
+                    try {
+                        sfNumber = (sf as any).no;
+                    }
+                    catch (err) {
+                        sfNumber = null;
+                    }
+
+                    if (
+                        typeof sfNumber === "number" &&
+                        sfNumber === number
+                    ) {
+                        belongs = true;
+                    }
+                }
+
+                if (belongs) {
+                    matched++;
+                }
             }
-        }
 
         if (
             matched <= 1

@@ -23,6 +23,8 @@ export type ABEGroupRole =
     | "GRID"
     | "LINEAR"
     | "SYM"
+    | "ODD"
+    | "EVEN"
     | "SPECIAL_1"
     | "SPECIAL_2"
     | "PIXEL"

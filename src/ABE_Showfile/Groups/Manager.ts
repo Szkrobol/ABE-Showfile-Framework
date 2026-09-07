@@ -24,6 +24,8 @@ import {
     GROUP_ROLE_GRID,
     GROUP_ROLE_LINEAR,
     GROUP_ROLE_SYM,
+    GROUP_ROLE_ODD,
+    GROUP_ROLE_EVEN,
     GROUP_ROLE_SPECIAL_1,
     GROUP_ROLE_SPECIAL_2,
     GetZoneGroupNumber,
@@ -336,11 +338,68 @@ function BuildZoneBaseGroups(
         );
 
     groups.push(symGroup);
-    StoreGroup(symGroup, allSelection);
+        StoreGroup(symGroup, allSelection);
 
-    /*
-     * Empty placeholders (SPECIAL 1 / 2) — user fills them.
-     */
+        /*
+         * ODD / EVEN: select fixtures at odd/even positions (1-based).
+         */
+        const odd: ABEFixture[] = [];
+        const even: ABEFixture[] = [];
+
+        for (
+            let i = 0;
+            i < fixtures.length;
+            i++
+        ) {
+            if (
+                (i % 2) === 0
+            ) {
+                odd.push(fixtures[i]);
+            }
+            else {
+                even.push(fixtures[i]);
+            }
+        }
+
+        const oddGroup =
+            MakeBaseGroup(
+                zone,
+                "ODD",
+                GROUP_ROLE_ODD,
+                odd,
+                "ODD",
+            );
+
+        groups.push(oddGroup);
+
+        if (odd.length > 0) {
+            StoreGroup(
+                oddGroup,
+                GetFixtureSelection(odd),
+            );
+        }
+
+        const evenGroup =
+            MakeBaseGroup(
+                zone,
+                "EVEN",
+                GROUP_ROLE_EVEN,
+                even,
+                "EVEN",
+            );
+
+        groups.push(evenGroup);
+
+        if (even.length > 0) {
+            StoreGroup(
+                evenGroup,
+                GetFixtureSelection(even),
+            );
+        }
+
+        /*
+         * Empty placeholders (SPECIAL 1 / 2) — user fills them.
+         */
     const special1 =
         MakeBaseGroup(
             zone,

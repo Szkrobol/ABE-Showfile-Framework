@@ -26,8 +26,10 @@ import {
 export const GROUP_ROLE_GRID = 0;   // ogólna (ALL / grid)
 export const GROUP_ROLE_LINEAR = 1; // linearna
 export const GROUP_ROLE_SYM = 2;    // symetryczna
-export const GROUP_ROLE_SPECIAL_1 = 3; // specjalna 1 (placeholder)
-export const GROUP_ROLE_SPECIAL_2 = 4; // specjalna 2 (placeholder)
+export const GROUP_ROLE_ODD = 3;    // nieparzyste
+export const GROUP_ROLE_EVEN = 4;   // parzyste
+export const GROUP_ROLE_SPECIAL_1 = 5; // specjalna 1 (placeholder)
+export const GROUP_ROLE_SPECIAL_2 = 6; // specjalna 2 (placeholder)
 
 /* First offset used for pixel / cell groups. */
 export const GROUP_PIXEL_START = 10;
