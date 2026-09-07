@@ -40,6 +40,28 @@ writeFileSync(
     "utf8",
 );
 
+/*
+ * MA3 expects a global `main` function for a library plugin
+ * (<Plugin> in datapools/plugins). typescript-to-lua bundles the entry
+ * and ends with `return ____entry` (a local), so the console reports
+ * "no reference to main function found".
+ *
+ * We rewrite the tail to expose `main` as a global alias.
+ */
+const luaPath = `${target}/main.lua`;
+let lua = readFileSync(luaPath, "utf8");
+
+if (lua.includes("local ____entry = require")) {
+    lua = lua.replace(
+        /local ____entry = require\(\s*"ABE_Showfile\.plugin"\s*,\s*\.\.\.\s*\)\s*\nreturn ____entry\s*$/m,
+        'local ____entry = require("ABE_Showfile.plugin", ...)\nmain = ____entry\nreturn main',
+    );
+    writeFileSync(luaPath, lua, "utf8");
+    console.log("MA3 main() exposed (global alias added).");
+} else {
+    console.log("WARNING: could not locate bundle tail; main() not patched.");
+}
+
 console.log("================================");
 console.log("ABE SHOWFILE PACKAGE");
 console.log("Plugin packaged successfully.");

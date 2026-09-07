@@ -4835,4 +4835,5 @@ return ____exports
  end,
 }
 local ____entry = require("ABE_Showfile.plugin", ...)
-return ____entry
+main = ____entry
+return main
