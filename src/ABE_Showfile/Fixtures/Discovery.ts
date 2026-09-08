@@ -79,19 +79,9 @@ function CreateGroupingModel(
 
 export function DebugSubfixtures(): void {
 
-    Echo(
-        "[ABE] =======================================",
-    );
-
-    Echo(
-        "[ABE] >>> CHILDREN TREE TEST <<<",
-    );
-
-    Echo(
-        "[ABE] =======================================",
-    );
-
-    const total = GetSubfixtureCount();
+    Echo("[ABE] =======================================");
+    Echo("[ABE] >>> CHILDREN TREE TEST <<<");
+    Echo("[ABE] =======================================");
 
     const testIndices: number[] = [
         511, // 6001
@@ -107,8 +97,7 @@ export function DebugSubfixtures(): void {
         t++
     ) {
 
-        const index =
-            testIndices[t];
+        const index = testIndices[t];
 
         let sf: any = null;
 
@@ -123,156 +112,150 @@ export function DebugSubfixtures(): void {
             sf === null ||
             sf === undefined
         ) {
+
             Echo(
                 "[ABE] INDEX " +
                 String(index) +
                 " -> NIL",
             );
 
-            continue;
         }
+        else {
 
-        Echo(
-            "[ABE] =======================================",
-        );
-
-        Echo(
-            "[ABE] OBJECT index=" +
-            String(index) +
-            " no=" +
-            String(sf.no) +
-            " name=" +
-            String(sf.name),
-        );
-
-        let children: any = null;
-
-        try {
-            children =
-                GetObjectChildren(sf);
-        }
-        catch (err) {
             Echo(
-                "[ABE] GetObjectChildren ERROR",
+                "[ABE] =======================================",
             );
 
-            continue;
-        }
-
-        if (
-            children === null ||
-            children === undefined
-        ) {
             Echo(
-                "[ABE] children = NIL",
-            );
-
-            continue;
-        }
-
-        let count = 0;
-
-        for (
-            const key in children
-        ) {
-
-            count++;
-
-            let child: any = null;
-
-            try {
-                child =
-                    children[key];
-            }
-            catch (err) {
-                child = null;
-            }
-
-            if (
-                child === null ||
-                child === undefined
-            ) {
-                Echo(
-                    "[ABE] child key=" +
-                    String(key) +
-                    " = NIL",
-                );
-
-                continue;
-            }
-
-            let childNo = "-";
-            let childName = "-";
-            let childFid = "-";
-            let childIndex = "-";
-
-            try {
-                childNo =
-                    String(child.no);
-            }
-            catch (err) {
-                // ignore
-            }
-
-            try {
-                childName =
-                    String(child.name);
-            }
-            catch (err) {
-                // ignore
-            }
-
-            try {
-                childFid =
-                    String(child.fid);
-            }
-            catch (err) {
-                // ignore
-            }
-
-            try {
-                childIndex =
-                    String(child.index);
-            }
-            catch (err) {
-                // ignore
-            }
-
-            Echo(
-                "[ABE] child key=" +
-                String(key) +
-
+                "[ABE] OBJECT index=" +
+                String(index) +
                 " no=" +
-                childNo +
-
+                String(sf.no) +
                 " name=" +
-                childName +
-
-                " fid=" +
-                childFid +
-
-                " index=" +
-                childIndex,
+                String(sf.name),
             );
-        }
 
-        Echo(
-            "[ABE] CHILDREN COUNT=" +
-            String(count),
-        );
+            let children: any = null;
+            let childrenError = false;
+
+            try {
+                children =
+                    GetObjectChildren(sf);
+            }
+            catch (err) {
+
+                childrenError = true;
+
+                Echo(
+                    "[ABE] GetObjectChildren ERROR",
+                );
+            }
+
+            if (!childrenError) {
+
+                if (
+                    children === null ||
+                    children === undefined
+                ) {
+
+                    Echo(
+                        "[ABE] children = NIL",
+                    );
+
+                }
+                else {
+
+                    let count = 0;
+
+                    for (
+                        const key in children
+                    ) {
+
+                        count++;
+
+                        let child: any = null;
+
+                        try {
+                            child = children[key];
+                        }
+                        catch (err) {
+                            child = null;
+                        }
+
+                        if (
+                            child === null ||
+                            child === undefined
+                        ) {
+
+                            Echo(
+                                "[ABE] child key=" +
+                                String(key) +
+                                " = NIL",
+                            );
+
+                        }
+                        else {
+
+                            let childNo = "-";
+                            let childName = "-";
+                            let childFid = "-";
+                            let childIndex = "-";
+
+                            try {
+                                childNo =
+                                    String(child.no);
+                            }
+                            catch (err) {
+                            }
+
+                            try {
+                                childName =
+                                    String(child.name);
+                            }
+                            catch (err) {
+                            }
+
+                            try {
+                                childFid =
+                                    String(child.fid);
+                            }
+                            catch (err) {
+                            }
+
+                            try {
+                                childIndex =
+                                    String(child.index);
+                            }
+                            catch (err) {
+                            }
+
+                            Echo(
+                                "[ABE] child key=" +
+                                String(key) +
+                                " no=" +
+                                childNo +
+                                " name=" +
+                                childName +
+                                " fid=" +
+                                childFid +
+                                " index=" +
+                                childIndex,
+                            );
+                        }
+                    }
+
+                    Echo(
+                        "[ABE] CHILDREN COUNT=" +
+                        String(count),
+                    );
+                }
+            }
+        }
     }
 
-    Echo(
-        "[ABE] =======================================",
-    );
-
-    Echo(
-        "[ABE] >>> CHILDREN TREE TEST END <<<",
-    );
-
-    Echo(
-        "[ABE] =======================================",
-    );
+    Echo("[ABE] =======================================");
+    Echo("[ABE] >>> CHILDREN TREE TEST END <<<");
+    Echo("[ABE] =======================================");
 }
 
     /*
