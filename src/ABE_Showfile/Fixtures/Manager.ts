@@ -48,41 +48,41 @@ export function CreateFixture(
         );
     }
 
-    return {
-            number:
-                GetFixtureNumber(
-                    zone,
-                    offset,
-                ),
-
-            name:
-                cleanName,
-
+    const fixtureNumber =
+        GetFixtureNumber(
             zone,
+            offset,
+        );
 
-            parentNumber:
-                GetGroupingFixtureNumber(zone),
+    return {
+        number:
+            fixtureNumber,
 
-            subfixtures: [
-                {
-                    cell: 1,
-                    parentNumber:
-                        GetGroupingFixtureNumber(zone),
-                    address:
-                        String(
-                            GetFixtureNumber(
-                                zone,
-                                offset,
-                            ),
-                        ),
-                },
-            ],
+        name:
+            cleanName,
 
-            subfixtureCount: 1,
+        zone,
 
-            capabilities:
-                CreateEmptyCapabilities(),
+        parentNumber:
+            GetGroupingFixtureNumber(zone),
 
-            channelCount: 0,
-        };
-    }
+        subfixtures: [
+            {
+                cell: 1,
+                parentNumber:
+                    fixtureNumber,
+                address:
+                    String(fixtureNumber),
+                depth: 0,
+                isLeaf: true,
+            },
+        ],
+
+        subfixtureCount: 1,
+
+        capabilities:
+            CreateEmptyCapabilities(),
+
+        channelCount: 0,
+    };
+}
