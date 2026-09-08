@@ -4915,6 +4915,9 @@ local function Main(displayHandle, args)
     Echo("ABE SHOWFILE")
     Echo("=====================================")
     SetupConfigCallbacks(signalTable, pluginComponent)
+    Echo("[ABE] >>> DEBUG TEST <<<")
+    DebugSubfixtures()
+    Echo("[ABE] >>> DEBUG TEST END <<<")
     local dbg = GetVar(
         GlobalVars(),
         "ABE_Debug"
