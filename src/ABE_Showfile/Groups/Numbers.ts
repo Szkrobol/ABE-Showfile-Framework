@@ -10,7 +10,15 @@ import {
  * 001 : GRID
  * 002 : LINEAR
  * 003 : MASTER
- * 010+ : generated functional domain masters
+ *
+ * Hierarchical pixel domains use 3 consecutive slots:
+ * 010 : DOMAIN 1 MASTER
+ * 011 : DOMAIN 1 GRID
+ * 012 : DOMAIN 1 LINEAR
+ * 013 : DOMAIN 2 MASTER
+ * 014 : DOMAIN 2 GRID
+ * 015 : DOMAIN 2 LINEAR
+ * ...
  */
 
 export const GROUP_ROLE_ALL = 0;
@@ -19,6 +27,7 @@ export const GROUP_ROLE_LINEAR = 2;
 export const GROUP_ROLE_MASTER = 3;
 
 export const GROUP_DOMAIN_START = 10;
+export const GROUP_DOMAIN_STRIDE = 3;
 
 
 export function GetZoneGroupNumber(
@@ -32,6 +41,8 @@ export function GetZoneGroupNumber(
 export function GetDomainGroupNumber(
     zone: ABEZone,
     domainIndex: number,
+    roleOffset: number = 0,
 ): number {
-    return zone.start + GROUP_DOMAIN_START + domainIndex;
+    return zone.start + GROUP_DOMAIN_START +
+        (domainIndex * GROUP_DOMAIN_STRIDE) + roleOffset;
 }
