@@ -10,14 +10,10 @@ import {
 /*
  * Role of an auto-generated group within a zone.
  *
- * - GRID      : ogólna selekcja całej strefy (grid 3D lub linearny).
- * - LINEAR    : ta sama strefa w porządku linearnym (kolejność początkowa).
- * - SYM       : grupa symetryczna (lustrzana względem środka).
- * - SPECIAL_1 : pusty placeholder definiowany przez użytkownika.
- * - SPECIAL_2 : pusty placeholder definiowany przez użytkownika.
- * - PIXEL     : grupa dla POJEDYNCZEJ instancji / komórki (tylko
- *               multi-instance fixtures).
- * - RING      : grupa dla pojedynczego ringa pozycji (definiowana później).
+ * The important distinction is between a physical fixture master and an
+ * effect element (pixel master). Busking groups for color / dimmer effects
+ * can use pixel masters, while movement / position groups can continue to
+ * use fixture masters.
  */
 export type ABEGroupRole =
     | "GRID"
@@ -27,36 +23,24 @@ export type ABEGroupRole =
     | "EVEN"
     | "SPECIAL_1"
     | "SPECIAL_2"
-    | "PIXEL"
+    | "PIXEL_MASTER"
     | "RING";
 
 
 export interface ABEGroup {
-
-    number:
-        number;
-
-    name:
-        string;
-
-    zone:
-        ABEZone;
+    number: number;
+    name: string;
+    zone: ABEZone;
 
     /*
-     * Fixtures referenced by this group. For PIXEL groups this is the
-     * single parent fixture whose cell(s) the group addresses.
+     * Physical fixtures referenced by this group. For PIXEL_MASTER this is
+     * the parent fixture whose discovered subfixture addresses are stored.
      */
-    fixtures:
-        ABEFixture[];
+    fixtures: ABEFixture[];
 
-    role:
-        ABEGroupRole;
+    role: ABEGroupRole;
 
-    /* For PIXEL groups: which cell (1-based) inside the parent. */
-    cell?:
-        number;
-
-    /* For RING groups: ring index. */
-    ring?:
-        number;
+    /* Optional topology metadata for a pixel master. */
+    fixtureNumber?: number;
+    domain?: number;
 }
