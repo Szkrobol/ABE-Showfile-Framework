@@ -303,15 +303,13 @@ export function DebugSubfixtures(): void {
 
             const address =
                 parentAddress + "." + String(childNo);
-            const prefix =
-                depth <= 1 ? "" : "";
             const childName =
                 GetPatchedFixtureName(child);
             const grandchildren =
                 GetObjectChildren(child);
 
             Echo(
-                "[ABE] " + prefix +
+                "[ABE] " +
                 address +
                 (childName !== null ? " " + childName : "") +
                 " " +
@@ -404,7 +402,7 @@ export function DiscoverPatch():
     const validation = ValidateDiscovery(result);
     DebugValidation(validation);
 
-    if (!validation.ok) {
+    if (!validation.valid) {
         Echo("[ABE] PATCH VALIDATION: FAILED");
         return null;
     }
