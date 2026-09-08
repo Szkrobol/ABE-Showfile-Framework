@@ -115,6 +115,19 @@ function GetLeafAddresses(fixture: ABEFixture): string[] {
     return addresses;
 }
 
+function IsHierarchicalPixelFixture(fixture: ABEFixture): boolean {
+    for (let i = 0; i < fixture.subfixtures.length; i++) {
+        const sub = fixture.subfixtures[i];
+        if (sub.isLeaf && sub.address.indexOf(".") >= 0) {
+            const parts = sub.address.split(".");
+            if (parts.length > 2) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 /* GRID order: row-major. */
 function GetPixelGridAddresses(fixtures: ABEFixture[]): string[] {
     const leaves: string[][] = [];
@@ -156,15 +169,6 @@ function GetPixelLinearAddresses(fixtures: ABEFixture[]): string[] {
     return addresses;
 }
 
-/*
- * ColorStrike is hierarchical:
- *   6001.1.x = Plate pixels
- *   6001.2.x = Beam pixels
- *
- * The intermediate 6001.1 / 6001.2 nodes are not pixels.  Build the
- * public pixel groups from the actual leaf cells only, exactly like a
- * normal multi-instance fixture.
- */
 function GetPixelAddresses(fixtures: ABEFixture[], role: ABEGroupRole): string[] {
     if (role === "GRID") {
         return GetPixelGridAddresses(fixtures);
@@ -175,12 +179,26 @@ function GetPixelAddresses(fixtures: ABEFixture[], role: ABEGroupRole): string[]
 
 function GetPixelGridCommand(fixtures: ABEFixture[]): string {
     let maxLeaves: number = 0;
+    let hierarchical: boolean = false;
 
     for (let i = 0; i < fixtures.length; i++) {
         const leaves = GetLeafAddresses(fixtures[i]);
         if (leaves.length > maxLeaves) {
             maxLeaves = leaves.length;
         }
+        if (IsHierarchicalPixelFixture(fixtures[i])) {
+            hierarchical = true;
+        }
+    }
+
+    /*
+     * A hierarchical fixture such as ColorStrike has two independent
+     * sub-domains (Plate and Beam). Do not apply one artificial rectangular
+     * Selection Grid over both domains. The leaf selection itself is valid
+     * and is what we store in the group. Domain masters handle the split.
+     */
+    if (hierarchical) {
+        return "";
     }
 
     if (fixtures.length === 0 || maxLeaves === 0) {
@@ -326,7 +344,10 @@ function BuildEffectGroup(
         }
 
         if (role === "GRID") {
-            grid = GetPixelGridCommand(fixtures);
+            const pixelGrid = GetPixelGridCommand(fixtures);
+            if (pixelGrid.length > 0) {
+                grid = pixelGrid;
+            }
         }
 
         for (let i = 0; i < fixtures.length; i++) {
