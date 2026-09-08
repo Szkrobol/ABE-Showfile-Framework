@@ -29,15 +29,9 @@ function EscapeCommandString(value: string): string {
     let result = "";
     for (let i = 0; i < value.length; i++) {
         const character = value.charAt(i);
-        if (character === "\\") {
-            result += "\\\\";
-        }
-        else if (character === '"') {
-            result += '\\"';
-        }
-        else {
-            result += character;
-        }
+        if (character === "\\") result += "\\\\";
+        else if (character === '"') result += '\\"';
+        else result += character;
     }
     return result;
 }
@@ -94,98 +88,92 @@ function IsHierarchicalPixelFixture(fixture: ABEFixture): boolean {
     return false;
 }
 
-function GetHierarchicalPixelSelection(fixtures: ABEFixture[], role: ABEGroupRole): string {
-    const parts: string[] = [];
-    if (role === "LINEAR") {
-        for (let i = 0; i < fixtures.length; i++) {
-            const fixture = fixtures[i];
-            const leaves = GetLeafAddresses(fixture);
-            const domains: string[] = [];
-            for (let j = 0; j < leaves.length; j++) {
-                const p = leaves[j].split(".");
-                if (p.length < 3) continue;
-                let exists = false;
-                for (let d = 0; d < domains.length; d++) if (domains[d] === p[1]) exists = true;
-                if (!exists) domains.push(p[1]);
-            }
-            for (let d = 0; d < domains.length; d++) {
-                let maxLeaf = 0;
-                for (let j = 0; j < leaves.length; j++) {
-                    const p = leaves[j].split(".");
-                    if (p.length >= 3 && p[1] === domains[d]) {
-                        const leaf = Number(p[2]);
-                        if (leaf > maxLeaf) maxLeaf = leaf;
-                    }
-                }
-                if (maxLeaf > 0) {
-                    parts.push("Fixture " + String(fixture.number) + "." + domains[d] + ".1 Thru " + String(maxLeaf));
-                }
-            }
+function GetFixtureDomainKeys(fixture: ABEFixture): string[] {
+    const keys: string[] = [];
+    for (let i = 0; i < fixture.subfixtures.length; i++) {
+        const sub = fixture.subfixtures[i];
+        if (!sub.isLeaf) continue;
+        const parts = sub.address.split(".");
+        const key = parts.length > 2 ? parts[1] : "ROOT";
+        let exists = false;
+        for (let j = 0; j < keys.length; j++) {
+            if (keys[j] === key) exists = true;
         }
-        return parts.join(" ");
+        if (!exists) keys.push(key);
     }
+    return keys;
+}
 
-    /*
-     * GRID for hierarchical fixtures uses the same row-major idea as WASH:
-     * X = physical fixture, Y = logical pixel index.
-     *
-     * We deliberately keep the MA3 selection syntax explicit here. A single
-     * Fixture keyword cannot safely span different parent fixtures, so each
-     * selected hierarchical address starts a new Fixture expression.
-     *
-     * Domain order follows the fixture topology. For ColorStrike this gives:
-     * Plate pixels first (1..14), then Beam pixels (1..28).
-     */
-    const domains: string[] = [];
+function GetDomainMasterAddress(fixture: ABEFixture, key: string): string {
+    return key === "ROOT" ? String(fixture.number) : String(fixture.number) + "." + key;
+}
+
+function GetDomainLeafCount(fixture: ABEFixture, key: string): number {
+    let maxLeaf = 0;
+    const leaves = GetLeafAddresses(fixture);
+    for (let i = 0; i < leaves.length; i++) {
+        const parts = leaves[i].split(".");
+        if (parts.length >= 3 && parts[1] === key) {
+            const leaf = Number(parts[2]);
+            if (leaf > maxLeaf) maxLeaf = leaf;
+        }
+    }
+    return maxLeaf;
+}
+
+function GetDomainKeys(fixtures: ABEFixture[]): string[] {
+    const keys: string[] = [];
     for (let i = 0; i < fixtures.length; i++) {
-        const leaves = GetLeafAddresses(fixtures[i]);
-        for (let j = 0; j < leaves.length; j++) {
-            const p = leaves[j].split(".");
-            if (p.length < 3) continue;
+        if (!IsPixelFixture(fixtures[i])) continue;
+        const fixtureKeys = GetFixtureDomainKeys(fixtures[i]);
+        for (let k = 0; k < fixtureKeys.length; k++) {
+            const key = fixtureKeys[k];
+            if (key === "ROOT") continue;
             let exists = false;
-            for (let d = 0; d < domains.length; d++) {
-                if (domains[d] === p[1]) exists = true;
+            for (let j = 0; j < keys.length; j++) {
+                if (keys[j] === key) exists = true;
             }
-            if (!exists) domains.push(p[1]);
+            if (!exists) keys.push(key);
         }
     }
+    return keys;
+}
 
-    for (let d = 0; d < domains.length; d++) {
-        const domain = domains[d];
-        let maxLeaf = 0;
-
-        for (let i = 0; i < fixtures.length; i++) {
-            const leaves = GetLeafAddresses(fixtures[i]);
-            for (let j = 0; j < leaves.length; j++) {
-                const p = leaves[j].split(".");
-                if (p.length >= 3 && p[1] === domain) {
-                    const leaf = Number(p[2]);
-                    if (leaf > maxLeaf) maxLeaf = leaf;
-                }
-            }
-        }
-
-        for (let pixel = 1; pixel <= maxLeaf; pixel++) {
-            for (let i = 0; i < fixtures.length; i++) {
-                const leaves = GetLeafAddresses(fixtures[i]);
-                let address = "";
-
-                for (let j = 0; j < leaves.length; j++) {
-                    const p = leaves[j].split(".");
-                    if (p.length >= 3 && p[1] === domain && Number(p[2]) === pixel) {
-                        address = leaves[j];
-                        break;
-                    }
-                }
-
-                if (address.length > 0) {
-                    parts.push("Fixture " + address);
-                }
-            }
-        }
+function GetDomainLinearSelection(fixtures: ABEFixture[], key: string): string {
+    const parts: string[] = [];
+    for (let i = 0; i < fixtures.length; i++) {
+        const fixture = fixtures[i];
+        if (GetDomainLeafCount(fixture, key) <= 0) continue;
+        const maxLeaf = GetDomainLeafCount(fixture, key);
+        parts.push("Fixture " + String(fixture.number) + "." + key + ".1 Thru " + String(maxLeaf));
     }
-
     return parts.join(" ");
+}
+
+function GetDomainGridSelection(fixtures: ABEFixture[], key: string): string {
+    const first = fixtures.length > 0 ? fixtures[0].number : 0;
+    const last = fixtures.length > 0 ? fixtures[fixtures.length - 1].number : 0;
+    let maxLeaf = 0;
+
+    for (let i = 0; i < fixtures.length; i++) {
+        const count = GetDomainLeafCount(fixtures[i], key);
+        if (count > maxLeaf) maxLeaf = count;
+    }
+
+    if (first === 0 || maxLeaf === 0) return "";
+
+    return "Fixture " + String(first) + " Thru " + String(last) + "." + key + ".1 Thru " + String(maxLeaf);
+}
+
+function GetDomainGridCommand(fixtures: ABEFixture[], key: string): string {
+    if (fixtures.length === 0) return "";
+    let maxLeaf = 0;
+    for (let i = 0; i < fixtures.length; i++) {
+        const count = GetDomainLeafCount(fixtures[i], key);
+        if (count > maxLeaf) maxLeaf = count;
+    }
+    if (maxLeaf === 0) return "";
+    return "Grid 0/0 Thru " + String(fixtures.length - 1) + "/" + String(maxLeaf - 1);
 }
 
 function GetPixelGridAddresses(fixtures: ABEFixture[]): string[] {
@@ -224,24 +212,6 @@ function GetPixelGridCommand(fixtures: ABEFixture[]): string {
     return "Grid 0/0 Thru " + String(fixtures.length - 1) + "/" + String(maxLeaves - 1);
 }
 
-function GetFixtureDomainKeys(fixture: ABEFixture): string[] {
-    const keys: string[] = [];
-    for (let i = 0; i < fixture.subfixtures.length; i++) {
-        const sub = fixture.subfixtures[i];
-        if (!sub.isLeaf) continue;
-        const parts = sub.address.split(".");
-        const key = parts.length > 2 ? parts[1] : "ROOT";
-        let exists = false;
-        for (let j = 0; j < keys.length; j++) if (keys[j] === key) exists = true;
-        if (!exists) keys.push(key);
-    }
-    return keys;
-}
-
-function GetDomainMasterAddress(fixture: ABEFixture, key: string): string {
-    return key === "ROOT" ? String(fixture.number) : String(fixture.number) + "." + key;
-}
-
 function CreateGroupModel(zone: ABEZone, number: number, name: string, fixtures: ABEFixture[], role: ABEGroupRole, fixtureNumber?: number, domain?: number): ABEGroup {
     return { number, name, zone, fixtures, role, fixtureNumber, domain };
 }
@@ -268,6 +238,7 @@ function BuildEffectGroup(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[],
     const zone = discoveredZone.zone;
     const fixtures = discoveredZone.fixtures;
     if (fixtures.length === 0) return;
+
     let hasPixelFixture = false;
     let hierarchical = false;
     for (let i = 0; i < fixtures.length; i++) {
@@ -275,22 +246,17 @@ function BuildEffectGroup(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[],
         if (IsHierarchicalPixelFixture(fixtures[i])) hierarchical = true;
     }
 
+    /* Hierarchical pixel fixtures are split into domain groups below. */
+    if (hierarchical) return;
+
     let selection = "";
     let grid: string | undefined;
     if (hasPixelFixture) {
-        if (hierarchical) {
-            selection = GetHierarchicalPixelSelection(fixtures, role);
-            if (role === "GRID") {
-                grid = GetPixelGridCommand(fixtures);
-            }
-        }
-        else {
-            const addresses = role === "GRID" ? GetPixelGridAddresses(fixtures) : GetPixelLinearAddresses(fixtures);
-            selection = GetAddressSelection(addresses);
-            if (role === "GRID") {
-                const pixelGrid = GetPixelGridCommand(fixtures);
-                if (pixelGrid.length > 0) grid = pixelGrid;
-            }
+        const addresses = role === "GRID" ? GetPixelGridAddresses(fixtures) : GetPixelLinearAddresses(fixtures);
+        selection = GetAddressSelection(addresses);
+        if (role === "GRID") {
+            const pixelGrid = GetPixelGridCommand(fixtures);
+            if (pixelGrid.length > 0) grid = pixelGrid;
         }
         for (let i = 0; i < fixtures.length; i++) {
             if (!IsPixelFixture(fixtures[i])) {
@@ -308,39 +274,44 @@ function BuildEffectGroup(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[],
     StoreGroup(group, selection, grid);
 }
 
-function BuildDomainMasterGroups(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[]): void {
+function BuildDomainGroups(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[]): void {
     const zone = discoveredZone.zone;
     const fixtures = discoveredZone.fixtures;
-    const keys: string[] = [];
-    for (let i = 0; i < fixtures.length; i++) {
-        if (!IsPixelFixture(fixtures[i])) continue;
-        const fixtureKeys = GetFixtureDomainKeys(fixtures[i]);
-        for (let k = 0; k < fixtureKeys.length; k++) {
-            const key = fixtureKeys[k];
-            if (key === "ROOT") continue;
-            let exists = false;
-            for (let j = 0; j < keys.length; j++) if (keys[j] === key) exists = true;
-            if (!exists) keys.push(key);
-        }
-    }
+    const keys = GetDomainKeys(fixtures);
+
     for (let d = 0; d < keys.length; d++) {
         const key = keys[d];
-        const selections: string[] = [];
         const domainFixtures: ABEFixture[] = [];
+        const masterAddresses: string[] = [];
+
         for (let i = 0; i < fixtures.length; i++) {
             const fixture = fixtures[i];
-            if (!IsPixelFixture(fixture)) continue;
-            const fixtureKeys = GetFixtureDomainKeys(fixture);
-            let hasKey = false;
-            for (let k = 0; k < fixtureKeys.length; k++) if (fixtureKeys[k] === key) hasKey = true;
-            if (hasKey) {
-                selections.push(GetDomainMasterAddress(fixture, key));
+            if (GetDomainLeafCount(fixture, key) > 0) {
                 domainFixtures.push(fixture);
+                masterAddresses.push(GetDomainMasterAddress(fixture, key));
             }
         }
-        const group = CreateGroupModel(zone, GetDomainGroupNumber(zone, d), zone.name + " DOMAIN " + key + " MASTER", domainFixtures, "DOMAIN_MASTER", undefined, d + 1);
-        groups.push(group);
-        StoreGroup(group, GetAddressSelection(selections));
+
+        if (domainFixtures.length === 0) continue;
+
+        const masterNumber = GetDomainGroupNumber(zone, d, GROUP_ROLE_MASTER - GROUP_ROLE_MASTER);
+        const gridNumber = GetDomainGroupNumber(zone, d, GROUP_ROLE_GRID - GROUP_ROLE_ALL);
+        const linearNumber = GetDomainGroupNumber(zone, d, GROUP_ROLE_LINEAR - GROUP_ROLE_ALL);
+
+        const master = CreateGroupModel(zone, masterNumber, zone.name + " DOMAIN " + String(d + 1) + " MASTER", domainFixtures, "DOMAIN_MASTER", undefined, d + 1);
+        groups.push(master);
+        StoreGroup(master, GetAddressSelection(masterAddresses));
+
+        const gridSelection = GetDomainGridSelection(domainFixtures, key);
+        const gridCommand = GetDomainGridCommand(domainFixtures, key);
+        const grid = CreateGroupModel(zone, gridNumber, zone.name + " DOMAIN " + String(d + 1) + " GRID", domainFixtures, "GRID", undefined, d + 1);
+        groups.push(grid);
+        StoreGroup(grid, gridSelection, gridCommand);
+
+        const linearSelection = GetDomainLinearSelection(domainFixtures, key);
+        const linear = CreateGroupModel(zone, linearNumber, zone.name + " DOMAIN " + String(d + 1) + " LINEAR", domainFixtures, "LINEAR", undefined, d + 1);
+        groups.push(linear);
+        StoreGroup(linear, linearSelection);
     }
 }
 
@@ -349,14 +320,27 @@ export function BuildGroups(discovery: ABEDiscoveredPatch): ABEGroup[] {
     Echo("[ABE] ================================");
     Echo("[ABE] GROUP BUILD");
     Echo("[ABE] ================================");
+
     for (let i = 0; i < discovery.zones.length; i++) {
         const discoveredZone = discovery.zones[i];
+        let hierarchical = false;
+        for (let f = 0; f < discoveredZone.fixtures.length; f++) {
+            if (IsHierarchicalPixelFixture(discoveredZone.fixtures[f])) hierarchical = true;
+        }
+
         BuildAllGroup(discoveredZone, groups);
-        BuildEffectGroup(discoveredZone, groups, "GRID", GROUP_ROLE_GRID, "GRID");
-        BuildEffectGroup(discoveredZone, groups, "LINEAR", GROUP_ROLE_LINEAR, "LINEAR");
+
+        if (hierarchical) {
+            BuildDomainGroups(discoveredZone, groups);
+        }
+        else {
+            BuildEffectGroup(discoveredZone, groups, "GRID", GROUP_ROLE_GRID, "GRID");
+            BuildEffectGroup(discoveredZone, groups, "LINEAR", GROUP_ROLE_LINEAR, "LINEAR");
+        }
+
         BuildMasterGroup(discoveredZone, groups);
-        BuildDomainMasterGroups(discoveredZone, groups);
     }
+
     Echo("[ABE] ================================");
     Echo("[ABE] GROUP BUILD COMPLETE (" + String(groups.length) + " groups)");
     Echo("[ABE] ================================");
