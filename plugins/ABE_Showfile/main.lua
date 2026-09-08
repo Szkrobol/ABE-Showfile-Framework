@@ -3962,6 +3962,8 @@ end
 return ____exports
  end,
 ["ABE_Showfile.Fixtures.Discovery"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__NumberIsInteger = ____lualib.__TS__NumberIsInteger
 local ____exports = {}
 local ____Zones = require("ABE_Showfile.Core.Zones")
 local LoadZones = ____Zones.LoadZones
@@ -4104,101 +4106,55 @@ function ____exports.DebugSubfixtures()
 end
 local function BuildSubfixtures(fixtureHandle, number)
     local subfixtures = {}
-    local total = 0
-    do
-        local function ____catch(err)
-            total = 0
-        end
-        local ____try, ____hasReturned = pcall(function()
-            total = GetSubfixtureCount()
-        end)
-        if not ____try then
-            ____catch(____hasReturned)
-        end
-    end
-    if total <= 0 then
-        subfixtures[#subfixtures + 1] = {
-            cell = 1,
-            parentNumber = number,
-            address = tostring(number)
-        }
-        return subfixtures
-    end
-    local matched = 0
-    do
-        local i = 0
-        while i < total do
-            do
-                local sf = nil
+    local cell = 0
+    local function WalkChildren(parent, parentAddress)
+        local children = GetObjectChildren(parent)
+        do
+            local i = 0
+            while i < #children do
                 do
-                    local function ____catch(err)
-                        sf = nil
+                    local child = children[i + 1]
+                    if child == nil or child == nil then
+                        goto __continue28
                     end
-                    local ____try, ____hasReturned = pcall(function()
-                        sf = GetSubfixture(i)
-                    end)
-                    if not ____try then
-                        ____catch(____hasReturned)
-                    end
-                end
-                if sf == nil then
-                    goto __continue30
-                end
-                local belongs = false
-                do
-                    pcall(function()
-                        local parent = sf.fixture
-                        if parent ~= nil then
-                            local parentNo = parent.no
-                            if type(parentNo) == "number" and parentNo == number then
-                                belongs = true
-                            end
-                        end
-                    end)
-                end
-                if not belongs then
-                    local sfNumber = nil
+                    local childNo = nil
                     do
                         local function ____catch(err)
-                            sfNumber = nil
+                            childNo = nil
                         end
                         local ____try, ____hasReturned = pcall(function()
-                            sfNumber = sf.no
+                            local rawNo = child.no
+                            if type(rawNo) == "number" and __TS__NumberIsInteger(rawNo) then
+                                childNo = rawNo
+                            end
                         end)
                         if not ____try then
                             ____catch(____hasReturned)
                         end
                     end
-                    if type(sfNumber) == "number" and sfNumber == number then
-                        belongs = true
+                    if childNo == nil then
+                        goto __continue28
                     end
+                    local address = (parentAddress .. ".") .. tostring(childNo)
+                    cell = cell + 1
+                    subfixtures[#subfixtures + 1] = {cell = cell, parentNumber = number, address = address}
+                    WalkChildren(child, address)
                 end
-                if belongs then
-                    matched = matched + 1
-                end
+                ::__continue28::
+                i = i + 1
             end
-            ::__continue30::
-            i = i + 1
         end
     end
-    if matched <= 1 then
+    WalkChildren(
+        fixtureHandle,
+        tostring(number)
+    )
+    if #subfixtures == 0 then
         subfixtures[#subfixtures + 1] = {
             cell = 1,
             parentNumber = number,
             address = tostring(number)
         }
-        return subfixtures
-    end
-    do
-        local cell = 1
-        while cell <= matched do
-            subfixtures[#subfixtures + 1] = {
-                cell = cell,
-                parentNumber = number,
-                address = (tostring(number) .. ".") .. tostring(cell)
-            }
-            cell = cell + 1
-        end
     end
     return subfixtures
 end
@@ -4247,13 +4203,13 @@ local function DiscoverZone(fixturesHandle, zone)
             do
                 local fixture = DiscoverFixture(zone, children[i + 1])
                 if fixture == nil then
-                    goto __continue52
+                    goto __continue42
                 end
                 discoveredFixtures[#discoveredFixtures + 1] = fixture
                 zoneSubfixtures = zoneSubfixtures + fixture.subfixtureCount
                 Echo(((((((("[ABE] " .. zone.key) .. " fixture: ") .. tostring(fixture.number)) .. " ") .. fixture.name) .. " (") .. tostring(fixture.subfixtureCount)) .. " cells)")
             end
-            ::__continue52::
+            ::__continue42::
             i = i + 1
         end
     end
@@ -4915,9 +4871,6 @@ local function Main(displayHandle, args)
     Echo("ABE SHOWFILE")
     Echo("=====================================")
     SetupConfigCallbacks(signalTable, pluginComponent)
-    Echo("[ABE] >>> DEBUG TEST <<<")
-    DebugSubfixtures()
-    Echo("[ABE] >>> DEBUG TEST END <<<")
     local dbg = GetVar(
         GlobalVars(),
         "ABE_Debug"

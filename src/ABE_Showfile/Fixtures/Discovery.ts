@@ -272,133 +272,139 @@ export function DebugSubfixtures(): void {
      * ABE_Debug probe to inspect what fields the console exposes.)
      */
     function BuildSubfixtures(
-        fixtureHandle: any,
-        number: number,
-    ): ABESubFixture[] {
-        const subfixtures: ABESubFixture[] = [];
+    fixtureHandle: any,
+    number: number,
+): ABESubFixture[] {
 
-        let total: number = 0;
+    const subfixtures: ABESubFixture[] = [];
 
-        try {
-            total = GetSubfixtureCount();
-        }
-        catch (err) {
-            total = 0;
-        }
+    /*
+     * Every descendant of the fixture is a subfixture.
+     *
+     * Example:
+     *
+     * 6001
+     * ├── 1 [Plate]
+     * │   ├── 1 [Plate_Pixel_Group_1]
+     * │   └── 2 [Plate_Pixel_Group_2]
+     * └── 2 [Beam]
+     *     ├── 1 [Beam_Pixel_Group_1]
+     *     └── 2 [Beam_Pixel_Group_2]
+     *
+     * becomes:
+     *
+     * 6001.1
+     * 6001.1.1
+     * 6001.1.2
+     * 6001.2
+     * 6001.2.1
+     * 6001.2.2
+     *
+     * The address is constructed from the complete parent chain.
+     * We therefore never rely on sf.no being a globally unique number.
+     */
 
-        if (total <= 0) {
-            subfixtures.push({
-                cell: 1,
-                parentNumber: number,
-                address: String(number),
-            });
+    let cell: number = 0;
 
-            return subfixtures;
-        }
+    function WalkChildren(
+        parent: any,
+        parentAddress: string,
+    ): void {
 
-        let matched: number = 0;
-
-            for (
-                let i = 0;
-                i < total;
-                i++
-            ) {
-                let sf: any = null;
-
-                try {
-                    sf = GetSubfixture(i);
-                }
-                catch (err) {
-                    sf = null;
-                }
-
-                if (sf == null) {
-                    continue;
-                }
-
-                /*
-                 * Determine which fixture this subfixture belongs to. MA3
-                 * subfixtures carry a reference to their parent fixture (field
-                 * `fixture`) and/or a `no`. We accept several tolerant forms:
-                 *   - sf.fixture.no  == number  (parent via nested field)
-                 *   - sf.no          == number  (direct number)
-                 *   - sf.fixture     resolves to an object whose no == number
-                 */
-                let belongs: boolean = false;
-
-                try {
-                    const parent: any = (sf as any).fixture;
-
-                    if (
-                        parent != null
-                    ) {
-                        const parentNo: unknown =
-                            (parent as any).no;
-
-                        if (
-                            typeof parentNo === "number" &&
-                            parentNo === number
-                        ) {
-                            belongs = true;
-                        }
-                    }
-                }
-                catch (err) {
-                    // ignore
-                }
-
-                if (!belongs) {
-                    let sfNumber: unknown = null;
-
-                    try {
-                        sfNumber = (sf as any).no;
-                    }
-                    catch (err) {
-                        sfNumber = null;
-                    }
-
-                    if (
-                        typeof sfNumber === "number" &&
-                        sfNumber === number
-                    ) {
-                        belongs = true;
-                    }
-                }
-
-                if (belongs) {
-                    matched++;
-                }
-            }
-
-        if (
-            matched <= 1
-        ) {
-            subfixtures.push({
-                cell: 1,
-                parentNumber: number,
-                address: String(number),
-            });
-
-            return subfixtures;
-        }
+        const children: any[] =
+            GetObjectChildren(parent);
 
         for (
-            let cell = 1;
-            cell <= matched;
-            cell++
+            let i = 0;
+            i < children.length;
+            i++
         ) {
+
+            const child: any =
+                children[i];
+
+            if (
+                child === null ||
+                child === undefined
+            ) {
+                continue;
+            }
+
+            let childNo: number | null = null;
+
+            try {
+                const rawNo: any =
+                    child.no;
+
+                if (
+                    typeof rawNo === "number" &&
+                    Number.isInteger(rawNo)
+                ) {
+                    childNo = rawNo;
+                }
+            }
+            catch (err) {
+                childNo = null;
+            }
+
+            if (childNo === null) {
+                continue;
+            }
+
+            const address =
+                parentAddress +
+                "." +
+                String(childNo);
+
+            cell++;
+
             subfixtures.push({
                 cell,
                 parentNumber: number,
-                address:
-                    String(number) +
-                    "." +
-                    String(cell),
+                address,
             });
-        }
 
-        return subfixtures;
+            /*
+             * The child itself may have children.
+             * This is what makes the discovery work for arbitrary
+             * nesting depth, not only X.1 / X.2 style fixtures.
+             */
+            WalkChildren(
+                child,
+                address,
+            );
+        }
     }
+
+    /*
+     * Start below the actual fixture.
+     *
+     * The fixture itself is NOT added to subfixtures here.
+     * It remains the pixel-master / parent fixture.
+     */
+    WalkChildren(
+        fixtureHandle,
+        String(number),
+    );
+
+    /*
+     * Normal single-instance fixture:
+     *
+     * no children -> the fixture itself is the only selectable cell.
+     */
+    if (
+        subfixtures.length === 0
+    ) {
+
+        subfixtures.push({
+            cell: 1,
+            parentNumber: number,
+            address: String(number),
+        });
+    }
+
+    return subfixtures;
+}
         
 
 function DiscoverFixture(
