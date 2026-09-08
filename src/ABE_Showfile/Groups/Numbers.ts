@@ -4,23 +4,21 @@ import {
 
 
 /*
- * Group number layout inside one zone's 1000-number block.
+ * Initial group layout inside one zone's 1000-number block.
  *
- * 000-006 : fixed base groups
- * 010+    : generated pixel masters / logical pixel domains
- * 100+    : reserved for future ring / structural groups
+ * 000 : ALL
+ * 001 : GRID
+ * 002 : LINEAR
+ * 003 : MASTER
+ * 010+ : generated functional domain masters
  */
 
-export const GROUP_ROLE_GRID = 0;
-export const GROUP_ROLE_LINEAR = 1;
-export const GROUP_ROLE_SYM = 2;
-export const GROUP_ROLE_ODD = 3;
-export const GROUP_ROLE_EVEN = 4;
-export const GROUP_ROLE_SPECIAL_1 = 5;
-export const GROUP_ROLE_SPECIAL_2 = 6;
+export const GROUP_ROLE_ALL = 0;
+export const GROUP_ROLE_GRID = 1;
+export const GROUP_ROLE_LINEAR = 2;
+export const GROUP_ROLE_MASTER = 3;
 
-export const GROUP_PIXEL_START = 10;
-export const GROUP_RING_START = 100;
+export const GROUP_DOMAIN_START = 10;
 
 
 export function GetZoneGroupNumber(
@@ -31,17 +29,9 @@ export function GetZoneGroupNumber(
 }
 
 
-export function GetPixelGroupNumber(
+export function GetDomainGroupNumber(
     zone: ABEZone,
-    pixelIndex: number,
+    domainIndex: number,
 ): number {
-    return zone.start + GROUP_PIXEL_START + pixelIndex;
-}
-
-
-export function GetRingGroupNumber(
-    zone: ABEZone,
-    ringIndex: number,
-): number {
-    return zone.start + GROUP_RING_START + ringIndex;
+    return zone.start + GROUP_DOMAIN_START + domainIndex;
 }
