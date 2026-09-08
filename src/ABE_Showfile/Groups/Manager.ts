@@ -47,7 +47,11 @@ function EscapeCommandString(value: string): string {
 }
 
 
-function StoreGroup(group: ABEGroup, selection: string): boolean {
+function StoreGroup(
+    group: ABEGroup,
+    selection: string,
+    grid?: string,
+): boolean {
     if (selection.length === 0) {
         Echo(
             "[ABE] " + group.zone.key +
@@ -63,6 +67,12 @@ function StoreGroup(group: ABEGroup, selection: string): boolean {
     );
 
     Cmd("ClearAll");
+
+    if (grid !== undefined && grid.length > 0) {
+        Echo("[ABE] Selection Grid -> " + grid);
+        Cmd(grid);
+    }
+
     Cmd(selection);
     Cmd(
         "Store Group " + String(group.number) +
@@ -80,8 +90,7 @@ function StoreGroup(group: ABEGroup, selection: string): boolean {
  *   Fixture 4001.1 Fixture 4002.1 Fixture 4003.1
  *
  * The Fixture keyword must be restarted when moving back to another
- * parent fixture. Using "4001.1 + 4002.1" keeps the command on the
- * same hierarchy level and does not mean two different parents.
+ * parent fixture.
  */
 function GetMainFixtureSelection(fixtures: ABEFixture[]): string {
     const parts: string[] = [];
@@ -114,10 +123,8 @@ function GetAddressSelection(addresses: string[]): string {
 
 
 /*
- * A multi-instance fixture is a pixel topology for ABE's base GRID/LINEAR
- * groups. Capability detection on the root fixture is not reliable for
- * hierarchical fixtures such as ColorStrike M, where the useful attributes
- * live on the child nodes.
+ * Any fixture with more than one discovered node is treated as a pixel
+ * topology. This intentionally does not depend on root capabilities.
  */
 function IsPixelFixture(fixture: ABEFixture): boolean {
     return fixture.subfixtureCount > 1;
@@ -140,44 +147,59 @@ function GetLeafAddresses(fixture: ABEFixture): string[] {
 
 
 /*
- * Build GRID/LINEAR selection in row-major order:
+ * Pixel Selection Grid layout:
  *
- *   lamp 1        lamp 2        lamp 3
- *   pixel 1  ->   pixel 1  ->   pixel 1
- *   pixel 2  ->   pixel 2  ->   pixel 2
- *   pixel 3  ->   pixel 3  ->   pixel 3
+ *   X -> fixture number
+ *   Y -> pixel number
  *
- * This makes the same lamp's pixels occupy one Y column while the lamps
- * grow to the right on X when grandMA3 derives the Selection Grid from the
- * selection order.
+ * Example for three pixels and four fixtures:
  *
- * Fixtures with different numbers of leaf cells are handled naturally:
- * missing cells are simply skipped for that fixture.
+ *        X0     X1     X2     X3
+ * Y0   4001.1 4002.1 4003.1 4004.1
+ * Y1   4001.2 4002.2 4003.2 4004.2
+ * Y2   4001.3 4002.3 4003.3 4004.3
+ *
+ * The important part is that the Selection Grid area is explicitly created
+ * before the fixture selection. The selection itself is fixture-major so
+ * every fixture occupies one X column and its pixels run along Y.
  */
-function GetPixelGridAddresses(fixtures: ABEFixture[]): string[] {
-    const leaves: string[][] = [];
-    let maxLeaves: number = 0;
-
-    for (let i = 0; i < fixtures.length; i++) {
-        const fixtureLeaves = GetLeafAddresses(fixtures[i]);
-        leaves.push(fixtureLeaves);
-
-        if (fixtureLeaves.length > maxLeaves) {
-            maxLeaves = fixtureLeaves.length;
-        }
-    }
-
+function GetPixelGridAddresses(
+    fixtures: ABEFixture[],
+): string[] {
     const addresses: string[] = [];
 
-    for (let pixel = 0; pixel < maxLeaves; pixel++) {
-        for (let fixture = 0; fixture < leaves.length; fixture++) {
-            if (pixel < leaves[fixture].length) {
-                addresses.push(leaves[fixture][pixel]);
-            }
+    for (let fixture = 0; fixture < fixtures.length; fixture++) {
+        const leaves = GetLeafAddresses(fixtures[fixture]);
+
+        for (let pixel = 0; pixel < leaves.length; pixel++) {
+            addresses.push(leaves[pixel]);
         }
     }
 
     return addresses;
+}
+
+
+function GetPixelGridCommand(
+    fixtures: ABEFixture[],
+): string {
+    let maxLeaves: number = 0;
+
+    for (let i = 0; i < fixtures.length; i++) {
+        const leaves = GetLeafAddresses(fixtures[i]);
+
+        if (leaves.length > maxLeaves) {
+            maxLeaves = leaves.length;
+        }
+    }
+
+    if (fixtures.length === 0 || maxLeaves === 0) {
+        return "";
+    }
+
+    return "Grid 0/0 Thru " +
+        String(fixtures.length - 1) + "/" +
+        String(maxLeaves - 1);
 }
 
 
@@ -307,7 +329,6 @@ function BuildEffectGroup(
     }
 
     const addresses: string[] = [];
-
     let hasPixelFixture: boolean = false;
 
     for (let i = 0; i < fixtures.length; i++) {
@@ -317,13 +338,16 @@ function BuildEffectGroup(
         }
     }
 
+    let grid: string | undefined;
+
     if (hasPixelFixture) {
-        /* Pixel grid: one fixture = one Y column, fixtures grow along X. */
         const pixelAddresses = GetPixelGridAddresses(fixtures);
 
         for (let i = 0; i < pixelAddresses.length; i++) {
             addresses.push(pixelAddresses[i]);
         }
+
+        grid = GetPixelGridCommand(fixtures);
 
         /* Non-pixel fixtures in a mixed zone still belong to the group. */
         for (let i = 0; i < fixtures.length; i++) {
@@ -347,7 +371,7 @@ function BuildEffectGroup(
     );
 
     groups.push(group);
-    StoreGroup(group, GetAddressSelection(addresses));
+    StoreGroup(group, GetAddressSelection(addresses), grid);
 }
 
 
