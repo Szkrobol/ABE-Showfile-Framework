@@ -76,106 +76,204 @@ function CreateGroupingModel(
  * report it so we can see exactly how the console exposes instances.
  * Triggered by SetVar $ABE_Debug "1".
  */
-export function DebugSubfixtures(): void {
-    let total: number = 0;
 
-    try {
-        total = GetSubfixtureCount();
-    }
-    catch (err) {
-        total = 0;
-    }
+export function DebugSubfixtures(): void {
 
     Echo(
-        "[ABE] DEBUG GetSubfixtureCount() = " +
-        String(total),
+        "[ABE] =======================================",
     );
 
-    const limit: number = total > 30 ? 30 : total;
+    Echo(
+        "[ABE] >>> CHILDREN TREE TEST <<<",
+    );
+
+    Echo(
+        "[ABE] =======================================",
+    );
+
+    const total = GetSubfixtureCount();
+
+    const testIndices: number[] = [
+        511, // 6001
+        512, // 6001.1 Plate
+        513, // 6001.1.1
+        527, // 6001.2 Beam
+        528, // 6001.2.1
+    ];
+
+    for (
+        let t = 0;
+        t < testIndices.length;
+        t++
+    ) {
+
+        const index =
+            testIndices[t];
+
+        let sf: any = null;
+
+        try {
+            sf = GetSubfixture(index);
+        }
+        catch (err) {
+            sf = null;
+        }
+
+        if (
+            sf === null ||
+            sf === undefined
+        ) {
+            Echo(
+                "[ABE] INDEX " +
+                String(index) +
+                " -> NIL",
+            );
+
+            continue;
+        }
+
+        Echo(
+            "[ABE] =======================================",
+        );
+
+        Echo(
+            "[ABE] OBJECT index=" +
+            String(index) +
+            " no=" +
+            String(sf.no) +
+            " name=" +
+            String(sf.name),
+        );
+
+        let children: any = null;
+
+        try {
+            children =
+                GetObjectChildren(sf);
+        }
+        catch (err) {
+            Echo(
+                "[ABE] GetObjectChildren ERROR",
+            );
+
+            continue;
+        }
+
+        if (
+            children === null ||
+            children === undefined
+        ) {
+            Echo(
+                "[ABE] children = NIL",
+            );
+
+            continue;
+        }
+
+        let count = 0;
 
         for (
-            let i = 0;
-            i < limit;
-            i++
+            const key in children
         ) {
-            let sf: any = null;
-            let ok: boolean = true;
+
+            count++;
+
+            let child: any = null;
 
             try {
-                sf = GetSubfixture(i);
+                child =
+                    children[key];
             }
             catch (err) {
-                ok = false;
+                child = null;
             }
 
             if (
-                !ok ||
-                sf == null
+                child === null ||
+                child === undefined
             ) {
+                Echo(
+                    "[ABE] child key=" +
+                    String(key) +
+                    " = NIL",
+                );
+
                 continue;
             }
 
-            let noMsg: string = "-";
-            let nameMsg: string = "-";
-            let fidMsg: string = "-";
-            let parentNoMsg: string = "-";
-            let hasFixture: string = "no";
-
-            /* Try to read sf.fixture.fixture (parent reference) and parent.no */
-            try {
-                const fixtureRef: any = (sf as any).fixture;
-
-                if (
-                    fixtureRef != null
-                ) {
-                    hasFixture = "yes";
-                    const pno: unknown = (fixtureRef as any).no;
-                    if (typeof pno === "number") {
-                        parentNoMsg = String(pno);
-                    }
-                    else if (typeof pno === "string") {
-                        parentNoMsg = pno;
-                    }
-                }
-            }
-            catch (err) {}
+            let childNo = "-";
+            let childName = "-";
+            let childFid = "-";
+            let childIndex = "-";
 
             try {
-                const n: unknown = (sf as any).no;
-                if (typeof n === "number") noMsg = String(n);
-                else if (typeof n === "string") noMsg = n;
+                childNo =
+                    String(child.no);
             }
-            catch (err) {}
+            catch (err) {
+                // ignore
+            }
 
             try {
-                const n: unknown = (sf as any).name;
-                if (typeof n === "string") nameMsg = n;
+                childName =
+                    String(child.name);
             }
-            catch (err) {}
+            catch (err) {
+                // ignore
+            }
 
             try {
-                const f: unknown = (sf as any).fid;
-                if (typeof f === "number") fidMsg = String(f);
-                else if (typeof f === "string") fidMsg = f;
+                childFid =
+                    String(child.fid);
             }
-            catch (err) {}
+            catch (err) {
+                // ignore
+            }
+
+            try {
+                childIndex =
+                    String(child.index);
+            }
+            catch (err) {
+                // ignore
+            }
 
             Echo(
-                "[ABE] SFixture " +
-                String(i) +
-                "  no=" +
-                noMsg +
-                "  name=" +
-                nameMsg +
-                "  fid=" +
-                fidMsg +
-                "  fixtureRef=" +
-                hasFixture +
-                "  parentNo=" +
-                parentNoMsg,
+                "[ABE] child key=" +
+                String(key) +
+
+                " no=" +
+                childNo +
+
+                " name=" +
+                childName +
+
+                " fid=" +
+                childFid +
+
+                " index=" +
+                childIndex,
             );
         }
+
+        Echo(
+            "[ABE] CHILDREN COUNT=" +
+            String(count),
+        );
     }
+
+    Echo(
+        "[ABE] =======================================",
+    );
+
+    Echo(
+        "[ABE] >>> CHILDREN TREE TEST END <<<",
+    );
+
+    Echo(
+        "[ABE] =======================================",
+    );
+}
 
     /*
      * Build the list of subfixture addresses for a discovered fixture.
@@ -318,7 +416,7 @@ export function DebugSubfixtures(): void {
 
         return subfixtures;
     }
-
+        
 
 function DiscoverFixture(
     zone: ABEZone,

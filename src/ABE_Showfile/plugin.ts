@@ -220,7 +220,11 @@ function Main(
     SetupConfigCallbacks(
             signalTable,
             pluginComponent,
-        );
+    );
+
+    Echo("[ABE] >>> DEBUG TEST <<<");
+    DebugSubfixtures();
+    Echo("[ABE] >>> DEBUG TEST END <<<");
 
         /*
          * DEBIG mode: print raw subfixture data so we can see exactly how

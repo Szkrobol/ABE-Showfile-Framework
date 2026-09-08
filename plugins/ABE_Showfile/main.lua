@@ -3997,93 +3997,114 @@ local function CreateGroupingModel(zone)
     }
 end
 function ____exports.DebugSubfixtures()
-    local total = 0
+    Echo("[ABE] =======================================")
+    Echo("[ABE] >>> CHILDREN TREE TEST <<<")
+    Echo("[ABE] =======================================")
+    local total = GetSubfixtureCount()
+    local testIndices = {
+        511,
+        512,
+        513,
+        527,
+        528
+    }
     do
-        local function ____catch(err)
-            total = 0
-        end
-        local ____try, ____hasReturned = pcall(function()
-            total = GetSubfixtureCount()
-        end)
-        if not ____try then
-            ____catch(____hasReturned)
-        end
-    end
-    Echo("[ABE] DEBUG GetSubfixtureCount() = " .. tostring(total))
-    local limit = total > 30 and 30 or total
-    do
-        local i = 0
-        while i < limit do
+        local t = 0
+        while t < #testIndices do
             do
+                local index = testIndices[t + 1]
                 local sf = nil
-                local ok = true
                 do
                     local function ____catch(err)
-                        ok = false
+                        sf = nil
                     end
                     local ____try, ____hasReturned = pcall(function()
-                        sf = GetSubfixture(i)
+                        sf = GetSubfixture(index)
                     end)
                     if not ____try then
                         ____catch(____hasReturned)
                     end
                 end
-                if not ok or sf == nil then
-                    goto __continue7
+                if sf == nil or sf == nil then
+                    Echo(("[ABE] INDEX " .. tostring(index)) .. " -> NIL")
+                    goto __continue5
                 end
-                local noMsg = "-"
-                local nameMsg = "-"
-                local fidMsg = "-"
-                local parentNoMsg = "-"
-                local hasFixture = "no"
+                Echo("[ABE] =======================================")
+                Echo((((("[ABE] OBJECT index=" .. tostring(index)) .. " no=") .. tostring(sf.no)) .. " name=") .. tostring(sf.name))
+                local children = nil
                 do
-                    pcall(function()
-                        local fixtureRef = sf.fixture
-                        if fixtureRef ~= nil then
-                            hasFixture = "yes"
-                            local pno = fixtureRef.no
-                            if type(pno) == "number" then
-                                parentNoMsg = tostring(pno)
-                            elseif type(pno) == "string" then
-                                parentNoMsg = pno
+                    local function ____catch(err)
+                        Echo("[ABE] GetObjectChildren ERROR")
+                        goto __continue5
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        children = GetObjectChildren(sf)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                if children == nil or children == nil then
+                    Echo("[ABE] children = NIL")
+                    goto __continue5
+                end
+                local count = 0
+                for key in pairs(children) do
+                    do
+                        count = count + 1
+                        local child = nil
+                        do
+                            local function ____catch(err)
+                                child = nil
+                            end
+                            local ____try, ____hasReturned = pcall(function()
+                                child = children[key]
+                            end)
+                            if not ____try then
+                                ____catch(____hasReturned)
                             end
                         end
-                    end)
-                end
-                do
-                    pcall(function()
-                        local n = sf.no
-                        if type(n) == "number" then
-                            noMsg = tostring(n)
-                        elseif type(n) == "string" then
-                            noMsg = n
+                        if child == nil or child == nil then
+                            Echo(("[ABE] child key=" .. tostring(key)) .. " = NIL")
+                            goto __continue12
                         end
-                    end)
-                end
-                do
-                    pcall(function()
-                        local n = sf.name
-                        if type(n) == "string" then
-                            nameMsg = n
+                        local childNo = "-"
+                        local childName = "-"
+                        local childFid = "-"
+                        local childIndex = "-"
+                        do
+                            pcall(function()
+                                childNo = tostring(child.no)
+                            end)
                         end
-                    end)
-                end
-                do
-                    pcall(function()
-                        local f = sf.fid
-                        if type(f) == "number" then
-                            fidMsg = tostring(f)
-                        elseif type(f) == "string" then
-                            fidMsg = f
+                        do
+                            pcall(function()
+                                childName = tostring(child.name)
+                            end)
                         end
-                    end)
+                        do
+                            pcall(function()
+                                childFid = tostring(child.fid)
+                            end)
+                        end
+                        do
+                            pcall(function()
+                                childIndex = tostring(child.index)
+                            end)
+                        end
+                        Echo((((((((("[ABE] child key=" .. tostring(key)) .. " no=") .. childNo) .. " name=") .. childName) .. " fid=") .. childFid) .. " index=") .. childIndex)
+                    end
+                    ::__continue12::
                 end
-                Echo((((((((((("[ABE] SFixture " .. tostring(i)) .. "  no=") .. noMsg) .. "  name=") .. nameMsg) .. "  fid=") .. fidMsg) .. "  fixtureRef=") .. hasFixture) .. "  parentNo=") .. parentNoMsg)
+                Echo("[ABE] CHILDREN COUNT=" .. tostring(count))
             end
-            ::__continue7::
-            i = i + 1
+            ::__continue5::
+            t = t + 1
         end
     end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] >>> CHILDREN TREE TEST END <<<")
+    Echo("[ABE] =======================================")
 end
 local function BuildSubfixtures(fixtureHandle, number)
     local subfixtures = {}
@@ -4125,7 +4146,7 @@ local function BuildSubfixtures(fixtureHandle, number)
                     end
                 end
                 if sf == nil then
-                    goto __continue28
+                    goto __continue26
                 end
                 local belongs = false
                 do
@@ -4160,7 +4181,7 @@ local function BuildSubfixtures(fixtureHandle, number)
                     matched = matched + 1
                 end
             end
-            ::__continue28::
+            ::__continue26::
             i = i + 1
         end
     end
@@ -4230,13 +4251,13 @@ local function DiscoverZone(fixturesHandle, zone)
             do
                 local fixture = DiscoverFixture(zone, children[i + 1])
                 if fixture == nil then
-                    goto __continue50
+                    goto __continue48
                 end
                 discoveredFixtures[#discoveredFixtures + 1] = fixture
                 zoneSubfixtures = zoneSubfixtures + fixture.subfixtureCount
                 Echo(((((((("[ABE] " .. zone.key) .. " fixture: ") .. tostring(fixture.number)) .. " ") .. fixture.name) .. " (") .. tostring(fixture.subfixtureCount)) .. " cells)")
             end
-            ::__continue50::
+            ::__continue48::
             i = i + 1
         end
     end
@@ -4898,6 +4919,9 @@ local function Main(displayHandle, args)
     Echo("ABE SHOWFILE")
     Echo("=====================================")
     SetupConfigCallbacks(signalTable, pluginComponent)
+    Echo("[ABE] >>> DEBUG TEST <<<")
+    DebugSubfixtures()
+    Echo("[ABE] >>> DEBUG TEST END <<<")
     local dbg = GetVar(
         GlobalVars(),
         "ABE_Debug"
