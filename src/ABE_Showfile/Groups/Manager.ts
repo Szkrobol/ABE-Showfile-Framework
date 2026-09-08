@@ -18,15 +18,13 @@ import {
 } from "./Types";
 
 import {
+    GROUP_ROLE_ALL,
     GROUP_ROLE_GRID,
     GROUP_ROLE_LINEAR,
-    GROUP_ROLE_SYM,
-    GROUP_ROLE_ODD,
-    GROUP_ROLE_EVEN,
-    GROUP_ROLE_SPECIAL_1,
-    GROUP_ROLE_SPECIAL_2,
+    GROUP_ROLE_MASTER,
+    GROUP_DOMAIN_START,
     GetZoneGroupNumber,
-    GetPixelGroupNumber,
+    GetDomainGroupNumber,
 } from "./Numbers";
 
 
@@ -48,21 +46,6 @@ function EscapeCommandString(value: string): string {
     }
 
     return result;
-}
-
-
-function GetFixtureSelection(fixtures: ABEFixture[]): string {
-    if (fixtures.length === 0) {
-        return "";
-    }
-
-    const parts: string[] = [];
-
-    for (let i = 0; i < fixtures.length; i++) {
-        parts.push(String(fixtures[i].number));
-    }
-
-    return parts.join(" + ");
 }
 
 
@@ -93,46 +76,103 @@ function StoreGroup(group: ABEGroup, selection: string): boolean {
 }
 
 
-function StoreGroupFromGroups(
-    group: ABEGroup,
-    masterNumbers: number[],
-): boolean {
-    if (masterNumbers.length === 0) {
-        return StoreGroup(group, GetFixtureSelection(group.fixtures));
-    }
-
+function GetFixtureSelection(fixtures: ABEFixture[]): string {
     const parts: string[] = [];
 
-    for (let i = 0; i < masterNumbers.length; i++) {
-        parts.push(String(masterNumbers[i]));
+    for (let i = 0; i < fixtures.length; i++) {
+        parts.push(String(fixtures[i].number));
     }
 
-    Echo(
-        "[ABE] Building Group " + String(group.number) +
-        " " + group.name +
-        " -> pixel masters: " + parts.join(" + "),
-    );
-
-    Cmd("ClearAll");
-    Cmd("Group " + parts.join(" + "));
-    Cmd(
-        "Store Group " + String(group.number) +
-        ' "' + EscapeCommandString(group.name) + '" /Overwrite',
-    );
-    Cmd("ClearAll");
-
-    return true;
+    return parts.join(" + ");
 }
 
 
-function StoreEmptyGroup(group: ABEGroup): boolean {
-    Cmd("ClearAll");
-    Cmd(
-        "Store Group " + String(group.number) +
-        ' "' + EscapeCommandString(group.name) + '" /Overwrite',
+function IsPixelFixture(fixture: ABEFixture): boolean {
+    return (
+        fixture.subfixtureCount > 1 &&
+        fixture.capabilities.color
     );
-    Cmd("ClearAll");
-    return true;
+}
+
+
+function GetLeafSelection(fixture: ABEFixture): string {
+    const parts: string[] = [];
+
+    for (let i = 0; i < fixture.subfixtures.length; i++) {
+        const sub = fixture.subfixtures[i];
+
+        if (sub.isLeaf) {
+            parts.push(sub.address);
+        }
+    }
+
+    return parts.join(" + ");
+}
+
+
+function GetFixtureDomainKeys(fixture: ABEFixture): string[] {
+    const keys: string[] = [];
+
+    for (let i = 0; i < fixture.subfixtures.length; i++) {
+        const sub = fixture.subfixtures[i];
+
+        if (!sub.isLeaf) {
+            continue;
+        }
+
+        const parts = sub.address.split(".");
+        const key = parts.length > 2 ? parts[1] : "ROOT";
+
+        let exists = false;
+        for (let j = 0; j < keys.length; j++) {
+            if (keys[j] === key) {
+                exists = true;
+                break;
+            }
+        }
+
+        if (!exists) {
+            keys.push(key);
+        }
+    }
+
+    return keys;
+}
+
+
+function GetDomainMasterSelection(
+    fixture: ABEFixture,
+    key: string,
+): string {
+    if (key === "ROOT") {
+        return String(fixture.number);
+    }
+
+    return String(fixture.number) + "." + key;
+}
+
+
+function GetDomainLeafSelection(
+    fixture: ABEFixture,
+    key: string,
+): string {
+    const parts: string[] = [];
+
+    for (let i = 0; i < fixture.subfixtures.length; i++) {
+        const sub = fixture.subfixtures[i];
+
+        if (!sub.isLeaf) {
+            continue;
+        }
+
+        const addressParts = sub.address.split(".");
+        if (key === "ROOT" ||
+            (addressParts.length > 2 && addressParts[1] === key)) {
+            parts.push(sub.address);
+        }
+    }
+
+    return parts.join(" + ");
 }
 
 
@@ -157,150 +197,57 @@ function CreateGroupModel(
 }
 
 
-/*
- * Multi-instance color fixtures are effect-oriented pixel fixtures.
- * Single-instance fixtures remain fixture-oriented.
- */
-function IsPixelFixture(fixture: ABEFixture): boolean {
-    return (
-        fixture.subfixtureCount > 1 &&
-        fixture.capabilities.color
-    );
-}
-
-
-/*
- * Homogeneous fixtures get one logical pixel domain. A hierarchical fixture
- * is split by its first hierarchy node. Example:
- *
- * 6001.1.1 ... 6001.1.14 -> domain 1
- * 6001.2.1 ... 6001.2.28 -> domain 2
- *
- * Structural nodes themselves are never stored as pixel masters.
- */
-function GetPixelDomains(fixture: ABEFixture): ABESubFixture[][] {
-    const domains: ABESubFixture[][] = [];
-    const domainKeys: string[] = [];
-
-    for (let i = 0; i < fixture.subfixtures.length; i++) {
-        const sub = fixture.subfixtures[i];
-
-        if (!sub.isLeaf) {
-            continue;
-        }
-
-        let key = "ROOT";
-
-        if (sub.depth > 1) {
-            const addressParts = sub.address.split(".");
-            if (addressParts.length >= 2) {
-                key = addressParts[1];
-            }
-        }
-
-        let domainIndex = -1;
-
-        for (let j = 0; j < domainKeys.length; j++) {
-            if (domainKeys[j] === key) {
-                domainIndex = j;
-                break;
-            }
-        }
-
-        if (domainIndex < 0) {
-            domainKeys.push(key);
-            domains.push([]);
-            domainIndex = domains.length - 1;
-        }
-
-        domains[domainIndex].push(sub);
-    }
-
-    return domains;
-}
-
-
-function GetDomainName(domain: ABESubFixture[]): string {
-    if (domain.length === 0 || domain[0].depth <= 1) {
-        return "PIX";
-    }
-
-    const parts = domain[0].address.split(".");
-
-    if (parts.length < 2) {
-        return "PIX";
-    }
-
-    return "PIX " + parts[1];
-}
-
-
-function GetDomainSelection(domain: ABESubFixture[]): string {
-    const parts: string[] = [];
-
-    for (let i = 0; i < domain.length; i++) {
-        parts.push(domain[i].address);
-    }
-
-    return parts.join(" + ");
-}
-
-
-interface ABEPixelMasterRef {
-    number: number;
-}
-
-
-function BuildPixelMasters(
+function BuildMasterGroup(
     discoveredZone: ABEDiscoveredZone,
     groups: ABEGroup[],
-): ABEPixelMasterRef[] {
+): void {
     const zone = discoveredZone.zone;
     const fixtures = discoveredZone.fixtures;
-    const masters: ABEPixelMasterRef[] = [];
-    let pixelIndex = 0;
 
-    for (let i = 0; i < fixtures.length; i++) {
-        const fixture = fixtures[i];
-
-        if (!IsPixelFixture(fixture)) {
-            continue;
-        }
-
-        const domains = GetPixelDomains(fixture);
-
-        for (let d = 0; d < domains.length; d++) {
-            const domain = domains[d];
-            const number = GetPixelGroupNumber(zone, pixelIndex);
-            const name =
-                fixture.name + " " +
-                GetDomainName(domain) + " MASTER";
-
-            const group = CreateGroupModel(
-                zone,
-                number,
-                name,
-                [fixture],
-                "PIXEL_MASTER",
-                fixture.number,
-                d + 1,
-            );
-
-            groups.push(group);
-            StoreGroup(group, GetDomainSelection(domain));
-            masters.push({ number });
-            pixelIndex++;
-        }
+    if (fixtures.length === 0) {
+        return;
     }
 
-    return masters;
+    const group = CreateGroupModel(
+        zone,
+        GetZoneGroupNumber(zone, GROUP_ROLE_MASTER),
+        zone.name + " MASTER",
+        fixtures,
+        "MASTER",
+    );
+
+    groups.push(group);
+    StoreGroup(group, GetFixtureSelection(fixtures));
 }
 
 
-function BuildEffectBaseGroup(
+function BuildAllGroup(
     discoveredZone: ABEDiscoveredZone,
     groups: ABEGroup[],
-    masters: ABEPixelMasterRef[],
+): void {
+    const zone = discoveredZone.zone;
+    const fixtures = discoveredZone.fixtures;
+
+    if (fixtures.length === 0) {
+        return;
+    }
+
+    const group = CreateGroupModel(
+        zone,
+        GetZoneGroupNumber(zone, GROUP_ROLE_ALL),
+        zone.name + " ALL",
+        fixtures,
+        "ALL",
+    );
+
+    groups.push(group);
+    StoreGroup(group, GetFixtureSelection(fixtures));
+}
+
+
+function BuildEffectGroup(
+    discoveredZone: ABEDiscoveredZone,
+    groups: ABEGroup[],
     role: ABEGroupRole,
     offset: number,
     suffix: string,
@@ -312,6 +259,22 @@ function BuildEffectBaseGroup(
         return;
     }
 
+    const parts: string[] = [];
+
+    for (let i = 0; i < fixtures.length; i++) {
+        const fixture = fixtures[i];
+
+        if (IsPixelFixture(fixture)) {
+            const leaves = GetLeafSelection(fixture);
+            if (leaves.length > 0) {
+                parts.push(leaves);
+            }
+        }
+        else {
+            parts.push(String(fixture.number));
+        }
+    }
+
     const group = CreateGroupModel(
         zone,
         GetZoneGroupNumber(zone, offset),
@@ -321,95 +284,90 @@ function BuildEffectBaseGroup(
     );
 
     groups.push(group);
-    StoreGroupFromGroups(
-        group,
-        masters.map((master) => master.number),
-    );
+    StoreGroup(group, parts.join(" + "));
 }
 
 
-function BuildZoneBaseGroups(
+function BuildDomainMasterGroups(
     discoveredZone: ABEDiscoveredZone,
     groups: ABEGroup[],
-    masters: ABEPixelMasterRef[],
 ): void {
     const zone = discoveredZone.zone;
     const fixtures = discoveredZone.fixtures;
 
-    if (fixtures.length === 0) {
-        return;
-    }
-
-    BuildEffectBaseGroup(
-        discoveredZone, groups, masters,
-        "GRID", GROUP_ROLE_GRID, "GRID",
-    );
-
-    BuildEffectBaseGroup(
-        discoveredZone, groups, masters,
-        "LINEAR", GROUP_ROLE_LINEAR, "LINEAR",
-    );
-
-    BuildEffectBaseGroup(
-        discoveredZone, groups, masters,
-        "SYM", GROUP_ROLE_SYM, "SYM",
-    );
-
-    const odd: ABEFixture[] = [];
-    const even: ABEFixture[] = [];
+    const keys: string[] = [];
 
     for (let i = 0; i < fixtures.length; i++) {
-        if ((i % 2) === 0) {
-            odd.push(fixtures[i]);
+        const fixture = fixtures[i];
+
+        if (!IsPixelFixture(fixture)) {
+            continue;
         }
-        else {
-            even.push(fixtures[i]);
+
+        const fixtureKeys = GetFixtureDomainKeys(fixture);
+
+        for (let k = 0; k < fixtureKeys.length; k++) {
+            const key = fixtureKeys[k];
+
+            if (key === "ROOT") {
+                continue;
+            }
+
+            let exists = false;
+            for (let j = 0; j < keys.length; j++) {
+                if (keys[j] === key) {
+                    exists = true;
+                    break;
+                }
+            }
+
+            if (!exists) {
+                keys.push(key);
+            }
         }
     }
 
-    const oddGroup = CreateGroupModel(
-        zone,
-        GetZoneGroupNumber(zone, GROUP_ROLE_ODD),
-        zone.name + " ODD",
-        odd,
-        "ODD",
-    );
+    for (let d = 0; d < keys.length; d++) {
+        const key = keys[d];
+        const selections: string[] = [];
+        const domainFixtures: ABEFixture[] = [];
 
-    groups.push(oddGroup);
-    StoreGroup(oddGroup, GetFixtureSelection(odd));
+        for (let i = 0; i < fixtures.length; i++) {
+            const fixture = fixtures[i];
 
-    const evenGroup = CreateGroupModel(
-        zone,
-        GetZoneGroupNumber(zone, GROUP_ROLE_EVEN),
-        zone.name + " EVEN",
-        even,
-        "EVEN",
-    );
+            if (!IsPixelFixture(fixture)) {
+                continue;
+            }
 
-    groups.push(evenGroup);
-    StoreGroup(evenGroup, GetFixtureSelection(even));
+            const fixtureKeys = GetFixtureDomainKeys(fixture);
+            let hasKey = false;
 
-    const special1 = CreateGroupModel(
-        zone,
-        GetZoneGroupNumber(zone, GROUP_ROLE_SPECIAL_1),
-        zone.name + " SPECJALNE 1",
-        [],
-        "SPECIAL_1",
-    );
+            for (let k = 0; k < fixtureKeys.length; k++) {
+                if (fixtureKeys[k] === key) {
+                    hasKey = true;
+                    break;
+                }
+            }
 
-    groups.push(special1);
-    StoreEmptyGroup(special1);
+            if (hasKey) {
+                selections.push(GetDomainMasterSelection(fixture, key));
+                domainFixtures.push(fixture);
+            }
+        }
 
-    const special2 = CreateGroupModel(
-        zone,
-        GetZoneGroupNumber(zone, GROUP_ROLE_SPECIAL_2),
-        zone.name + " SPECJALNE 2",
-        [],
-        "SPECIAL_2",
-    );
+        const group = CreateGroupModel(
+            zone,
+            GetDomainGroupNumber(zone, d),
+            zone.name + " DOMAIN " + key + " MASTER",
+            domainFixtures,
+            "DOMAIN_MASTER",
+            undefined,
+            d + 1,
+        );
 
-    groups.push(special2);
-    StoreEmptyGroup(special2);
+        groups.push(group);
+        StoreGroup(group, selections.join(" + "));
+    }
 }
 
 
@@ -425,16 +383,26 @@ export function BuildGroups(
     for (let i = 0; i < discovery.zones.length; i++) {
         const discoveredZone = discovery.zones[i];
 
-        const masters = BuildPixelMasters(
+        BuildAllGroup(discoveredZone, groups);
+
+        BuildEffectGroup(
             discoveredZone,
             groups,
+            "GRID",
+            GROUP_ROLE_GRID,
+            "GRID",
         );
 
-        BuildZoneBaseGroups(
+        BuildEffectGroup(
             discoveredZone,
             groups,
-            masters,
+            "LINEAR",
+            GROUP_ROLE_LINEAR,
+            "LINEAR",
         );
+
+        BuildMasterGroup(discoveredZone, groups);
+        BuildDomainMasterGroups(discoveredZone, groups);
     }
 
     Echo("[ABE] ================================");
