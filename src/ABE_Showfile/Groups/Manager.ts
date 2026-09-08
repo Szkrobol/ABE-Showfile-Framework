@@ -141,7 +141,7 @@ function GetPixelGridAddresses(fixtures: ABEFixture[]): string[] {
     return addresses;
 }
 
-/* LINEAR order: fixture-major, e.g. 4001.1 4001.2 4001.3 4002.1 ... */
+/* LINEAR order: fixture-major. */
 function GetPixelLinearAddresses(fixtures: ABEFixture[]): string[] {
     const addresses: string[] = [];
 
@@ -154,6 +154,23 @@ function GetPixelLinearAddresses(fixtures: ABEFixture[]): string[] {
     }
 
     return addresses;
+}
+
+/*
+ * ColorStrike is hierarchical:
+ *   6001.1.x = Plate pixels
+ *   6001.2.x = Beam pixels
+ *
+ * The intermediate 6001.1 / 6001.2 nodes are not pixels.  Build the
+ * public pixel groups from the actual leaf cells only, exactly like a
+ * normal multi-instance fixture.
+ */
+function GetPixelAddresses(fixtures: ABEFixture[], role: ABEGroupRole): string[] {
+    if (role === "GRID") {
+        return GetPixelGridAddresses(fixtures);
+    }
+
+    return GetPixelLinearAddresses(fixtures);
 }
 
 function GetPixelGridCommand(fixtures: ABEFixture[]): string {
@@ -302,16 +319,12 @@ function BuildEffectGroup(
     let grid: string | undefined;
 
     if (hasPixelFixture) {
-        const pixelAddresses =
-            role === "GRID"
-                ? GetPixelGridAddresses(fixtures)
-                : GetPixelLinearAddresses(fixtures);
+        const pixelAddresses = GetPixelAddresses(fixtures, role);
 
         for (let i = 0; i < pixelAddresses.length; i++) {
             addresses.push(pixelAddresses[i]);
         }
 
-        /* Selection Grid is a GRID-only feature. */
         if (role === "GRID") {
             grid = GetPixelGridCommand(fixtures);
         }
