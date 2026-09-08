@@ -66,22 +66,31 @@ export interface ABEGroupingFixture {
 
 
 /*
- * A subfixture (cell / instance) of a patched fixture.
- * A multi-instance fixture (e.g. a pixel bar, or a wash with many
- * cells) exposes several SubFixture children. We keep each one so the
- * generated groups can address every cell individually.
+ * A node / cell in the discovered subfixture hierarchy.
+ *
+ * The hierarchy can be deeper than X.1 / X.2. For example:
+ *
+ * 6001.1       structural Plate node
+ * 6001.1.1     actual Plate pixel
+ * 6001.1.2     actual Plate pixel
+ * 6001.2       structural Beam node
+ * 6001.2.1     actual Beam pixel
+ *
+ * `depth` tells us where the node sits in the hierarchy and `isLeaf`
+ * tells later generators whether it is an actual leaf cell or an
+ * intermediate structural node.
  */
 export interface ABESubFixture {
-    /* 1-based cell index as used on the MA3 command line (X.1, X.2 ...) */
+    /* 1-based discovery index within the parent fixture */
     cell: number;
     /* Parent fixture number */
     parentNumber: number;
-    /*
-     * Command-line address segment used to select this single cell.
-     * For a fixture with subfixtures this is e.g. "1001.2".
-     * For a single-cell fixture it is just the fixture number.
-     */
+    /* Full command-line address, e.g. "6001.1.7" */
     address: string;
+    /* Hierarchy depth below the parent fixture */
+    depth: number;
+    /* True when this node has no child subfixtures */
+    isLeaf: boolean;
 }
 
 
@@ -91,7 +100,7 @@ export interface ABEFixture {
     zone: ABEZone;
     /* Number of the grouping fixture this fixture belongs to. */
     parentNumber: number;
-    /* Subfixtures (cells) of this fixture. At least one entry always exists. */
+    /* Full discovered subfixture hierarchy. At least one entry always exists. */
     subfixtures: ABESubFixture[];
     subfixtureCount: number;
     capabilities: ABECapabilities;
