@@ -4,7 +4,6 @@ import {
 
 import {
     ABEFixture,
-    ABESubFixture,
 } from "../Fixtures/Types";
 
 import {
@@ -65,7 +64,7 @@ function StoreGroup(group: ABEGroup, selection: string): boolean {
     );
 
     Cmd("ClearAll");
-    Cmd("Fixture " + selection);
+    Cmd(selection);
     Cmd(
         "Store Group " + String(group.number) +
         ' "' + EscapeCommandString(group.name) + '" /Overwrite',
@@ -76,14 +75,42 @@ function StoreGroup(group: ABEGroup, selection: string): boolean {
 }
 
 
-function GetFixtureSelection(fixtures: ABEFixture[]): string {
+/*
+ * grandMA3 hierarchy syntax:
+ *
+ *   Fixture 4001.1 Fixture 4002.1 Fixture 4003.1
+ *
+ * The Fixture keyword must be restarted when moving back to another
+ * parent fixture. Using "4001.1 + 4002.1" keeps the command on the
+ * same hierarchy level and does not mean two different parents.
+ */
+function GetMainFixtureSelection(fixtures: ABEFixture[]): string {
     const parts: string[] = [];
 
     for (let i = 0; i < fixtures.length; i++) {
         parts.push(String(fixtures[i].number));
     }
 
-    return parts.join(" + ");
+    if (parts.length === 0) {
+        return "";
+    }
+
+    return "Fixture " + parts.join(" + ");
+}
+
+
+function GetAddressSelection(addresses: string[]): string {
+    const parts: string[] = [];
+
+    for (let i = 0; i < addresses.length; i++) {
+        if (addresses[i].length === 0) {
+            continue;
+        }
+
+        parts.push("Fixture " + addresses[i]);
+    }
+
+    return parts.join(" ");
 }
 
 
@@ -95,18 +122,18 @@ function IsPixelFixture(fixture: ABEFixture): boolean {
 }
 
 
-function GetLeafSelection(fixture: ABEFixture): string {
-    const parts: string[] = [];
+function GetLeafAddresses(fixture: ABEFixture): string[] {
+    const addresses: string[] = [];
 
     for (let i = 0; i < fixture.subfixtures.length; i++) {
         const sub = fixture.subfixtures[i];
 
         if (sub.isLeaf) {
-            parts.push(sub.address);
+            addresses.push(sub.address);
         }
     }
 
-    return parts.join(" + ");
+    return addresses;
 }
 
 
@@ -140,7 +167,7 @@ function GetFixtureDomainKeys(fixture: ABEFixture): string[] {
 }
 
 
-function GetDomainMasterSelection(
+function GetDomainMasterAddress(
     fixture: ABEFixture,
     key: string,
 ): string {
@@ -149,30 +176,6 @@ function GetDomainMasterSelection(
     }
 
     return String(fixture.number) + "." + key;
-}
-
-
-function GetDomainLeafSelection(
-    fixture: ABEFixture,
-    key: string,
-): string {
-    const parts: string[] = [];
-
-    for (let i = 0; i < fixture.subfixtures.length; i++) {
-        const sub = fixture.subfixtures[i];
-
-        if (!sub.isLeaf) {
-            continue;
-        }
-
-        const addressParts = sub.address.split(".");
-        if (key === "ROOT" ||
-            (addressParts.length > 2 && addressParts[1] === key)) {
-            parts.push(sub.address);
-        }
-    }
-
-    return parts.join(" + ");
 }
 
 
@@ -217,7 +220,7 @@ function BuildMasterGroup(
     );
 
     groups.push(group);
-    StoreGroup(group, GetFixtureSelection(fixtures));
+    StoreGroup(group, GetMainFixtureSelection(fixtures));
 }
 
 
@@ -241,7 +244,7 @@ function BuildAllGroup(
     );
 
     groups.push(group);
-    StoreGroup(group, GetFixtureSelection(fixtures));
+    StoreGroup(group, GetMainFixtureSelection(fixtures));
 }
 
 
@@ -259,19 +262,20 @@ function BuildEffectGroup(
         return;
     }
 
-    const parts: string[] = [];
+    const addresses: string[] = [];
 
     for (let i = 0; i < fixtures.length; i++) {
         const fixture = fixtures[i];
 
         if (IsPixelFixture(fixture)) {
-            const leaves = GetLeafSelection(fixture);
-            if (leaves.length > 0) {
-                parts.push(leaves);
+            const leaves = GetLeafAddresses(fixture);
+
+            for (let j = 0; j < leaves.length; j++) {
+                addresses.push(leaves[j]);
             }
         }
         else {
-            parts.push(String(fixture.number));
+            addresses.push(String(fixture.number));
         }
     }
 
@@ -284,7 +288,7 @@ function BuildEffectGroup(
     );
 
     groups.push(group);
-    StoreGroup(group, parts.join(" + "));
+    StoreGroup(group, GetAddressSelection(addresses));
 }
 
 
@@ -350,7 +354,9 @@ function BuildDomainMasterGroups(
             }
 
             if (hasKey) {
-                selections.push(GetDomainMasterSelection(fixture, key));
+                selections.push(
+                    GetDomainMasterAddress(fixture, key),
+                );
                 domainFixtures.push(fixture);
             }
         }
@@ -366,7 +372,7 @@ function BuildDomainMasterGroups(
         );
 
         groups.push(group);
-        StoreGroup(group, selections.join(" + "));
+        StoreGroup(group, GetAddressSelection(selections));
     }
 }
 
