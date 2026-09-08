@@ -125,6 +125,17 @@ function GetHierarchicalPixelSelection(fixtures: ABEFixture[], role: ABEGroupRol
         return parts.join(" ");
     }
 
+    /*
+     * GRID for hierarchical fixtures uses the same row-major idea as WASH:
+     * X = physical fixture, Y = logical pixel index.
+     *
+     * We deliberately keep the MA3 selection syntax explicit here. A single
+     * Fixture keyword cannot safely span different parent fixtures, so each
+     * selected hierarchical address starts a new Fixture expression.
+     *
+     * Domain order follows the fixture topology. For ColorStrike this gives:
+     * Plate pixels first (1..14), then Beam pixels (1..28).
+     */
     const domains: string[] = [];
     for (let i = 0; i < fixtures.length; i++) {
         const leaves = GetLeafAddresses(fixtures[i]);
@@ -132,26 +143,48 @@ function GetHierarchicalPixelSelection(fixtures: ABEFixture[], role: ABEGroupRol
             const p = leaves[j].split(".");
             if (p.length < 3) continue;
             let exists = false;
-            for (let d = 0; d < domains.length; d++) if (domains[d] === p[1]) exists = true;
+            for (let d = 0; d < domains.length; d++) {
+                if (domains[d] === p[1]) exists = true;
+            }
             if (!exists) domains.push(p[1]);
         }
     }
+
     for (let d = 0; d < domains.length; d++) {
+        const domain = domains[d];
         let maxLeaf = 0;
+
         for (let i = 0; i < fixtures.length; i++) {
             const leaves = GetLeafAddresses(fixtures[i]);
             for (let j = 0; j < leaves.length; j++) {
                 const p = leaves[j].split(".");
-                if (p.length >= 3 && p[1] === domains[d]) {
+                if (p.length >= 3 && p[1] === domain) {
                     const leaf = Number(p[2]);
                     if (leaf > maxLeaf) maxLeaf = leaf;
                 }
             }
         }
-        if (maxLeaf > 0) {
-            parts.push("Fixture " + String(fixtures[0].number) + " Thru " + String(fixtures[fixtures.length - 1].number) + "." + domains[d] + ".1 Thru " + String(maxLeaf));
+
+        for (let pixel = 1; pixel <= maxLeaf; pixel++) {
+            for (let i = 0; i < fixtures.length; i++) {
+                const leaves = GetLeafAddresses(fixtures[i]);
+                let address = "";
+
+                for (let j = 0; j < leaves.length; j++) {
+                    const p = leaves[j].split(".");
+                    if (p.length >= 3 && p[1] === domain && Number(p[2]) === pixel) {
+                        address = leaves[j];
+                        break;
+                    }
+                }
+
+                if (address.length > 0) {
+                    parts.push("Fixture " + address);
+                }
+            }
         }
     }
+
     return parts.join(" ");
 }
 
@@ -184,7 +217,6 @@ function GetPixelLinearAddresses(fixtures: ABEFixture[]): string[] {
 function GetPixelGridCommand(fixtures: ABEFixture[]): string {
     let maxLeaves = 0;
     for (let i = 0; i < fixtures.length; i++) {
-        if (IsHierarchicalPixelFixture(fixtures[i])) return "";
         const leaves = GetLeafAddresses(fixtures[i]);
         if (leaves.length > maxLeaves) maxLeaves = leaves.length;
     }
@@ -248,6 +280,9 @@ function BuildEffectGroup(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[],
     if (hasPixelFixture) {
         if (hierarchical) {
             selection = GetHierarchicalPixelSelection(fixtures, role);
+            if (role === "GRID") {
+                grid = GetPixelGridCommand(fixtures);
+            }
         }
         else {
             const addresses = role === "GRID" ? GetPixelGridAddresses(fixtures) : GetPixelLinearAddresses(fixtures);
