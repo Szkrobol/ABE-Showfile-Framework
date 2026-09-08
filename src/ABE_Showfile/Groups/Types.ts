@@ -7,40 +7,22 @@ import {
 } from "../Fixtures/Types";
 
 
-/*
- * Role of an auto-generated group within a zone.
- *
- * The important distinction is between a physical fixture master and an
- * effect element (pixel master). Busking groups for color / dimmer effects
- * can use pixel masters, while movement / position groups can continue to
- * use fixture masters.
- */
 export type ABEGroupRole =
+    | "ALL"
     | "GRID"
     | "LINEAR"
-    | "SYM"
-    | "ODD"
-    | "EVEN"
-    | "SPECIAL_1"
-    | "SPECIAL_2"
-    | "PIXEL_MASTER"
-    | "RING";
+    | "MASTER"
+    | "DOMAIN_MASTER";
 
 
 export interface ABEGroup {
     number: number;
     name: string;
     zone: ABEZone;
-
-    /*
-     * Physical fixtures referenced by this group. For PIXEL_MASTER this is
-     * the parent fixture whose discovered subfixture addresses are stored.
-     */
     fixtures: ABEFixture[];
-
     role: ABEGroupRole;
 
-    /* Optional topology metadata for a pixel master. */
+    /* Optional topology metadata for generated domain groups. */
     fixtureNumber?: number;
     domain?: number;
 }
