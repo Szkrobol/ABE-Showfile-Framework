@@ -4,16 +4,13 @@ import {
 
 import {
     ABEFixture,
+    ABESubFixture,
 } from "../Fixtures/Types";
 
 import {
     ABEDiscoveredPatch,
     ABEDiscoveredZone,
 } from "../Fixtures/Discovery";
-
-import {
-    GetGroupingFixtureNumber,
-} from "../Fixtures/Numbers";
 
 import {
     ABEGroup,
@@ -33,27 +30,16 @@ import {
 } from "./Numbers";
 
 
-function EscapeCommandString(
-    value: string,
-): string {
+function EscapeCommandString(value: string): string {
     let result: string = "";
 
-    for (
-        let i = 0;
-        i < value.length;
-        i++
-    ) {
-        const character: string =
-            value.charAt(i);
+    for (let i = 0; i < value.length; i++) {
+        const character = value.charAt(i);
 
-        if (
-            character === "\\"
-        ) {
+        if (character === "\\") {
             result += "\\\\";
         }
-        else if (
-            character === '"'
-        ) {
+        else if (character === '"') {
             result += '\\"';
         }
         else {
@@ -65,173 +51,87 @@ function EscapeCommandString(
 }
 
 
-/*
- * Selection of whole fixtures. Selecting a fixture by its number on the
- * MA3 command line automatically covers every subfixture / cell of it,
- * so multi-instance fixtures land completely in the base groups.
- */
-function GetFixtureSelection(
-    fixtures: ABEFixture[],
-): string {
-    if (
-        fixtures.length === 0
-    ) {
+function GetFixtureSelection(fixtures: ABEFixture[]): string {
+    if (fixtures.length === 0) {
         return "";
     }
 
     const parts: string[] = [];
 
-    for (
-        let i = 0;
-        i < fixtures.length;
-        i++
-    ) {
-        parts.push(
-            String(
-                fixtures[i].number,
-            ),
-        );
+    for (let i = 0; i < fixtures.length; i++) {
+        parts.push(String(fixtures[i].number));
     }
 
-    return parts.join(
-        " + ",
-    );
+    return parts.join(" + ");
 }
 
 
-/*
- * Selection of a single cell of a multi-instance fixture.
- */
-function GetCellSelection(
-    fixture: ABEFixture,
-    cell: number,
-): string {
-    for (
-        let i = 0;
-        i < fixture.subfixtures.length;
-        i++
-    ) {
-        const sub: any =
-            fixture.subfixtures[i];
-
-        if (
-            sub.cell === cell
-        ) {
-            return sub.address;
-        }
-    }
-
-    return String(
-        fixture.number,
-    );
-}
-
-
-function StoreGroup(
-    group: ABEGroup,
-    selection: string,
-): boolean {
-    if (
-        selection.length === 0
-    ) {
+function StoreGroup(group: ABEGroup, selection: string): boolean {
+    if (selection.length === 0) {
         Echo(
-            "[ABE] " +
-            group.zone.key +
-            " group " +
-            group.name +
+            "[ABE] " + group.zone.key +
+            " group " + group.name +
             " skipped: empty selection.",
         );
-
         return false;
     }
 
-    const escapedName =
-        EscapeCommandString(
-            group.name,
-        );
-
     Echo(
-        "[ABE] Building Group " +
-        String(group.number) +
-        " " +
-        group.name +
-        " -> selection: " +
-        selection,
+        "[ABE] Building Group " + String(group.number) +
+        " " + group.name + " -> selection: " + selection,
     );
 
+    Cmd("ClearAll");
+    Cmd("Fixture " + selection);
     Cmd(
-        "ClearAll",
+        "Store Group " + String(group.number) +
+        ' "' + EscapeCommandString(group.name) + '" /Overwrite',
     );
-
-    Cmd(
-        "Fixture " +
-        selection,
-    );
-
-    Cmd(
-        "Store Group " +
-        String(group.number) +
-        ' "' +
-        escapedName +
-        '" /Overwrite',
-    );
-
-    Cmd(
-        "ClearAll",
-    );
-
-    Echo(
-        "[ABE] Group " +
-        String(group.number) +
-        " stored.",
-    );
+    Cmd("ClearAll");
 
     return true;
 }
 
 
-/*
- * Store an EMPTY group (placeholder). MA3 allows storing an empty group
- * by name so the user can fill it manually.
- */
-function StoreEmptyGroup(
+function StoreGroupFromGroups(
     group: ABEGroup,
+    masterNumbers: number[],
 ): boolean {
-    const escapedName =
-        EscapeCommandString(
-            group.name,
-        );
+    if (masterNumbers.length === 0) {
+        return StoreGroup(group, GetFixtureSelection(group.fixtures));
+    }
+
+    const parts: string[] = [];
+
+    for (let i = 0; i < masterNumbers.length; i++) {
+        parts.push(String(masterNumbers[i]));
+    }
 
     Echo(
-        "[ABE] Creating empty Group " +
-        String(group.number) +
-        " " +
-        group.name +
-        " (placeholder)",
+        "[ABE] Building Group " + String(group.number) +
+        " " + group.name +
+        " -> pixel masters: " + parts.join(" + "),
     );
 
+    Cmd("ClearAll");
+    Cmd("Group " + parts.join(" + "));
     Cmd(
-        "ClearAll",
+        "Store Group " + String(group.number) +
+        ' "' + EscapeCommandString(group.name) + '" /Overwrite',
     );
+    Cmd("ClearAll");
 
+    return true;
+}
+
+
+function StoreEmptyGroup(group: ABEGroup): boolean {
+    Cmd("ClearAll");
     Cmd(
-        "Store Group " +
-        String(group.number) +
-        ' "' +
-        escapedName +
-        '" /Overwrite',
+        "Store Group " + String(group.number) +
+        ' "' + EscapeCommandString(group.name) + '" /Overwrite',
     );
-
-    Cmd(
-        "ClearAll",
-    );
-
-    Echo(
-        "[ABE] Empty Group " +
-        String(group.number) +
-        " stored.",
-    );
-
+    Cmd("ClearAll");
     return true;
 }
 
@@ -242,8 +142,8 @@ function CreateGroupModel(
     name: string,
     fixtures: ABEFixture[],
     role: ABEGroupRole,
-    cell?: number,
-    ring?: number,
+    fixtureNumber?: number,
+    domain?: number,
 ): ABEGroup {
     return {
         number,
@@ -251,33 +151,179 @@ function CreateGroupModel(
         zone,
         fixtures,
         role,
-        cell,
-        ring,
+        fixtureNumber,
+        domain,
     };
 }
 
 
 /*
- * Base group factories. GRID / LINEAR / SYM all select the whole zone so
- * they start (the user refines the grid / symmetry / layout manually in
- * MA3). SPECIAL_1 / 2 are empty placeholders.
+ * Multi-instance color fixtures are effect-oriented pixel fixtures.
+ * Single-instance fixtures remain fixture-oriented.
  */
-function MakeBaseGroup(
-    zone: ABEZone,
+function IsPixelFixture(fixture: ABEFixture): boolean {
+    return (
+        fixture.subfixtureCount > 1 &&
+        fixture.capabilities.color
+    );
+}
+
+
+/*
+ * Homogeneous fixtures get one logical pixel domain. A hierarchical fixture
+ * is split by its first hierarchy node. Example:
+ *
+ * 6001.1.1 ... 6001.1.14 -> domain 1
+ * 6001.2.1 ... 6001.2.28 -> domain 2
+ *
+ * Structural nodes themselves are never stored as pixel masters.
+ */
+function GetPixelDomains(fixture: ABEFixture): ABESubFixture[][] {
+    const domains: ABESubFixture[][] = [];
+    const domainKeys: string[] = [];
+
+    for (let i = 0; i < fixture.subfixtures.length; i++) {
+        const sub = fixture.subfixtures[i];
+
+        if (!sub.isLeaf) {
+            continue;
+        }
+
+        let key = "ROOT";
+
+        if (sub.depth > 1) {
+            const addressParts = sub.address.split(".");
+            if (addressParts.length >= 2) {
+                key = addressParts[1];
+            }
+        }
+
+        let domainIndex = -1;
+
+        for (let j = 0; j < domainKeys.length; j++) {
+            if (domainKeys[j] === key) {
+                domainIndex = j;
+                break;
+            }
+        }
+
+        if (domainIndex < 0) {
+            domainKeys.push(key);
+            domains.push([]);
+            domainIndex = domains.length - 1;
+        }
+
+        domains[domainIndex].push(sub);
+    }
+
+    return domains;
+}
+
+
+function GetDomainName(domain: ABESubFixture[]): string {
+    if (domain.length === 0 || domain[0].depth <= 1) {
+        return "PIX";
+    }
+
+    const parts = domain[0].address.split(".");
+
+    if (parts.length < 2) {
+        return "PIX";
+    }
+
+    return "PIX " + parts[1];
+}
+
+
+function GetDomainSelection(domain: ABESubFixture[]): string {
+    const parts: string[] = [];
+
+    for (let i = 0; i < domain.length; i++) {
+        parts.push(domain[i].address);
+    }
+
+    return parts.join(" + ");
+}
+
+
+interface ABEPixelMasterRef {
+    number: number;
+}
+
+
+function BuildPixelMasters(
+    discoveredZone: ABEDiscoveredZone,
+    groups: ABEGroup[],
+): ABEPixelMasterRef[] {
+    const zone = discoveredZone.zone;
+    const fixtures = discoveredZone.fixtures;
+    const masters: ABEPixelMasterRef[] = [];
+    let pixelIndex = 0;
+
+    for (let i = 0; i < fixtures.length; i++) {
+        const fixture = fixtures[i];
+
+        if (!IsPixelFixture(fixture)) {
+            continue;
+        }
+
+        const domains = GetPixelDomains(fixture);
+
+        for (let d = 0; d < domains.length; d++) {
+            const domain = domains[d];
+            const number = GetPixelGroupNumber(zone, pixelIndex);
+            const name =
+                fixture.name + " " +
+                GetDomainName(domain) + " MASTER";
+
+            const group = CreateGroupModel(
+                zone,
+                number,
+                name,
+                [fixture],
+                "PIXEL_MASTER",
+                fixture.number,
+                d + 1,
+            );
+
+            groups.push(group);
+            StoreGroup(group, GetDomainSelection(domain));
+            masters.push({ number });
+            pixelIndex++;
+        }
+    }
+
+    return masters;
+}
+
+
+function BuildEffectBaseGroup(
+    discoveredZone: ABEDiscoveredZone,
+    groups: ABEGroup[],
+    masters: ABEPixelMasterRef[],
     role: ABEGroupRole,
-    roleOffset: number,
-    fixtures: ABEFixture[],
+    offset: number,
     suffix: string,
-): ABEGroup {
-    return CreateGroupModel(
+): void {
+    const zone = discoveredZone.zone;
+    const fixtures = discoveredZone.fixtures;
+
+    if (fixtures.length === 0) {
+        return;
+    }
+
+    const group = CreateGroupModel(
         zone,
-        GetZoneGroupNumber(
-            zone,
-            roleOffset,
-        ),
+        GetZoneGroupNumber(zone, offset),
         zone.name + " " + suffix,
         fixtures,
         role,
+    );
+
+    groups.push(group);
+    StoreGroupFromGroups(
+        group,
+        masters.map((master) => master.number),
     );
 }
 
@@ -285,226 +331,85 @@ function MakeBaseGroup(
 function BuildZoneBaseGroups(
     discoveredZone: ABEDiscoveredZone,
     groups: ABEGroup[],
+    masters: ABEPixelMasterRef[],
 ): void {
-    const zone: ABEZone =
-        discoveredZone.zone;
+    const zone = discoveredZone.zone;
+    const fixtures = discoveredZone.fixtures;
 
-    const fixtures: ABEFixture[] =
-        discoveredZone.fixtures;
-
-    if (
-        fixtures.length === 0
-    ) {
+    if (fixtures.length === 0) {
         return;
     }
 
-    /*
-     * GRID / LINEAR / SYM point at the whole zone selection.
-     */
-    const allSelection: string =
-        GetFixtureSelection(fixtures);
+    BuildEffectBaseGroup(
+        discoveredZone, groups, masters,
+        "GRID", GROUP_ROLE_GRID, "GRID",
+    );
 
-    const gridGroup =
-        MakeBaseGroup(
-            zone,
-            "GRID",
-            GROUP_ROLE_GRID,
-            fixtures,
-            "GRID",
-        );
+    BuildEffectBaseGroup(
+        discoveredZone, groups, masters,
+        "LINEAR", GROUP_ROLE_LINEAR, "LINEAR",
+    );
 
-    groups.push(gridGroup);
-    StoreGroup(gridGroup, allSelection);
+    BuildEffectBaseGroup(
+        discoveredZone, groups, masters,
+        "SYM", GROUP_ROLE_SYM, "SYM",
+    );
 
-    const linearGroup =
-        MakeBaseGroup(
-            zone,
-            "LINEAR",
-            GROUP_ROLE_LINEAR,
-            fixtures,
-            "LINEAR",
-        );
+    const odd: ABEFixture[] = [];
+    const even: ABEFixture[] = [];
 
-    groups.push(linearGroup);
-    StoreGroup(linearGroup, allSelection);
-
-    const symGroup =
-        MakeBaseGroup(
-            zone,
-            "SYM",
-            GROUP_ROLE_SYM,
-            fixtures,
-            "SYM",
-        );
-
-    groups.push(symGroup);
-        StoreGroup(symGroup, allSelection);
-
-        /*
-         * ODD / EVEN: select fixtures at odd/even positions (1-based).
-         */
-        const odd: ABEFixture[] = [];
-        const even: ABEFixture[] = [];
-
-        for (
-            let i = 0;
-            i < fixtures.length;
-            i++
-        ) {
-            if (
-                (i % 2) === 0
-            ) {
-                odd.push(fixtures[i]);
-            }
-            else {
-                even.push(fixtures[i]);
-            }
+    for (let i = 0; i < fixtures.length; i++) {
+        if ((i % 2) === 0) {
+            odd.push(fixtures[i]);
         }
-
-        const oddGroup =
-            MakeBaseGroup(
-                zone,
-                "ODD",
-                GROUP_ROLE_ODD,
-                odd,
-                "ODD",
-            );
-
-        groups.push(oddGroup);
-
-        if (odd.length > 0) {
-            StoreGroup(
-                oddGroup,
-                GetFixtureSelection(odd),
-            );
+        else {
+            even.push(fixtures[i]);
         }
+    }
 
-        const evenGroup =
-            MakeBaseGroup(
-                zone,
-                "EVEN",
-                GROUP_ROLE_EVEN,
-                even,
-                "EVEN",
-            );
+    const oddGroup = CreateGroupModel(
+        zone,
+        GetZoneGroupNumber(zone, GROUP_ROLE_ODD),
+        zone.name + " ODD",
+        odd,
+        "ODD",
+    );
 
-        groups.push(evenGroup);
+    groups.push(oddGroup);
+    StoreGroup(oddGroup, GetFixtureSelection(odd));
 
-        if (even.length > 0) {
-            StoreGroup(
-                evenGroup,
-                GetFixtureSelection(even),
-            );
-        }
+    const evenGroup = CreateGroupModel(
+        zone,
+        GetZoneGroupNumber(zone, GROUP_ROLE_EVEN),
+        zone.name + " EVEN",
+        even,
+        "EVEN",
+    );
 
-        /*
-         * Empty placeholders (SPECIAL 1 / 2) — user fills them.
-         */
-    const special1 =
-        MakeBaseGroup(
-            zone,
-            "SPECIAL_1",
-            GROUP_ROLE_SPECIAL_1,
-            [],
-            "SPECJALNE 1",
-        );
+    groups.push(evenGroup);
+    StoreGroup(evenGroup, GetFixtureSelection(even));
+
+    const special1 = CreateGroupModel(
+        zone,
+        GetZoneGroupNumber(zone, GROUP_ROLE_SPECIAL_1),
+        zone.name + " SPECJALNE 1",
+        [],
+        "SPECIAL_1",
+    );
 
     groups.push(special1);
     StoreEmptyGroup(special1);
 
-    const special2 =
-        MakeBaseGroup(
-            zone,
-            "SPECIAL_2",
-            GROUP_ROLE_SPECIAL_2,
-            [],
-            "SPECJALNE 2",
-        );
+    const special2 = CreateGroupModel(
+        zone,
+        GetZoneGroupNumber(zone, GROUP_ROLE_SPECIAL_2),
+        zone.name + " SPECJALNE 2",
+        [],
+        "SPECIAL_2",
+    );
 
     groups.push(special2);
     StoreEmptyGroup(special2);
-}
-
-
-/*
- * Build and store per-cell (pixel) groups for every multi-instance
- * fixture in the zone.
- */
-function BuildZonePixelGroups(
-    discoveredZone: ABEDiscoveredZone,
-    groups: ABEGroup[],
-): void {
-    const zone: ABEZone =
-        discoveredZone.zone;
-
-    const fixtures: ABEFixture[] =
-        discoveredZone.fixtures;
-
-    let pixelIndex: number = 0;
-
-    for (
-        let i = 0;
-        i < fixtures.length;
-        i++
-    ) {
-        const fixture: ABEFixture =
-            fixtures[i];
-
-        if (
-            fixture.subfixtureCount <= 1
-        ) {
-            continue;
-        }
-
-        for (
-            let cell = 1;
-            cell <= fixture.subfixtureCount;
-            cell++
-        ) {
-            const number: number =
-                GetPixelGroupNumber(
-                    zone,
-                    pixelIndex,
-                );
-
-            const name: string =
-                fixture.name +
-                " PIX " +
-                String(cell);
-
-            const selection: string =
-                GetCellSelection(
-                    fixture,
-                    cell,
-                );
-
-            if (
-                selection.length === 0
-            ) {
-                pixelIndex++;
-                continue;
-            }
-
-            const group: ABEGroup =
-                CreateGroupModel(
-                    zone,
-                    number,
-                    name,
-                    [fixture],
-                    "PIXEL",
-                    cell,
-                );
-
-            groups.push(group);
-
-            StoreGroup(
-                group,
-                selection,
-            );
-
-            pixelIndex++;
-        }
-    }
 }
 
 
@@ -513,50 +418,31 @@ export function BuildGroups(
 ): ABEGroup[] {
     const groups: ABEGroup[] = [];
 
-    Echo(
-        "[ABE] ================================",
-    );
+    Echo("[ABE] ================================");
+    Echo("[ABE] GROUP BUILD");
+    Echo("[ABE] ================================");
 
-    Echo(
-        "[ABE] GROUP BUILD",
-    );
+    for (let i = 0; i < discovery.zones.length; i++) {
+        const discoveredZone = discovery.zones[i];
 
-    Echo(
-        "[ABE] ================================",
-    );
-
-    for (
-        let i = 0;
-        i < discovery.zones.length;
-        i++
-    ) {
-        const discoveredZone =
-            discovery.zones[i];
-
-        BuildZoneBaseGroups(
+        const masters = BuildPixelMasters(
             discoveredZone,
             groups,
         );
 
-        BuildZonePixelGroups(
-                    discoveredZone,
-                    groups,
-                );
+        BuildZoneBaseGroups(
+            discoveredZone,
+            groups,
+            masters,
+        );
     }
 
-    Echo(
-        "[ABE] ================================",
-    );
-
+    Echo("[ABE] ================================");
     Echo(
         "[ABE] GROUP BUILD COMPLETE (" +
-        String(groups.length) +
-        " groups)",
+        String(groups.length) + " groups)",
     );
-
-    Echo(
-        "[ABE] ================================",
-    );
+    Echo("[ABE] ================================");
 
     return groups;
 }
