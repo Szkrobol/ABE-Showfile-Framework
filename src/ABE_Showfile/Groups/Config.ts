@@ -55,9 +55,7 @@ export function IsGroupEnabled(
     role: ABEGroupRole,
     domain?: number,
 ): boolean {
-    if (activeConfig === null) {
-        return true;
-    }
+    if (activeConfig === null) return true;
 
     const key = GetGroupConfigKey(zoneId, role, domain);
 
@@ -77,9 +75,7 @@ export function ResolveGroupName(
     fallback: string,
     domain?: number,
 ): string {
-    if (activeConfig === null) {
-        return fallback;
-    }
+    if (activeConfig === null) return fallback;
 
     const key = GetGroupConfigKey(zoneId, role, domain);
 
@@ -120,9 +116,28 @@ export function CreateDefaultGroupBuildConfig(
 
         if (fixtures.length === 0) continue;
 
+        let hierarchical = false;
+
+        for (let f = 0; f < fixtures.length; f++) {
+            for (let s = 0; s < fixtures[f].subfixtures.length; s++) {
+                const sub = fixtures[f].subfixtures[s];
+
+                if (
+                    sub.isLeaf &&
+                    sub.address.split(".").length > 2
+                ) {
+                    hierarchical = true;
+                }
+            }
+        }
+
         add(zone.id, "ALL", zone.name + " ALL");
-        add(zone.id, "GRID", zone.name + " GRID");
-        add(zone.id, "LINEAR", zone.name + " LINEAR");
+
+        if (!hierarchical) {
+            add(zone.id, "GRID", zone.name + " GRID");
+            add(zone.id, "LINEAR", zone.name + " LINEAR");
+        }
+
         add(zone.id, "MASTER", zone.name + " MASTER");
         add(zone.id, "ODD", zone.name + " ODD");
         add(zone.id, "EVEN", zone.name + " EVEN");
