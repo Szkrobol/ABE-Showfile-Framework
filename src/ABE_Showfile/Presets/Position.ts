@@ -131,7 +131,7 @@ export function BuildPositionPresetCommand(
         storeCommand:
             "Store Preset 2." + String(presetNumber) +
             ' \"' + EscapeCommandString(definition.name) +
-            ' \" /Overwrite /NoConfirmation',
+            '\" /Overwrite /NoConfirmation',
     };
 }
 
