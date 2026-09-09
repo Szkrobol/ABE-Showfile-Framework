@@ -32,7 +32,7 @@ interface GroupConfigContext {
     nameInputIndices: number[];
     toggleButtons: ABEUIObject[];
     currentZoneId: number | null;
-    onConfirm: (config: ABEGroupBuildConfig, zoneId: number) => void;
+    onConfirm: (this: void, config: ABEGroupBuildConfig, zoneId: number) => void;
 }
 
 
@@ -304,7 +304,7 @@ export function SetupGroupConfigCallbacks(
 
 export function ShowGroupConfigUI(
     discovery: ABEDiscoveredPatch,
-    onConfirm: (config: ABEGroupBuildConfig, zoneId: number) => void,
+    onConfirm: (this: void, config: ABEGroupBuildConfig, zoneId: number) => void,
 ): void {
     if (context !== null) return;
 
