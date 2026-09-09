@@ -111,6 +111,25 @@ function GetPatchZoneName(
 }
 
 
+function HasPatchZone(
+    id: number,
+): boolean {
+
+    const context =
+        GetPatchContext();
+
+    if (context === null) {
+        return false;
+    }
+
+
+    return FindGroupingFixture(
+        context.fixtures,
+        id * 1000,
+    ) !== null;
+}
+
+
 function GetStoredZoneOverride(
     id: number,
 ): string | null {
@@ -218,18 +237,28 @@ function GetStoredZoneCount(): number {
 
 export function LoadZones(): ABEZone[] {
 
-    const zoneCount =
+    const storedZoneCount =
         GetStoredZoneCount();
-
 
     const zones: ABEZone[] = [];
 
-
+    /*
+     * The stored count remains the manual/configured baseline.
+     * Patch groupings can extend it automatically, so adding a new
+     * grouping fixture such as 7000 creates Z07 without changing ABE.
+     */
     for (
         let id = MinZoneId;
-        id <= zoneCount;
+        id <= MaxZoneId;
         id++
     ) {
+
+        if (
+            id > storedZoneCount &&
+            !HasPatchZone(id)
+        ) {
+            continue;
+        }
 
         zones.push(
             CreateZone(
@@ -238,7 +267,6 @@ export function LoadZones(): ABEZone[] {
             ),
         );
     }
-
 
     return zones;
 }
