@@ -125,7 +125,8 @@ function BuildX(
         const normalizedY = spanY > 0 ?
             (position.y - geometry.min.y) / spanY : 0.5;
 
-        const diagonal = normalizedX > 0.5 === normalizedY > 0.5;
+        const diagonal =
+            (normalizedX > 0.5) === (normalizedY > 0.5);
         const targetX = diagonal ? geometry.min.x : geometry.max.x;
         const targetY = diagonal ? geometry.min.y : geometry.max.y;
 
