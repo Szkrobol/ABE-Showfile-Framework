@@ -4,6 +4,7 @@ import {
 
 
 export type ABEPresetCategory =
+    "DIMMER" |
     "POSITION" |
     "COLOR" |
     "GOBO" |
@@ -30,4 +31,21 @@ export interface ABEPresetBuildResult {
     fixtureNumber: number;
     presetNumbers: number[];
     created: number;
+}
+
+
+export interface ABEDimmerPresetDefinition extends ABEPresetDefinition {
+    category: "DIMMER";
+    level: number;
+}
+
+
+export interface ABEDimmerCaptureStep {
+    key: string;
+    name: string;
+    level: number;
+    selectionCommand: string;
+    valueCommand: string;
+    storeCommand: string;
+    clearCommand: string;
 }
