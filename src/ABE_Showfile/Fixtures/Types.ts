@@ -3,12 +3,6 @@ import {
 } from "../Core/Zones";
 
 
-/*
- * Detected hardware capabilities of a fixture.
- *
- * ABE is capability-driven (see plan chapter 8):
- * we never offer a button / feature the fixture does not have.
- */
 export interface ABECapabilities {
     dimmer: boolean;
     pan: boolean;
@@ -65,32 +59,25 @@ export interface ABEGroupingFixture {
 }
 
 
-/*
- * A node / cell in the discovered subfixture hierarchy.
- *
- * The hierarchy can be deeper than X.1 / X.2. For example:
- *
- * 6001.1       structural Plate node
- * 6001.1.1     actual Plate pixel
- * 6001.1.2     actual Plate pixel
- * 6001.2       structural Beam node
- * 6001.2.1     actual Beam pixel
- *
- * `depth` tells us where the node sits in the hierarchy and `isLeaf`
- * tells later generators whether it is an actual leaf cell or an
- * intermediate structural node.
- */
 export interface ABESubFixture {
-    /* 1-based discovery index within the parent fixture */
     cell: number;
-    /* Parent fixture number */
     parentNumber: number;
-    /* Full command-line address, e.g. "6001.1.7" */
     address: string;
-    /* Hierarchy depth below the parent fixture */
     depth: number;
-    /* True when this node has no child subfixtures */
     isLeaf: boolean;
+}
+
+
+/*
+ * Structural profile discovered from the actual patch hierarchy.
+ * No fixture manufacturer/model names are used here.
+ */
+export interface ABEFixtureProfile {
+    multiInstance: boolean;
+    hierarchical: boolean;
+    leafCount: number;
+    maxDepth: number;
+    domainKeys: string[];
 }
 
 
@@ -98,12 +85,10 @@ export interface ABEFixture {
     number: number;
     name: string;
     zone: ABEZone;
-    /* Number of the grouping fixture this fixture belongs to. */
     parentNumber: number;
-    /* Full discovered subfixture hierarchy. At least one entry always exists. */
     subfixtures: ABESubFixture[];
     subfixtureCount: number;
     capabilities: ABECapabilities;
-    /* How many attributes/channels were inspected (debug helper). */
     channelCount: number;
+    profile: ABEFixtureProfile;
 }
