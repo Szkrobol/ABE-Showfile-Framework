@@ -2,7 +2,6 @@ import {
     ABEZone,
 } from "../Core/Zones";
 
-
 export interface ABECapabilities {
     dimmer: boolean;
     pan: boolean;
@@ -17,23 +16,12 @@ export interface ABECapabilities {
     strobe: boolean;
 }
 
-
 export function CreateEmptyCapabilities(): ABECapabilities {
     return {
-        dimmer: false,
-        pan: false,
-        tilt: false,
-        color: false,
-        zoom: false,
-        focus: false,
-        gobo1: false,
-        gobo2: false,
-        prism: false,
-        frost: false,
-        strobe: false,
+        dimmer: false, pan: false, tilt: false, color: false, zoom: false,
+        focus: false, gobo1: false, gobo2: false, prism: false, frost: false, strobe: false,
     };
 }
-
 
 export function MergeCapabilities(target: ABECapabilities, source: ABECapabilities): ABECapabilities {
     return {
@@ -51,13 +39,11 @@ export function MergeCapabilities(target: ABECapabilities, source: ABECapabiliti
     };
 }
 
-
 export interface ABEGroupingFixture {
     number: number;
     name: string;
     zone: ABEZone;
 }
-
 
 export interface ABESubFixture {
     cell: number;
@@ -67,19 +53,22 @@ export interface ABESubFixture {
     isLeaf: boolean;
 }
 
+export interface ABEFixtureDomainProfile {
+    key: string;
+    masterAddress: string;
+    leafAddresses: string[];
+    leafCount: number;
+}
 
-/*
- * Structural profile discovered from the actual patch hierarchy.
- * No fixture manufacturer/model names are used here.
- */
 export interface ABEFixtureProfile {
     multiInstance: boolean;
     hierarchical: boolean;
     leafCount: number;
     maxDepth: number;
     domainKeys: string[];
+    domains: ABEFixtureDomainProfile[];
+    leafAddresses: string[];
 }
-
 
 export interface ABEFixture {
     number: number;
