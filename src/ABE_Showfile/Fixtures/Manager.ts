@@ -5,6 +5,7 @@ import {
 import {
     ABEFixture,
     ABEGroupingFixture,
+    ABEFixtureProfile,
 } from "./Types";
 
 import {
@@ -15,6 +16,19 @@ import {
 import {
     CreateEmptyCapabilities,
 } from "./Types";
+
+
+function CreateEmptyFixtureProfile(): ABEFixtureProfile {
+    return {
+        multiInstance: false,
+        hierarchical: false,
+        leafCount: 1,
+        maxDepth: 0,
+        domainKeys: [],
+        domains: [],
+        leafAddresses: [],
+    };
+}
 
 
 export function CreateGroupingFixture(
@@ -84,5 +98,8 @@ export function CreateFixture(
             CreateEmptyCapabilities(),
 
         channelCount: 0,
+
+        profile:
+            CreateEmptyFixtureProfile(),
     };
 }
