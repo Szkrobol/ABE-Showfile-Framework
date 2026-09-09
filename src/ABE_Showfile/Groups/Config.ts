@@ -25,9 +25,7 @@ export interface ABEGroupBuildConfig {
 let activeConfig: ABEGroupBuildConfig | null = null;
 
 
-export function SetGroupBuildConfig(
-    config: ABEGroupBuildConfig | null,
-): void {
+export function SetGroupBuildConfig(config: ABEGroupBuildConfig | null): void {
     activeConfig = config;
 }
 
@@ -37,69 +35,40 @@ export function GetGroupBuildConfig(): ABEGroupBuildConfig | null {
 }
 
 
-export function GetGroupConfigKey(
-    zoneId: number,
-    role: ABEGroupRole,
-    domain?: number,
-): string {
-    if (domain !== undefined) {
-        return String(zoneId) + ":" + role + ":" + String(domain);
-    }
-
+export function GetGroupConfigKey(zoneId: number, role: ABEGroupRole, domain?: number): string {
+    if (domain !== undefined) return String(zoneId) + ":" + role + ":" + String(domain);
     return String(zoneId) + ":" + role;
 }
 
 
-export function IsGroupEnabled(
-    zoneId: number,
-    role: ABEGroupRole,
-    domain?: number,
-): boolean {
+export function IsGroupEnabled(zoneId: number, role: ABEGroupRole, domain?: number): boolean {
     if (activeConfig === null) return true;
 
     const key = GetGroupConfigKey(zoneId, role, domain);
-
     for (let i = 0; i < activeConfig.entries.length; i++) {
-        if (activeConfig.entries[i].key === key) {
-            return activeConfig.entries[i].enabled;
-        }
+        if (activeConfig.entries[i].key === key) return activeConfig.entries[i].enabled;
     }
 
     return false;
 }
 
 
-export function ResolveGroupName(
-    zoneId: number,
-    role: ABEGroupRole,
-    fallback: string,
-    domain?: number,
-): string {
+export function ResolveGroupName(zoneId: number, role: ABEGroupRole, fallback: string, domain?: number): string {
     if (activeConfig === null) return fallback;
 
     const key = GetGroupConfigKey(zoneId, role, domain);
-
     for (let i = 0; i < activeConfig.entries.length; i++) {
-        if (activeConfig.entries[i].key === key) {
-            return activeConfig.entries[i].name;
-        }
+        if (activeConfig.entries[i].key === key) return activeConfig.entries[i].name;
     }
 
     return fallback;
 }
 
 
-export function CreateDefaultGroupBuildConfig(
-    discovery: ABEDiscoveredPatch,
-): ABEGroupBuildConfig {
+export function CreateDefaultGroupBuildConfig(discovery: ABEDiscoveredPatch): ABEGroupBuildConfig {
     const entries: ABEGroupConfigEntry[] = [];
 
-    const add = (
-        zoneId: number,
-        role: ABEGroupRole,
-        name: string,
-        domain?: number,
-    ): void => {
+    const add = (zoneId: number, role: ABEGroupRole, name: string, domain?: number): void => {
         entries.push({
             key: GetGroupConfigKey(zoneId, role, domain),
             zoneId,
@@ -117,17 +86,22 @@ export function CreateDefaultGroupBuildConfig(
         if (fixtures.length === 0) continue;
 
         let hierarchical = false;
+        const domainKeys: string[] = [];
 
         for (let f = 0; f < fixtures.length; f++) {
-            for (let s = 0; s < fixtures[f].subfixtures.length; s++) {
-                const sub = fixtures[f].subfixtures[s];
+            const profile = fixtures[f].profile;
 
-                if (
-                    sub.isLeaf &&
-                    sub.address.split(".").length > 2
-                ) {
-                    hierarchical = true;
+            if (profile.hierarchical) hierarchical = true;
+
+            for (let d = 0; d < profile.domainKeys.length; d++) {
+                const key = profile.domainKeys[d];
+                let exists = false;
+
+                for (let x = 0; x < domainKeys.length; x++) {
+                    if (domainKeys[x] === key) exists = true;
                 }
+
+                if (!exists) domainKeys.push(key);
             }
         }
 
@@ -143,28 +117,6 @@ export function CreateDefaultGroupBuildConfig(
         add(zone.id, "EVEN", zone.name + " EVEN");
         add(zone.id, "FIX_ODD", zone.name + " FIX ODD");
         add(zone.id, "FIX_EVEN", zone.name + " FIX EVEN");
-
-        const domainKeys: string[] = [];
-
-        for (let f = 0; f < fixtures.length; f++) {
-            const subs = fixtures[f].subfixtures;
-
-            for (let s = 0; s < subs.length; s++) {
-                if (!subs[s].isLeaf) continue;
-
-                const parts = subs[s].address.split(".");
-                if (parts.length < 3) continue;
-
-                const key = parts[1];
-                let exists = false;
-
-                for (let d = 0; d < domainKeys.length; d++) {
-                    if (domainKeys[d] === key) exists = true;
-                }
-
-                if (!exists) domainKeys.push(key);
-            }
-        }
 
         for (let d = 0; d < domainKeys.length; d++) {
             const domain = d + 1;
