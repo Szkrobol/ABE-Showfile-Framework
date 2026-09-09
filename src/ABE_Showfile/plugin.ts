@@ -33,6 +33,11 @@ import {
     ABEGroupBuildConfig,
 } from "./Groups/Config";
 
+import {
+    ResolvePositionPreset,
+    ReportResolvedPosition,
+} from "./Presets";
+
 
 const pluginArgs = [...$vararg];
 
@@ -115,6 +120,50 @@ function ReportGroups(groups: ABEGroup[]): void {
 }
 
 
+function ReportPositionEngine(
+    discovery: ABEDiscoveredPatch,
+): void {
+    const keys = [
+        "DOWN",
+        "MID",
+        "UP",
+        "CENTER",
+        "FAN_IN",
+        "FAN_OUT",
+        "X",
+    ];
+
+    Echo("[ABE] ================================");
+    Echo("[ABE] POSITION ENGINE DEBUG");
+    Echo("[ABE] ================================");
+
+    for (let i = 0; i < discovery.zones.length; i++) {
+        const zone = discovery.zones[i];
+
+        Echo(
+            "[ABE] " + zone.zone.key + " " + zone.zone.name,
+        );
+
+        for (let j = 0; j < keys.length; j++) {
+            const key = keys[j];
+            const results = ResolvePositionPreset(
+                zone.fixtures,
+                key,
+            );
+
+            Echo(
+                "[ABE]   " + key +
+                " -> " + String(results.length) + " targets",
+            );
+
+            if (results.length > 0 && key === "MID") {
+                ReportResolvedPosition(results);
+            }
+        }
+    }
+}
+
+
 function GetZoneDiscovery(
     discovery: ABEDiscoveredPatch,
     zoneId: number,
@@ -191,6 +240,10 @@ function Main(
     }
 
     ReportDiscovery(discovery);
+
+    if (dbg === "1") {
+        ReportPositionEngine(discovery);
+    }
 
     /*
      * Group creation is intentionally deferred until the operator
