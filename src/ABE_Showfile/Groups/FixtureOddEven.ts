@@ -20,6 +20,11 @@ import {
     GetZoneGroupNumber,
 } from "./Numbers";
 
+import {
+    IsGroupEnabled,
+    ResolveGroupName,
+} from "./Config";
+
 
 function EscapeCommandString(value: string): string {
     let result = "";
@@ -42,34 +47,22 @@ function EscapeCommandString(value: string): string {
 }
 
 
-function GetFixtureSelection(
-    fixtures: ABEFixture[],
-    odd: boolean,
-): string {
-    const numbers: string[] = [];
-
-    for (let i = 0; i < fixtures.length; i++) {
-        /*
-         * Physical fixture parity is based on fixture order inside
-         * the discovered zone, never on subfixture/pixel order.
-         */
-        if ((i % 2 === 0) === odd) {
-            numbers.push(String(fixtures[i].number));
-        }
-    }
-
-    if (numbers.length === 0) {
-        return "";
-    }
-
-    return "Fixture " + numbers.join(" + ");
-}
-
-
 function StoreFixtureGroup(
     group: ABEGroup,
     selection: string,
 ): boolean {
+    if (!IsGroupEnabled(group.zone.id, group.role, group.domain)) {
+        Echo("[ABE] Group disabled -> " + group.name);
+        return false;
+    }
+
+    group.name = ResolveGroupName(
+        group.zone.id,
+        group.role,
+        group.name,
+        group.domain,
+    );
+
     if (selection.length === 0) {
         Echo(
             "[ABE] " + group.zone.key +
@@ -98,6 +91,26 @@ function StoreFixtureGroup(
     Cmd("ClearAll");
 
     return true;
+}
+
+
+function GetFixtureSelection(
+    fixtures: ABEFixture[],
+    odd: boolean,
+): string {
+    const numbers: string[] = [];
+
+    for (let i = 0; i < fixtures.length; i++) {
+        if ((i % 2 === 0) === odd) {
+            numbers.push(String(fixtures[i].number));
+        }
+    }
+
+    if (numbers.length === 0) {
+        return "";
+    }
+
+    return "Fixture " + numbers.join(" + ");
 }
 
 
