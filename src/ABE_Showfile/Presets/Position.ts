@@ -38,6 +38,12 @@ export interface ABEPositionPlan {
 }
 
 
+export interface ABEPositionPresetCommand {
+    fixtureSelection: string;
+    storeCommand: string;
+}
+
+
 function CreateTarget(
     key: string,
     name: string,
@@ -52,6 +58,27 @@ function CreateTarget(
         align,
         requiresUserRange,
     };
+}
+
+
+function EscapeCommandString(value: string): string {
+    let result = "";
+
+    for (let i = 0; i < value.length; i++) {
+        const character = value.charAt(i);
+
+        if (character === "\\") {
+            result += "\\\\";
+        }
+        else if (character === '"') {
+            result += '\\"';
+        }
+        else {
+            result += character;
+        }
+    }
+
+    return result;
 }
 
 
@@ -90,6 +117,21 @@ export function BuildPositionPlan(
         fixture,
         targets: GetPositionTargets(),
         definitions,
+    };
+}
+
+
+export function BuildPositionPresetCommand(
+    fixture: ABEFixture,
+    definition: ABEPresetDefinition,
+    presetNumber: number,
+): ABEPositionPresetCommand {
+    return {
+        fixtureSelection: "Fixture " + String(fixture.number),
+        storeCommand:
+            "Store Preset 2." + String(presetNumber) +
+            ' \"' + EscapeCommandString(definition.name) +
+            ' \" /Overwrite /NoConfirmation',
     };
 }
 
