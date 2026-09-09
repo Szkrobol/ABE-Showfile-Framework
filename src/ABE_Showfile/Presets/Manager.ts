@@ -5,7 +5,6 @@ import {
     ABEPresetBuildResult,
     ABEPresetDefinition,
     ABEPresetPlan,
-    ABEPresetExecutionResult,
 } from "./Types";
 import {
     GetPositionDefinitions,
@@ -24,6 +23,7 @@ import {
     BuildDimmerCapturePlan,
 } from "./Dimmer";
 import {
+    ABEPresetExecutionResult,
     ExecutePresetCapturePlan,
 } from "./Builder";
 
