@@ -53,6 +53,16 @@ export interface ABESubFixture {
     isLeaf: boolean;
 }
 
+export interface ABEFixturePosition {
+    x: number | null;
+    y: number | null;
+    z: number | null;
+    rotX: number | null;
+    rotY: number | null;
+    rotZ: number | null;
+    available: boolean;
+}
+
 export interface ABEFixtureDomainProfile {
     key: string;
     masterAddress: string;
@@ -80,4 +90,5 @@ export interface ABEFixture {
     capabilities: ABECapabilities;
     channelCount: number;
     profile: ABEFixtureProfile;
+    position: ABEFixturePosition;
 }
