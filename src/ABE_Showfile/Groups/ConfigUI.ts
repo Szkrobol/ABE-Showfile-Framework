@@ -40,12 +40,11 @@ let pluginComponent: any = null;
 const WIDTH = 900;
 const HEIGHT = 800;
 const TITLE_HEIGHT = 60;
-const BUTTON_HEIGHT = 55;
 
 
 function RoleLabel(entry: ABEGroupConfigEntry): string {
     if (entry.domain !== undefined) {
-        return "D" + String(entry.domain) + " " + entry.role;
+        return "D" + String(entry.domain) + "  " + entry.role;
     }
 
     return entry.role;
@@ -118,6 +117,66 @@ export function SetupGroupConfigCallbacks(
 }
 
 
+function AddSectionHeader(
+    grid: ABEUIObject,
+    row: number,
+    text: string,
+): void {
+    const header = Append(grid, "UIObject");
+    header.Anchors = "0," + String(row);
+    header.Text = "=== " + text + " ===";
+
+    const info = Append(grid, "UIObject");
+    info.Anchors = "1," + String(row);
+    info.Text = "";
+
+    const build = Append(grid, "UIObject");
+    build.Anchors = "2," + String(row);
+    build.Text = "";
+
+    const name = Append(grid, "UIObject");
+    name.Anchors = "3," + String(row);
+    name.Text = "";
+}
+
+
+function AddGroupRow(
+    grid: ABEUIObject,
+    row: number,
+    entry: ABEGroupConfigEntry,
+    index: number,
+): void {
+    if (context === null) return;
+
+    const role = Append(grid, "UIObject");
+    role.Anchors = "0," + String(row);
+    role.Text = RoleLabel(entry);
+
+    const toggle = Append(grid, "Button");
+    toggle.Anchors = "1," + String(row);
+    toggle.Text = entry.enabled ? "ON" : "OFF";
+    toggle.PluginComponent = pluginComponent;
+
+    const signalName = "ABE_GroupToggle_" + String(index);
+    signalTable[signalName] = () => {
+        UpdateToggle(index);
+    };
+    toggle.Clicked = signalName;
+    context.toggleButtons[index] = toggle;
+
+    const input = Append(grid, "LineEdit");
+    input.Anchors = "2," + String(row);
+    input.Content = entry.name;
+    input.Name = "ABE_GroupName_" + String(index);
+    context.nameInputs[index] = input;
+
+    const number = Append(grid, "UIObject");
+    number.Anchors = "3," + String(row);
+    number.Text = "ZONE " + String(entry.zoneId) +
+        (entry.domain === undefined ? "" : "  D" + String(entry.domain));
+}
+
+
 export function ShowGroupConfigUI(
     discovery: ABEDiscoveredPatch,
     onConfirm: (config: ABEGroupBuildConfig) => void,
@@ -168,72 +227,53 @@ export function ShowGroupConfigUI(
 
     const grid = Append(scrollBox, "UILayoutGrid");
     grid.Columns = 4;
-    grid.Rows = config.entries.length + 2;
-    grid.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
 
-    const zoneHeader = Append(grid, "UIObject");
-    zoneHeader.Anchors = "0,0";
-    zoneHeader.Text = "ZONE";
-
-    const groupHeader = Append(grid, "UIObject");
-    groupHeader.Anchors = "1,0";
-    groupHeader.Text = "GROUP";
-
-    const enabledHeader = Append(grid, "UIObject");
-    enabledHeader.Anchors = "2,0";
-    enabledHeader.Text = "BUILD";
-
-    const nameHeader = Append(grid, "UIObject");
-    nameHeader.Anchors = "3,0";
-    nameHeader.Text = "NAME";
-
-    const nameInputs: ABEUIObject[] = [];
-    const toggleButtons: ABEUIObject[] = [];
+    let rows = 1;
+    let previousZone = -1;
+    let previousDomain: number | undefined = undefined;
 
     for (let i = 0; i < config.entries.length; i++) {
         const entry = config.entries[i];
-        const row = i + 1;
 
-        const zoneLabel = Append(grid, "UIObject");
-        zoneLabel.Anchors = "0," + String(row);
-        zoneLabel.Text = String(entry.zoneId);
+        if (entry.zoneId !== previousZone) {
+            rows++;
+            previousZone = entry.zoneId;
+            previousDomain = undefined;
+        }
 
-        const roleLabel = Append(grid, "UIObject");
-        roleLabel.Anchors = "1," + String(row);
-        roleLabel.Text = RoleLabel(entry);
+        if (
+            entry.domain !== undefined &&
+            entry.domain !== previousDomain
+        ) {
+            rows++;
+            previousDomain = entry.domain;
+        }
 
-        const toggle = Append(grid, "Button");
-        toggle.Anchors = "2," + String(row);
-        toggle.Text = entry.enabled ? "ON" : "OFF";
-        toggle.PluginComponent = pluginComponent;
-
-        const signalName = "ABE_GroupToggle_" + String(i);
-        signalTable[signalName] = () => {
-            UpdateToggle(i);
-        };
-        toggle.Clicked = signalName;
-        toggleButtons.push(toggle);
-
-        const input = Append(grid, "LineEdit");
-        input.Anchors = "3," + String(row);
-        input.Content = entry.name;
-        input.Name = "ABE_GroupName_" + String(i);
-        nameInputs.push(input);
+        rows++;
     }
 
-    const actionRow = config.entries.length + 1;
+    rows++;
+    grid.Rows = rows;
+    grid.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
 
-    const createButton = Append(grid, "Button");
-    createButton.Anchors = "2," + String(actionRow);
-    createButton.Text = "CREATE GROUPS";
-    createButton.PluginComponent = pluginComponent;
-    createButton.Clicked = "ABE_GroupConfigCreate";
+    const groupHeader = Append(grid, "UIObject");
+    groupHeader.Anchors = "0,0";
+    groupHeader.Text = "GROUP";
 
-    const cancelButton = Append(grid, "Button");
-    cancelButton.Anchors = "3," + String(actionRow);
-    cancelButton.Text = "CANCEL";
-    cancelButton.PluginComponent = pluginComponent;
-    cancelButton.Clicked = "ABE_GroupConfigCancel";
+    const buildHeader = Append(grid, "UIObject");
+    buildHeader.Anchors = "1,0";
+    buildHeader.Text = "BUILD";
+
+    const nameHeader = Append(grid, "UIObject");
+    nameHeader.Anchors = "2,0";
+    nameHeader.Text = "NAME";
+
+    const idHeader = Append(grid, "UIObject");
+    idHeader.Anchors = "3,0";
+    idHeader.Text = "ZONE / DOMAIN";
+
+    const nameInputs: ABEUIObject[] = [];
+    const toggleButtons: ABEUIObject[] = [];
 
     context = {
         parent: screenOverlay,
@@ -243,4 +283,51 @@ export function ShowGroupConfigUI(
         toggleButtons,
         onConfirm,
     };
+
+    let row = 1;
+    previousZone = -1;
+    previousDomain = undefined;
+
+    for (let i = 0; i < config.entries.length; i++) {
+        const entry = config.entries[i];
+
+        if (entry.zoneId !== previousZone) {
+            AddSectionHeader(
+                grid,
+                row,
+                "ZONE " + String(entry.zoneId),
+            );
+            row++;
+            previousZone = entry.zoneId;
+            previousDomain = undefined;
+        }
+
+        if (
+            entry.domain !== undefined &&
+            entry.domain !== previousDomain
+        ) {
+            AddSectionHeader(
+                grid,
+                row,
+                "PIXEL DOMAIN " + String(entry.domain),
+            );
+            row++;
+            previousDomain = entry.domain;
+        }
+
+        AddGroupRow(grid, row, entry, i);
+        row++;
+    }
+
+    const createButton = Append(grid, "Button");
+    createButton.Anchors = "1," + String(row);
+    createButton.Text = "CREATE GROUPS";
+    createButton.PluginComponent = pluginComponent;
+    createButton.Clicked = "ABE_GroupConfigCreate";
+
+    const cancelButton = Append(grid, "Button");
+    cancelButton.Anchors = "2," + String(row);
+    cancelButton.Text = "CANCEL";
+    cancelButton.PluginComponent = pluginComponent;
+    cancelButton.Clicked = "ABE_GroupConfigCancel";
 }
