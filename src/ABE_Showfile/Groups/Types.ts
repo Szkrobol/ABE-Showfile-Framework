@@ -14,6 +14,8 @@ export type ABEGroupRole =
     | "MASTER"
     | "ODD"
     | "EVEN"
+    | "FIX_ODD"
+    | "FIX_EVEN"
     | "DOMAIN_MASTER";
 
 
