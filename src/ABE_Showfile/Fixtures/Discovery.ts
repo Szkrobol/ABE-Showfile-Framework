@@ -9,6 +9,7 @@ import {
     ABESubFixture,
     ABEFixtureProfile,
     ABEFixtureDomainProfile,
+    ABEFixturePosition,
 } from "./Types";
 
 import { DetectCapabilities } from "./Capabilities";
@@ -36,6 +37,47 @@ export interface ABEDiscoveredPatch {
 
 function CreateGroupingModel(zone: ABEZone): ABEGroupingFixture {
     return { number: GetGroupingFixtureNumber(zone), name: zone.name, zone };
+}
+
+function ReadPositionValue(fixtureHandle: any, property: string): number | null {
+    try {
+        const getter: any = fixtureHandle.Get;
+        if (typeof getter !== "function") return null;
+
+        const value: any = getter.call(fixtureHandle, property);
+        if (typeof value === "number") return value;
+
+        if (typeof value === "string") {
+            const parsed = tonumber(value);
+            if (typeof parsed === "number") return parsed;
+        }
+    }
+    catch (err) {
+        return null;
+    }
+
+    return null;
+}
+
+function BuildFixturePosition(fixtureHandle: any): ABEFixturePosition {
+    const x = ReadPositionValue(fixtureHandle, "Pos X");
+    const y = ReadPositionValue(fixtureHandle, "Pos Y");
+    const z = ReadPositionValue(fixtureHandle, "Pos Z");
+    const rotX = ReadPositionValue(fixtureHandle, "Rot X");
+    const rotY = ReadPositionValue(fixtureHandle, "Rot Y");
+    const rotZ = ReadPositionValue(fixtureHandle, "Rot Z");
+
+    return {
+        x,
+        y,
+        z,
+        rotX,
+        rotY,
+        rotZ,
+        available:
+            x !== null || y !== null || z !== null ||
+            rotX !== null || rotY !== null || rotZ !== null,
+    };
 }
 
 function BuildSubfixtures(fixtureHandle: any, number: number): ABESubFixture[] {
@@ -168,6 +210,7 @@ function DiscoverFixture(zone: ABEZone, fixtureHandle: any): ABEFixture | null {
     const subfixtures = BuildSubfixtures(fixtureHandle, number);
     const capability = DetectCapabilities(fixtureHandle);
     const profile = BuildFixtureProfile(number, subfixtures);
+    const position = BuildFixturePosition(fixtureHandle);
 
     return {
         number,
@@ -179,6 +222,7 @@ function DiscoverFixture(zone: ABEZone, fixtureHandle: any): ABEFixture | null {
         capabilities: capability.caps,
         channelCount: capability.channels,
         profile,
+        position,
     };
 }
 
@@ -205,7 +249,8 @@ function DiscoverZone(fixturesHandle: any, zone: ABEZone): ABEDiscoveredZone {
             "[ABE] " + zone.key + " fixture: " + String(fixture.number) +
             " " + fixture.name + " (" + String(fixture.subfixtureCount) +
             " cells, depth=" + String(fixture.profile.maxDepth) +
-            ", domains=" + String(fixture.profile.domainKeys.length) + ")",
+            ", domains=" + String(fixture.profile.domainKeys.length) +
+            ", 3D=" + String(fixture.position.available) + ")",
         );
     }
 
