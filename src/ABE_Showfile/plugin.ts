@@ -36,6 +36,7 @@ import {
 import {
     ResolvePositionPreset,
     ReportResolvedPosition,
+    ReportDimmerCapturePlan,
 } from "./Presets";
 
 
@@ -159,6 +160,10 @@ function ReportPositionEngine(
             if (results.length > 0 && key === "MID") {
                 ReportResolvedPosition(results);
             }
+        }
+
+        for (let j = 0; j < zone.fixtures.length; j++) {
+            ReportDimmerCapturePlan(zone.fixtures[j]);
         }
     }
 }
