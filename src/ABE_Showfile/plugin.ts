@@ -37,6 +37,8 @@ import {
     ResolvePositionPreset,
     ReportResolvedPosition,
     ReportDimmerCapturePlan,
+    BuildDimmerCapturePlan,
+    ExecutePresetCapturePlan,
 } from "./Presets";
 
 
@@ -218,6 +220,52 @@ function BuildConfiguredGroups(
 }
 
 
+function TestDimmerPresetBuild(
+    discovery: ABEDiscoveredPatch,
+): void {
+    const zoneDiscovery = GetZoneDiscovery(discovery, 4);
+
+    if (zoneDiscovery === null) {
+        Echo("[ABE] DIMMER TEST -> Z04 not found");
+        return;
+    }
+
+    Echo("[ABE] ================================");
+    Echo("[ABE] DIMMER PRESET TEST -> Z04");
+    Echo("[ABE] ================================");
+
+    for (let i = 0; i < zoneDiscovery.zones.length; i++) {
+        const zone = zoneDiscovery.zones[i];
+
+        for (let j = 0; j < zone.fixtures.length; j++) {
+            const fixture = zone.fixtures[j];
+            const steps = BuildDimmerCapturePlan(fixture);
+
+            if (steps.length === 0) {
+                Echo(
+                    "[ABE]   " + fixture.name +
+                    " -> no dimmer capability, skipped",
+                );
+                continue;
+            }
+
+            Echo(
+                "[ABE]   BUILD " + fixture.name +
+                " -> " + String(steps.length) + " presets",
+            );
+
+            const result = ExecutePresetCapturePlan(steps);
+
+            Echo(
+                "[ABE]   RESULT " + fixture.name +
+                " -> executed=" + String(result.executed) +
+                " failed=" + String(result.failed),
+            );
+        }
+    }
+}
+
+
 function Main(
     displayHandle: number,
     args: unknown,
@@ -248,6 +296,11 @@ function Main(
 
     if (dbg === "1") {
         ReportPositionEngine(discovery);
+    }
+
+    if (dbg === "2") {
+        TestDimmerPresetBuild(discovery);
+        return;
     }
 
     /*
