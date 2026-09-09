@@ -89,15 +89,16 @@ function SaveAndBuild(): void {
 
     const config = context.config;
     const callback = context.onConfirm;
-    const parent = context.parent;
-    const window = context.window;
 
     SetGroupBuildConfig(config);
 
-    DeleteObject(parent, window);
-    context = null;
-
+    /*
+     * CREATE GROUPS only commits the currently selected zone.
+     * Keep the setup window open so the operator can configure
+     * and build additional zones without restarting the plugin.
+     */
     callback(config, zoneId);
+    ShowZoneSelector();
 }
 
 
