@@ -12,6 +12,10 @@ import {
 import {
     GetZonePresetNumber,
 } from "./Numbers";
+import {
+    ABEPositionCaptureStep,
+    BuildPositionCaptureStep,
+} from "./Position";
 
 
 export function BuildPresetPlan(
@@ -68,6 +72,35 @@ export function PreparePresetBuild(
 }
 
 
+export function BuildPositionCapturePlan(
+    fixture: ABEFixture,
+): ABEPositionCaptureStep[] {
+
+    const plan =
+        BuildPresetPlan(fixture);
+
+    const steps: ABEPositionCaptureStep[] = [];
+
+    for (let i = 0; i < plan.definitions.length; i++) {
+        const definition = plan.definitions[i];
+
+        if (!definition.enabled) {
+            continue;
+        }
+
+        steps.push(
+            BuildPositionCaptureStep(
+                fixture,
+                definition,
+                GetPresetNumber(fixture, definition),
+            ),
+        );
+    }
+
+    return steps;
+}
+
+
 export function ReportPresetPlan(
     fixture: ABEFixture,
 ): void {
@@ -87,6 +120,26 @@ export function ReportPresetPlan(
             definition.name +
             " -> " +
             String(GetPresetNumber(fixture, definition)),
+        );
+    }
+}
+
+
+export function ReportPositionCapturePlan(
+    fixture: ABEFixture,
+): void {
+
+    const steps =
+        BuildPositionCapturePlan(fixture);
+
+    Echo("[ABE] POSITION CAPTURE PLAN -> " + fixture.name);
+
+    for (let i = 0; i < steps.length; i++) {
+        const step = steps[i];
+
+        Echo(
+            "[ABE]   " + step.name +
+            " -> " + step.storeCommand,
         );
     }
 }
