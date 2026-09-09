@@ -21,6 +21,14 @@ import {
  * 014 : DOMAIN 2 GRID
  * 015 : DOMAIN 2 LINEAR
  * ...
+ *
+ * Domain ODD/EVEN groups use a separate range so existing
+ * domain MASTER/GRID/LINEAR numbers remain stable:
+ * 020 : DOMAIN 1 ODD
+ * 021 : DOMAIN 1 EVEN
+ * 022 : DOMAIN 2 ODD
+ * 023 : DOMAIN 2 EVEN
+ * ...
  */
 
 export const GROUP_ROLE_ALL = 0;
@@ -32,6 +40,9 @@ export const GROUP_ROLE_EVEN = 5;
 
 export const GROUP_DOMAIN_START = 10;
 export const GROUP_DOMAIN_STRIDE = 3;
+
+export const GROUP_DOMAIN_ODDEVEN_START = 20;
+export const GROUP_DOMAIN_ODDEVEN_STRIDE = 2;
 
 
 export function GetZoneGroupNumber(
@@ -49,4 +60,14 @@ export function GetDomainGroupNumber(
 ): number {
     return zone.start + GROUP_DOMAIN_START +
         (domainIndex * GROUP_DOMAIN_STRIDE) + roleOffset;
+}
+
+
+export function GetDomainOddEvenGroupNumber(
+    zone: ABEZone,
+    domainIndex: number,
+    roleOffset: number = 0,
+): number {
+    return zone.start + GROUP_DOMAIN_ODDEVEN_START +
+        (domainIndex * GROUP_DOMAIN_ODDEVEN_STRIDE) + roleOffset;
 }
