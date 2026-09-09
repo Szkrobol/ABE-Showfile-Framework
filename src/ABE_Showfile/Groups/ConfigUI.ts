@@ -1,0 +1,246 @@
+import {
+    ABEDiscoveredPatch,
+} from "../Fixtures/Discovery";
+
+import {
+    ABEUIObject,
+} from "../Core/UI/Types";
+
+import {
+    Append,
+} from "../Core/UI/Builder";
+
+import {
+    DeleteObject,
+} from "../Core/UI/Object";
+
+import {
+    ABEGroupBuildConfig,
+    ABEGroupConfigEntry,
+    CreateDefaultGroupBuildConfig,
+    SetGroupBuildConfig,
+} from "./Config";
+
+
+interface GroupConfigContext {
+    parent: ABEUIObject;
+    window: ABEUIObject;
+    config: ABEGroupBuildConfig;
+    nameInputs: ABEUIObject[];
+    toggleButtons: ABEUIObject[];
+    onConfirm: (config: ABEGroupBuildConfig) => void;
+}
+
+
+let context: GroupConfigContext | null = null;
+let signalTable: any = null;
+let pluginComponent: any = null;
+
+
+const WIDTH = 900;
+const HEIGHT = 800;
+const TITLE_HEIGHT = 60;
+const BUTTON_HEIGHT = 55;
+
+
+function RoleLabel(entry: ABEGroupConfigEntry): string {
+    if (entry.domain !== undefined) {
+        return "D" + String(entry.domain) + " " + entry.role;
+    }
+
+    return entry.role;
+}
+
+
+function UpdateToggle(
+    index: number,
+): void {
+    if (context === null) return;
+
+    const entry = context.config.entries[index];
+    entry.enabled = !entry.enabled;
+
+    context.toggleButtons[index].Text =
+        entry.enabled ? "ON" : "OFF";
+}
+
+
+function SaveAndBuild(): void {
+    if (context === null) return;
+
+    for (let i = 0; i < context.config.entries.length; i++) {
+        const value = context.nameInputs[i].Content;
+
+        if (typeof value === "string" && value.trim().length > 0) {
+            context.config.entries[i].name = value;
+        }
+    }
+
+    const config = context.config;
+    const callback = context.onConfirm;
+    const parent = context.parent;
+    const window = context.window;
+
+    SetGroupBuildConfig(config);
+
+    DeleteObject(parent, window);
+    context = null;
+
+    callback(config);
+}
+
+
+function Cancel(): void {
+    if (context === null) return;
+
+    const parent = context.parent;
+    const window = context.window;
+
+    DeleteObject(parent, window);
+    context = null;
+}
+
+
+export function SetupGroupConfigCallbacks(
+    table: any,
+    component: any,
+): void {
+    signalTable = table;
+    pluginComponent = component;
+
+    signalTable.ABE_GroupConfigCreate = () => {
+        SaveAndBuild();
+    };
+
+    signalTable.ABE_GroupConfigCancel = () => {
+        Cancel();
+    };
+}
+
+
+export function ShowGroupConfigUI(
+    discovery: ABEDiscoveredPatch,
+    onConfirm: (config: ABEGroupBuildConfig) => void,
+): void {
+    if (context !== null) return;
+
+    const display = GetFocusDisplay();
+    const screenOverlay = display.ScreenOverlay;
+    const config = CreateDefaultGroupBuildConfig(discovery);
+
+    const base = Append(screenOverlay, "BaseInput");
+    base.Name = "ABE_GROUP_CONFIG";
+    base.W = WIDTH;
+    base.H = HEIGHT;
+    base.Columns = 1;
+    base.Rows = 2;
+    base[1][1].SizePolicy = "Fixed";
+    base[1][1].Size = String(TITLE_HEIGHT);
+    base[1][2].SizePolicy = "Stretch";
+    base.AutoClose = "No";
+    base.CloseOnEscape = "Yes";
+
+    const title = Append(base, "TitleBar");
+    title.Columns = 2;
+    title.Rows = 1;
+    title.Anchors = "0,0";
+
+    const titleButton = Append(title, "TitleButton");
+    titleButton.Anchors = "0,0";
+    titleButton.Text = "ABE GROUP SETUP";
+
+    const closeButton = Append(title, "CloseButton");
+    closeButton.Anchors = "1,0";
+    closeButton.PluginComponent = pluginComponent;
+    closeButton.Clicked = "ABE_GroupConfigCancel";
+
+    const frame = Append(base, "DialogFrame");
+    frame.Anchors = { left: 0, right: 0, top: 1, bottom: 1 };
+    frame.Columns = 1;
+    frame.Rows = 1;
+    frame[1][1].SizePolicy = "Stretch";
+
+    const scrollContainer = Append(frame, "ScrollContainer");
+    scrollContainer.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
+
+    const scrollBox = Append(scrollContainer, "ScrollBox");
+    scrollBox.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
+
+    const grid = Append(scrollBox, "UILayoutGrid");
+    grid.Columns = 4;
+    grid.Rows = config.entries.length + 2;
+    grid.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
+
+    const zoneHeader = Append(grid, "UIObject");
+    zoneHeader.Anchors = "0,0";
+    zoneHeader.Text = "ZONE";
+
+    const groupHeader = Append(grid, "UIObject");
+    groupHeader.Anchors = "1,0";
+    groupHeader.Text = "GROUP";
+
+    const enabledHeader = Append(grid, "UIObject");
+    enabledHeader.Anchors = "2,0";
+    enabledHeader.Text = "BUILD";
+
+    const nameHeader = Append(grid, "UIObject");
+    nameHeader.Anchors = "3,0";
+    nameHeader.Text = "NAME";
+
+    const nameInputs: ABEUIObject[] = [];
+    const toggleButtons: ABEUIObject[] = [];
+
+    for (let i = 0; i < config.entries.length; i++) {
+        const entry = config.entries[i];
+        const row = i + 1;
+
+        const zoneLabel = Append(grid, "UIObject");
+        zoneLabel.Anchors = "0," + String(row);
+        zoneLabel.Text = String(entry.zoneId);
+
+        const roleLabel = Append(grid, "UIObject");
+        roleLabel.Anchors = "1," + String(row);
+        roleLabel.Text = RoleLabel(entry);
+
+        const toggle = Append(grid, "Button");
+        toggle.Anchors = "2," + String(row);
+        toggle.Text = entry.enabled ? "ON" : "OFF";
+        toggle.PluginComponent = pluginComponent;
+
+        const signalName = "ABE_GroupToggle_" + String(i);
+        signalTable[signalName] = () => {
+            UpdateToggle(i);
+        };
+        toggle.Clicked = signalName;
+        toggleButtons.push(toggle);
+
+        const input = Append(grid, "LineEdit");
+        input.Anchors = "3," + String(row);
+        input.Content = entry.name;
+        input.Name = "ABE_GroupName_" + String(i);
+        nameInputs.push(input);
+    }
+
+    const actionRow = config.entries.length + 1;
+
+    const createButton = Append(grid, "Button");
+    createButton.Anchors = "2," + String(actionRow);
+    createButton.Text = "CREATE GROUPS";
+    createButton.PluginComponent = pluginComponent;
+    createButton.Clicked = "ABE_GroupConfigCreate";
+
+    const cancelButton = Append(grid, "Button");
+    cancelButton.Anchors = "3," + String(actionRow);
+    cancelButton.Text = "CANCEL";
+    cancelButton.PluginComponent = pluginComponent;
+    cancelButton.Clicked = "ABE_GroupConfigCancel";
+
+    context = {
+        parent: screenOverlay,
+        window: base,
+        config,
+        nameInputs,
+        toggleButtons,
+        onConfirm,
+    };
+}
