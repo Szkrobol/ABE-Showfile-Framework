@@ -12,6 +12,8 @@ export type ABEGroupRole =
     | "GRID"
     | "LINEAR"
     | "MASTER"
+    | "ODD"
+    | "EVEN"
     | "DOMAIN_MASTER";
 
 
