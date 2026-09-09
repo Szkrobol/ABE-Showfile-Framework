@@ -29,6 +29,7 @@ interface GroupConfigContext {
     config: ABEGroupBuildConfig;
     discovery: ABEDiscoveredPatch;
     nameInputs: ABEUIObject[];
+    nameInputIndices: number[];
     toggleButtons: ABEUIObject[];
     currentZoneId: number | null;
     onConfirm: (config: ABEGroupBuildConfig) => void;
@@ -63,8 +64,11 @@ function UpdateToggle(
     const entry = context.config.entries[index];
     entry.enabled = !entry.enabled;
 
-    context.toggleButtons[index].Text =
-        entry.enabled ? "ON" : "OFF";
+    const localIndex = context.nameInputIndices.indexOf(index);
+    if (localIndex >= 0 && localIndex < context.toggleButtons.length) {
+        context.toggleButtons[localIndex].Text =
+            entry.enabled ? "ON" : "OFF";
+    }
 }
 
 
@@ -73,15 +77,10 @@ function SaveAndBuild(): void {
 
     for (let i = 0; i < context.nameInputs.length; i++) {
         const value = context.nameInputs[i].Content;
+        const configIndex = context.nameInputIndices[i];
 
         if (typeof value === "string" && value.trim().length > 0) {
-            const index = Number(
-                context.nameInputs[i].Name.split("_").pop(),
-            );
-
-            if (!isNaN(index)) {
-                context.config.entries[index].name = value;
-            }
+            context.config.entries[configIndex].name = value;
         }
     }
 
@@ -116,16 +115,12 @@ function ClearPage(): void {
 
     const page = context.page;
 
-    /*
-     * page is always appended directly to the BaseInput window.
-     * Do not use page.Parent here: in grandMA3 it is a function value,
-     * not the parent object. Passing it to DeleteObject causes:
-     * "attempt to index a function value (local 'deletable')".
-     */
+    /* page is appended directly to the BaseInput window. */
     DeleteObject(context.window, page);
 
     context.page = null;
     context.nameInputs = [];
+    context.nameInputIndices = [];
     context.toggleButtons = [];
 }
 
@@ -177,6 +172,7 @@ function ShowZonePage(
     nameHeader.Text = "NAME";
 
     const nameInputs: ABEUIObject[] = [];
+    const nameInputIndices: number[] = [];
     const toggleButtons: ABEUIObject[] = [];
 
     for (let i = 0; i < entries.length; i++) {
@@ -203,8 +199,8 @@ function ShowZonePage(
         const input = Append(grid, "LineEdit");
         input.Anchors = "2," + String(row);
         input.Content = entry.name;
-        input.Name = "ABE_GroupName_" + String(configIndex);
         nameInputs.push(input);
+        nameInputIndices.push(configIndex);
     }
 
     const actionRow = entries.length + 1;
@@ -229,6 +225,7 @@ function ShowZonePage(
 
     context.page = frame;
     context.nameInputs = nameInputs;
+    context.nameInputIndices = nameInputIndices;
     context.toggleButtons = toggleButtons;
 }
 
@@ -345,6 +342,7 @@ export function ShowGroupConfigUI(
         config,
         discovery,
         nameInputs: [],
+        nameInputIndices: [],
         toggleButtons: [],
         currentZoneId: null,
         onConfirm,
