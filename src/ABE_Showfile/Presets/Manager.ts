@@ -1,0 +1,92 @@
+import {
+    ABEFixture,
+} from "../Fixtures/Types";
+import {
+    ABEPresetBuildResult,
+    ABEPresetDefinition,
+    ABEPresetPlan,
+} from "./Types";
+import {
+    GetPositionDefinitions,
+} from "./Definitions";
+import {
+    GetZonePresetNumber,
+} from "./Numbers";
+
+
+export function BuildPresetPlan(
+    fixture: ABEFixture,
+): ABEPresetPlan {
+
+    const definitions: ABEPresetDefinition[] =
+        GetPositionDefinitions(fixture);
+
+    return {
+        fixture,
+        definitions,
+    };
+}
+
+
+export function GetPresetNumber(
+    fixture: ABEFixture,
+    definition: ABEPresetDefinition,
+): number {
+    return GetZonePresetNumber(
+        fixture.zone,
+        definition.offset,
+    );
+}
+
+
+export function PreparePresetBuild(
+    fixture: ABEFixture,
+): ABEPresetBuildResult {
+
+    const plan =
+        BuildPresetPlan(fixture);
+
+    const presetNumbers: number[] = [];
+
+    for (let i = 0; i < plan.definitions.length; i++) {
+        const definition = plan.definitions[i];
+
+        if (!definition.enabled) {
+            continue;
+        }
+
+        presetNumbers.push(
+            GetPresetNumber(fixture, definition),
+        );
+    }
+
+    return {
+        fixtureNumber: fixture.number,
+        presetNumbers,
+        created: 0,
+    };
+}
+
+
+export function ReportPresetPlan(
+    fixture: ABEFixture,
+): void {
+
+    const plan =
+        BuildPresetPlan(fixture);
+
+    Echo("[ABE] PRESET PLAN -> " + fixture.name);
+
+    for (let i = 0; i < plan.definitions.length; i++) {
+        const definition = plan.definitions[i];
+
+        Echo(
+            "[ABE]   " +
+            definition.category +
+            " / " +
+            definition.name +
+            " -> " +
+            String(GetPresetNumber(fixture, definition)),
+        );
+    }
+}
