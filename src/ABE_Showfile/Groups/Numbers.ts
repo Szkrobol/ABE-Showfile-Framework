@@ -10,8 +10,10 @@ import {
  * 001 : GRID
  * 002 : LINEAR
  * 003 : MASTER
- * 004 : ODD
- * 005 : EVEN
+ * 004 : ODD        (pixel / selection order)
+ * 005 : EVEN       (pixel / selection order)
+ * 006 : FIX ODD    (whole physical fixtures)
+ * 007 : FIX EVEN   (whole physical fixtures)
  *
  * Hierarchical pixel domains use 3 consecutive slots:
  * 010 : DOMAIN 1 MASTER
@@ -37,6 +39,8 @@ export const GROUP_ROLE_LINEAR = 2;
 export const GROUP_ROLE_MASTER = 3;
 export const GROUP_ROLE_ODD = 4;
 export const GROUP_ROLE_EVEN = 5;
+export const GROUP_ROLE_FIX_ODD = 6;
+export const GROUP_ROLE_FIX_EVEN = 7;
 
 export const GROUP_DOMAIN_START = 10;
 export const GROUP_DOMAIN_STRIDE = 3;
