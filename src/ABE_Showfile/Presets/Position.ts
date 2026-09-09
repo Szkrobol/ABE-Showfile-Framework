@@ -6,11 +6,28 @@ import {
 } from "./Types";
 
 
+export type ABEPositionMode =
+    "ABSOLUTE" |
+    "ALIGN" |
+    "MAGIC" |
+    "MANUAL";
+
+
+export type ABEPositionAlign =
+    "OFF" |
+    "LEFT" |
+    "RIGHT" |
+    "CENTER" |
+    "OUTER" |
+    "INNER";
+
+
 export interface ABEPositionTarget {
     key: string;
     name: string;
-    panOffset: number;
-    tiltOffset: number;
+    mode: ABEPositionMode;
+    align: ABEPositionAlign;
+    requiresUserRange: boolean;
 }
 
 
@@ -24,37 +41,43 @@ export interface ABEPositionPlan {
 function CreateTarget(
     key: string,
     name: string,
-    panOffset: number,
-    tiltOffset: number,
+    mode: ABEPositionMode,
+    align: ABEPositionAlign,
+    requiresUserRange: boolean,
 ): ABEPositionTarget {
     return {
         key,
         name,
-        panOffset,
-        tiltOffset,
+        mode,
+        align,
+        requiresUserRange,
     };
 }
 
 
 /*
- * Position values are deliberately expressed as offsets from the fixture's
- * discovered/default orientation. The engine does not assume a particular
- * fixture model or a fixed DMX value.
+ * Position generation is intentionally declarative at this stage.
  *
- * The actual orientation reference will be supplied by the rig/3D layer.
+ * ABE must not hard-code PAN/TILT values for fixture models. Different
+ * fixtures and different rig orientations need different physical values.
+ * The next layer will resolve these targets using the rig/3D position data
+ * and then write the resulting programmer values before storing the preset.
+ *
+ * The important part here is that the semantic preset set is now fixed and
+ * can be consumed by the same engine for any discovered moving-head type.
  */
 export function GetPositionTargets(): ABEPositionTarget[] {
     return [
-        CreateTarget("DOWN", "DOWN", 0, 0),
-        CreateTarget("MID", "MID", 0, 0),
-        CreateTarget("UP", "UP", 0, 0),
-        CreateTarget("FAN_IN", "FAN IN", -1, 0),
-        CreateTarget("FAN_OUT", "FAN OUT", 1, 0),
-        CreateTarget("CENTER", "CENTER", 0, 0),
-        CreateTarget("X", "X", 0, 0),
-        CreateTarget("FAN_3", "3 FAN", 0, 0),
-        CreateTarget("SOLO_1", "SOLO 1", 0, 0),
-        CreateTarget("SOLO_2", "SOLO 2", 0, 0),
+        CreateTarget("DOWN", "DOWN", "ABSOLUTE", "OFF", true),
+        CreateTarget("MID", "MID", "ABSOLUTE", "OFF", true),
+        CreateTarget("UP", "UP", "ABSOLUTE", "OFF", true),
+        CreateTarget("FAN_IN", "FAN IN", "ALIGN", "INNER", true),
+        CreateTarget("FAN_OUT", "FAN OUT", "ALIGN", "OUTER", true),
+        CreateTarget("CENTER", "CENTER", "ALIGN", "CENTER", true),
+        CreateTarget("X", "X", "ALIGN", "OUTER", true),
+        CreateTarget("FAN_3", "3 FAN", "MAGIC", "CENTER", true),
+        CreateTarget("SOLO_1", "SOLO 1", "MANUAL", "OFF", true),
+        CreateTarget("SOLO_2", "SOLO 2", "MANUAL", "OFF", true),
     ];
 }
 
@@ -81,8 +104,9 @@ export function ReportPositionPlan(
 
         Echo(
             "[ABE]   " + target.name +
-            "  panOffset=" + String(target.panOffset) +
-            "  tiltOffset=" + String(target.tiltOffset),
+            "  mode=" + target.mode +
+            "  align=" + target.align +
+            "  range=" + String(target.requiresUserRange),
         );
     }
 }
