@@ -44,6 +44,15 @@ export interface ABEPositionPresetCommand {
 }
 
 
+export interface ABEPositionCaptureStep {
+    key: string;
+    name: string;
+    selectionCommand: string;
+    storeCommand: string;
+    clearCommand: string;
+}
+
+
 function CreateTarget(
     key: string,
     name: string,
@@ -83,15 +92,14 @@ function EscapeCommandString(value: string): string {
 
 
 /*
- * Position generation is intentionally declarative at this stage.
+ * Position generation is intentionally declarative.
  *
  * ABE must not hard-code PAN/TILT values for fixture models. Different
  * fixtures and different rig orientations need different physical values.
- * The next layer will resolve these targets using the rig/3D position data
- * and then write the resulting programmer values before storing the preset.
  *
- * The important part here is that the semantic preset set is now fixed and
- * can be consumed by the same engine for any discovered moving-head type.
+ * The first implementation therefore treats the position presets as
+ * semantic targets. A later resolver can calculate actual values from the
+ * rig/3D data without changing the preset definitions themselves.
  */
 export function GetPositionTargets(): ABEPositionTarget[] {
     return [
@@ -132,6 +140,32 @@ export function BuildPositionPresetCommand(
             "Store Preset 2." + String(presetNumber) +
             ' \"' + EscapeCommandString(definition.name) +
             '\" /Overwrite /NoConfirmation',
+    };
+}
+
+
+/*
+ * Capture workflow:
+ *
+ * The plugin can select the physical fixture master and store the current
+ * programmer position into a semantic preset. This is deliberately separate
+ * from automatic position calculation: storing the programmer state is safe
+ * for every moving-head model and does not invent PAN/TILT values.
+ */
+export function BuildPositionCaptureStep(
+    fixture: ABEFixture,
+    definition: ABEPresetDefinition,
+    presetNumber: number,
+): ABEPositionCaptureStep {
+    return {
+        key: definition.key,
+        name: definition.name,
+        selectionCommand: "ClearAll; Group " + String(fixture.zone.start + 3),
+        storeCommand:
+            "Store Preset 2." + String(presetNumber) +
+            ' \"' + EscapeCommandString(definition.name) +
+            '\" /Overwrite /NoConfirmation',
+        clearCommand: "ClearAll",
     };
 }
 
