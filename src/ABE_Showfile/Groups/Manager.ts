@@ -21,8 +21,11 @@ import {
     GROUP_ROLE_GRID,
     GROUP_ROLE_LINEAR,
     GROUP_ROLE_MASTER,
+    GROUP_ROLE_ODD,
+    GROUP_ROLE_EVEN,
     GetZoneGroupNumber,
     GetDomainGroupNumber,
+    GetDomainOddEvenGroupNumber,
 } from "./Numbers";
 
 function EscapeCommandString(value: string): string {
@@ -143,8 +146,8 @@ function GetDomainLinearSelection(fixtures: ABEFixture[], key: string): string {
     const parts: string[] = [];
     for (let i = 0; i < fixtures.length; i++) {
         const fixture = fixtures[i];
-        if (GetDomainLeafCount(fixture, key) <= 0) continue;
         const maxLeaf = GetDomainLeafCount(fixture, key);
+        if (maxLeaf <= 0) continue;
         parts.push("Fixture " + String(fixture.number) + "." + key + ".1 Thru " + String(maxLeaf));
     }
     return parts.join(" ");
@@ -154,14 +157,11 @@ function GetDomainGridSelection(fixtures: ABEFixture[], key: string): string {
     const first = fixtures.length > 0 ? fixtures[0].number : 0;
     const last = fixtures.length > 0 ? fixtures[fixtures.length - 1].number : 0;
     let maxLeaf = 0;
-
     for (let i = 0; i < fixtures.length; i++) {
         const count = GetDomainLeafCount(fixtures[i], key);
         if (count > maxLeaf) maxLeaf = count;
     }
-
     if (first === 0 || maxLeaf === 0) return "";
-
     return "Fixture " + String(first) + " Thru " + String(last) + "." + key + ".1 Thru " + String(maxLeaf);
 }
 
@@ -202,6 +202,46 @@ function GetPixelLinearAddresses(fixtures: ABEFixture[]): string[] {
     return addresses;
 }
 
+function GetOddEvenAddresses(fixtures: ABEFixture[], odd: boolean): string[] {
+    const addresses: string[] = [];
+    let order = 0;
+
+    for (let i = 0; i < fixtures.length; i++) {
+        const fixture = fixtures[i];
+
+        if (IsPixelFixture(fixture)) {
+            const leaves = GetLeafAddresses(fixture);
+            for (let j = 0; j < leaves.length; j++) {
+                if ((order % 2 === 0) === odd) addresses.push(leaves[j]);
+                order++;
+            }
+        }
+        else {
+            if ((order % 2 === 0) === odd) addresses.push(String(fixture.number));
+            order++;
+        }
+    }
+
+    return addresses;
+}
+
+function GetDomainOddEvenAddresses(fixtures: ABEFixture[], key: string, odd: boolean): string[] {
+    const addresses: string[] = [];
+    let order = 0;
+
+    for (let i = 0; i < fixtures.length; i++) {
+        const leaves = GetLeafAddresses(fixtures[i]);
+        for (let j = 0; j < leaves.length; j++) {
+            const parts = leaves[j].split(".");
+            if (parts.length < 3 || parts[1] !== key) continue;
+            if ((order % 2 === 0) === odd) addresses.push(leaves[j]);
+            order++;
+        }
+    }
+
+    return addresses;
+}
+
 function GetPixelGridCommand(fixtures: ABEFixture[]): string {
     let maxLeaves = 0;
     for (let i = 0; i < fixtures.length; i++) {
@@ -234,6 +274,20 @@ function BuildAllGroup(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[]): v
     StoreGroup(group, GetMainFixtureSelection(fixtures));
 }
 
+function BuildOddEvenGroups(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[]): void {
+    const zone = discoveredZone.zone;
+    const fixtures = discoveredZone.fixtures;
+    if (fixtures.length === 0) return;
+
+    const odd = CreateGroupModel(zone, GetZoneGroupNumber(zone, GROUP_ROLE_ODD), zone.name + " ODD", fixtures, "ODD");
+    groups.push(odd);
+    StoreGroup(odd, GetAddressSelection(GetOddEvenAddresses(fixtures, true)));
+
+    const even = CreateGroupModel(zone, GetZoneGroupNumber(zone, GROUP_ROLE_EVEN), zone.name + " EVEN", fixtures, "EVEN");
+    groups.push(even);
+    StoreGroup(even, GetAddressSelection(GetOddEvenAddresses(fixtures, false)));
+}
+
 function BuildEffectGroup(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[], role: ABEGroupRole, offset: number, suffix: string): void {
     const zone = discoveredZone.zone;
     const fixtures = discoveredZone.fixtures;
@@ -246,7 +300,6 @@ function BuildEffectGroup(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[],
         if (IsHierarchicalPixelFixture(fixtures[i])) hierarchical = true;
     }
 
-    /* Hierarchical pixel fixtures are split into domain groups below. */
     if (hierarchical) return;
 
     let selection = "";
@@ -312,6 +365,16 @@ function BuildDomainGroups(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[]
         const linear = CreateGroupModel(zone, linearNumber, zone.name + " DOMAIN " + String(d + 1) + " LINEAR", domainFixtures, "LINEAR", undefined, d + 1);
         groups.push(linear);
         StoreGroup(linear, linearSelection);
+
+        const oddNumber = GetDomainOddEvenGroupNumber(zone, d, 0);
+        const odd = CreateGroupModel(zone, oddNumber, zone.name + " DOMAIN " + String(d + 1) + " ODD", domainFixtures, "ODD", undefined, d + 1);
+        groups.push(odd);
+        StoreGroup(odd, GetAddressSelection(GetDomainOddEvenAddresses(domainFixtures, key, true)));
+
+        const evenNumber = GetDomainOddEvenGroupNumber(zone, d, 1);
+        const even = CreateGroupModel(zone, evenNumber, zone.name + " DOMAIN " + String(d + 1) + " EVEN", domainFixtures, "EVEN", undefined, d + 1);
+        groups.push(even);
+        StoreGroup(even, GetAddressSelection(GetDomainOddEvenAddresses(domainFixtures, key, false)));
     }
 }
 
@@ -338,6 +401,7 @@ export function BuildGroups(discovery: ABEDiscoveredPatch): ABEGroup[] {
             BuildEffectGroup(discoveredZone, groups, "LINEAR", GROUP_ROLE_LINEAR, "LINEAR");
         }
 
+        BuildOddEvenGroups(discoveredZone, groups);
         BuildMasterGroup(discoveredZone, groups);
     }
 
