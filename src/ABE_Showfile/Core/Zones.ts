@@ -130,6 +130,31 @@ function HasPatchZone(
 }
 
 
+function GetHighestPatchZoneId(): number {
+
+    const context =
+        GetPatchContext();
+
+    if (context === null) {
+        return 0;
+    }
+
+    let highest = 0;
+
+    for (
+        let id = MinZoneId;
+        id <= MaxZoneId;
+        id++
+    ) {
+        if (FindGroupingFixture(context.fixtures, id * 1000) !== null) {
+            highest = id;
+        }
+    }
+
+    return highest;
+}
+
+
 function GetStoredZoneOverride(
     id: number,
 ): string | null {
@@ -172,7 +197,6 @@ function GetZoneName(
     if (
         override !== null
     ) {
-
         return override;
     }
 
@@ -186,7 +210,6 @@ function GetZoneName(
     if (
         patchName !== null
     ) {
-
         return patchName;
     }
 
@@ -210,7 +233,6 @@ function GetStoredZoneCount(): number {
         typeof value !== "number" ||
         !Number.isInteger(value)
     ) {
-
         return DefaultZoneNames.length;
     }
 
@@ -218,7 +240,6 @@ function GetStoredZoneCount(): number {
     if (
         value < MinZoneId
     ) {
-
         return MinZoneId;
     }
 
@@ -226,7 +247,6 @@ function GetStoredZoneCount(): number {
     if (
         value > MaxZoneId
     ) {
-
         return MaxZoneId;
     }
 
@@ -240,26 +260,22 @@ export function LoadZones(): ABEZone[] {
     const storedZoneCount =
         GetStoredZoneCount();
 
+    const highestPatchZoneId =
+        GetHighestPatchZoneId();
+
+    const effectiveZoneCount =
+        Math.max(
+            storedZoneCount,
+            highestPatchZoneId,
+        );
+
     const zones: ABEZone[] = [];
 
-    /*
-     * The stored count remains the manual/configured baseline.
-     * Patch groupings can extend it automatically, so adding a new
-     * grouping fixture such as 7000 creates Z07 without changing ABE.
-     */
     for (
         let id = MinZoneId;
-        id <= MaxZoneId;
+        id <= effectiveZoneCount;
         id++
     ) {
-
-        if (
-            id > storedZoneCount &&
-            !HasPatchZone(id)
-        ) {
-            continue;
-        }
-
         zones.push(
             CreateZone(
                 id,
@@ -284,7 +300,6 @@ export function SetZoneName(
     if (
         cleanName.length === 0
     ) {
-
         return false;
     }
 
@@ -295,18 +310,10 @@ export function SetZoneName(
         );
 
 
-    /*
-     * If the entered name is exactly
-     * the patch name, remove the
-     * override and return to automatic
-     * naming.
-     */
-
     if (
         patchName !== null &&
         cleanName === patchName
     ) {
-
         return DelVar(
             GlobalVars(),
             ZoneOverridePrefix +
@@ -338,21 +345,26 @@ export function ResetZoneName(
 
 export function AddZone(): ABEZone | null {
 
-    const currentZones =
-        LoadZones();
+    const storedZoneCount =
+        GetStoredZoneCount();
 
+    const highestPatchZoneId =
+        GetHighestPatchZoneId();
+
+    const currentHighest =
+        Math.max(
+            storedZoneCount,
+            highestPatchZoneId,
+        );
 
     if (
-        currentZones.length >= MaxZoneId
+        currentHighest >= MaxZoneId
     ) {
-
         return null;
     }
 
-
     const newId =
-        currentZones.length + 1;
-
+        currentHighest + 1;
 
     const newZone =
         CreateZone(
@@ -360,7 +372,6 @@ export function AddZone(): ABEZone | null {
             GetZoneName(newId),
         );
 
-
     const result =
         SetVar(
             GlobalVars(),
@@ -368,11 +379,9 @@ export function AddZone(): ABEZone | null {
             newId,
         );
 
-
     if (!result) {
         return null;
     }
-
 
     return newZone;
 }
@@ -380,47 +389,34 @@ export function AddZone(): ABEZone | null {
 
 export function RemoveLastZone(): boolean {
 
-    const currentZones =
-        LoadZones();
-
+    const storedZoneCount =
+        GetStoredZoneCount();
 
     if (
-        currentZones.length <= MinZoneId
+        storedZoneCount <= MinZoneId
     ) {
-
         return false;
     }
 
-
-    const removedZone =
-        currentZones[
-            currentZones.length - 1
-        ];
-
-
-    const newCount =
-        removedZone.id - 1;
-
+    const removedId =
+        storedZoneCount;
 
     const result =
         SetVar(
             GlobalVars(),
             ZoneCountVariable,
-            newCount,
+            removedId - 1,
         );
-
 
     if (!result) {
         return false;
     }
 
-
     DelVar(
         GlobalVars(),
         ZoneOverridePrefix +
-        removedZone.key,
+        "Z" + String(removedId).padStart(2, "0"),
     );
-
 
     return true;
 }
@@ -430,13 +426,11 @@ export function GetDefaultZones(): ABEZone[] {
 
     const zones: ABEZone[] = [];
 
-
     for (
         let id = MinZoneId;
         id <= DefaultZoneNames.length;
         id++
     ) {
-
         zones.push(
             CreateZone(
                 id,
@@ -444,7 +438,6 @@ export function GetDefaultZones(): ABEZone[] {
             ),
         );
     }
-
 
     return zones;
 }
