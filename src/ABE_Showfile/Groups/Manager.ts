@@ -28,6 +28,11 @@ import {
     GetDomainOddEvenGroupNumber,
 } from "./Numbers";
 
+import {
+    IsGroupEnabled,
+    ResolveGroupName,
+} from "./Config";
+
 function EscapeCommandString(value: string): string {
     let result = "";
     for (let i = 0; i < value.length; i++) {
@@ -40,6 +45,18 @@ function EscapeCommandString(value: string): string {
 }
 
 function StoreGroup(group: ABEGroup, selection: string, grid?: string): boolean {
+    if (!IsGroupEnabled(group.zone.id, group.role, group.domain)) {
+        Echo("[ABE] Group disabled -> " + group.name);
+        return false;
+    }
+
+    group.name = ResolveGroupName(
+        group.zone.id,
+        group.role,
+        group.name,
+        group.domain,
+    );
+
     if (selection.length === 0) {
         Echo("[ABE] " + group.zone.key + " group " + group.name + " skipped: empty selection.");
         return false;
@@ -205,10 +222,8 @@ function GetPixelLinearAddresses(fixtures: ABEFixture[]): string[] {
 function GetOddEvenAddresses(fixtures: ABEFixture[], odd: boolean): string[] {
     const addresses: string[] = [];
     let order = 0;
-
     for (let i = 0; i < fixtures.length; i++) {
         const fixture = fixtures[i];
-
         if (IsPixelFixture(fixture)) {
             const leaves = GetLeafAddresses(fixture);
             for (let j = 0; j < leaves.length; j++) {
@@ -221,14 +236,12 @@ function GetOddEvenAddresses(fixtures: ABEFixture[], odd: boolean): string[] {
             order++;
         }
     }
-
     return addresses;
 }
 
 function GetDomainOddEvenAddresses(fixtures: ABEFixture[], key: string, odd: boolean): string[] {
     const addresses: string[] = [];
     let order = 0;
-
     for (let i = 0; i < fixtures.length; i++) {
         const leaves = GetLeafAddresses(fixtures[i]);
         for (let j = 0; j < leaves.length; j++) {
@@ -238,7 +251,6 @@ function GetDomainOddEvenAddresses(fixtures: ABEFixture[], key: string, odd: boo
             order++;
         }
     }
-
     return addresses;
 }
 
@@ -278,11 +290,9 @@ function BuildOddEvenGroups(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[
     const zone = discoveredZone.zone;
     const fixtures = discoveredZone.fixtures;
     if (fixtures.length === 0) return;
-
     const odd = CreateGroupModel(zone, GetZoneGroupNumber(zone, GROUP_ROLE_ODD), zone.name + " ODD", fixtures, "ODD");
     groups.push(odd);
     StoreGroup(odd, GetAddressSelection(GetOddEvenAddresses(fixtures, true)));
-
     const even = CreateGroupModel(zone, GetZoneGroupNumber(zone, GROUP_ROLE_EVEN), zone.name + " EVEN", fixtures, "EVEN");
     groups.push(even);
     StoreGroup(even, GetAddressSelection(GetOddEvenAddresses(fixtures, false)));
@@ -292,16 +302,13 @@ function BuildEffectGroup(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[],
     const zone = discoveredZone.zone;
     const fixtures = discoveredZone.fixtures;
     if (fixtures.length === 0) return;
-
     let hasPixelFixture = false;
     let hierarchical = false;
     for (let i = 0; i < fixtures.length; i++) {
         if (IsPixelFixture(fixtures[i])) hasPixelFixture = true;
         if (IsHierarchicalPixelFixture(fixtures[i])) hierarchical = true;
     }
-
     if (hierarchical) return;
-
     let selection = "";
     let grid: string | undefined;
     if (hasPixelFixture) {
@@ -321,7 +328,6 @@ function BuildEffectGroup(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[],
     else {
         selection = GetMainFixtureSelection(fixtures);
     }
-
     const group = CreateGroupModel(zone, GetZoneGroupNumber(zone, offset), zone.name + " " + suffix, fixtures, role);
     groups.push(group);
     StoreGroup(group, selection, grid);
@@ -331,12 +337,10 @@ function BuildDomainGroups(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[]
     const zone = discoveredZone.zone;
     const fixtures = discoveredZone.fixtures;
     const keys = GetDomainKeys(fixtures);
-
     for (let d = 0; d < keys.length; d++) {
         const key = keys[d];
         const domainFixtures: ABEFixture[] = [];
         const masterAddresses: string[] = [];
-
         for (let i = 0; i < fixtures.length; i++) {
             const fixture = fixtures[i];
             if (GetDomainLeafCount(fixture, key) > 0) {
@@ -344,33 +348,26 @@ function BuildDomainGroups(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[]
                 masterAddresses.push(GetDomainMasterAddress(fixture, key));
             }
         }
-
         if (domainFixtures.length === 0) continue;
-
         const masterNumber = GetDomainGroupNumber(zone, d, GROUP_ROLE_MASTER - GROUP_ROLE_MASTER);
         const gridNumber = GetDomainGroupNumber(zone, d, GROUP_ROLE_GRID - GROUP_ROLE_ALL);
         const linearNumber = GetDomainGroupNumber(zone, d, GROUP_ROLE_LINEAR - GROUP_ROLE_ALL);
-
         const master = CreateGroupModel(zone, masterNumber, zone.name + " DOMAIN " + String(d + 1) + " MASTER", domainFixtures, "DOMAIN_MASTER", undefined, d + 1);
         groups.push(master);
         StoreGroup(master, GetAddressSelection(masterAddresses));
-
         const gridSelection = GetDomainGridSelection(domainFixtures, key);
         const gridCommand = GetDomainGridCommand(domainFixtures, key);
         const grid = CreateGroupModel(zone, gridNumber, zone.name + " DOMAIN " + String(d + 1) + " GRID", domainFixtures, "GRID", undefined, d + 1);
         groups.push(grid);
         StoreGroup(grid, gridSelection, gridCommand);
-
         const linearSelection = GetDomainLinearSelection(domainFixtures, key);
         const linear = CreateGroupModel(zone, linearNumber, zone.name + " DOMAIN " + String(d + 1) + " LINEAR", domainFixtures, "LINEAR", undefined, d + 1);
         groups.push(linear);
         StoreGroup(linear, linearSelection);
-
         const oddNumber = GetDomainOddEvenGroupNumber(zone, d, 0);
         const odd = CreateGroupModel(zone, oddNumber, zone.name + " DOMAIN " + String(d + 1) + " ODD", domainFixtures, "ODD", undefined, d + 1);
         groups.push(odd);
         StoreGroup(odd, GetAddressSelection(GetDomainOddEvenAddresses(domainFixtures, key, true)));
-
         const evenNumber = GetDomainOddEvenGroupNumber(zone, d, 1);
         const even = CreateGroupModel(zone, evenNumber, zone.name + " DOMAIN " + String(d + 1) + " EVEN", domainFixtures, "EVEN", undefined, d + 1);
         groups.push(even);
@@ -383,16 +380,13 @@ export function BuildGroups(discovery: ABEDiscoveredPatch): ABEGroup[] {
     Echo("[ABE] ================================");
     Echo("[ABE] GROUP BUILD");
     Echo("[ABE] ================================");
-
     for (let i = 0; i < discovery.zones.length; i++) {
         const discoveredZone = discovery.zones[i];
         let hierarchical = false;
         for (let f = 0; f < discoveredZone.fixtures.length; f++) {
             if (IsHierarchicalPixelFixture(discoveredZone.fixtures[f])) hierarchical = true;
         }
-
         BuildAllGroup(discoveredZone, groups);
-
         if (hierarchical) {
             BuildDomainGroups(discoveredZone, groups);
         }
@@ -400,11 +394,9 @@ export function BuildGroups(discovery: ABEDiscoveredPatch): ABEGroup[] {
             BuildEffectGroup(discoveredZone, groups, "GRID", GROUP_ROLE_GRID, "GRID");
             BuildEffectGroup(discoveredZone, groups, "LINEAR", GROUP_ROLE_LINEAR, "LINEAR");
         }
-
         BuildOddEvenGroups(discoveredZone, groups);
         BuildMasterGroup(discoveredZone, groups);
     }
-
     Echo("[ABE] ================================");
     Echo("[ABE] GROUP BUILD COMPLETE (" + String(groups.length) + " groups)");
     Echo("[ABE] ================================");
