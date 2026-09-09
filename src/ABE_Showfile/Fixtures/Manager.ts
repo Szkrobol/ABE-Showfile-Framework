@@ -6,6 +6,7 @@ import {
     ABEFixture,
     ABEGroupingFixture,
     ABEFixtureProfile,
+    ABEFixturePosition,
 } from "./Types";
 
 import {
@@ -27,6 +28,18 @@ function CreateEmptyFixtureProfile(): ABEFixtureProfile {
         domainKeys: [],
         domains: [],
         leafAddresses: [],
+    };
+}
+
+function CreateEmptyFixturePosition(): ABEFixturePosition {
+    return {
+        x: null,
+        y: null,
+        z: null,
+        rotX: null,
+        rotY: null,
+        rotZ: null,
+        available: false,
     };
 }
 
@@ -101,5 +114,8 @@ export function CreateFixture(
 
         profile:
             CreateEmptyFixtureProfile(),
+
+        position:
+            CreateEmptyFixturePosition(),
     };
 }
