@@ -20,6 +20,7 @@ import {
 
 import {
     BuildGroups,
+    BuildFixtureOddEvenGroups,
 } from "./Groups";
 
 import {
@@ -274,6 +275,19 @@ function Main(
         BuildGroups(
             discovery,
         );
+
+    const fixtureOddEvenGroups =
+        BuildFixtureOddEvenGroups(
+            discovery,
+        );
+
+    for (
+        let i = 0;
+        i < fixtureOddEvenGroups.length;
+        i++
+    ) {
+        groups.push(fixtureOddEvenGroups[i]);
+    }
 
     ReportGroups(
         groups,
