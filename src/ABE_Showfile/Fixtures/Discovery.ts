@@ -7,6 +7,7 @@ import {
     ABEFixture,
     ABEGroupingFixture,
     ABESubFixture,
+    ABEFixtureProfile,
 } from "./Types";
 
 import {
@@ -56,12 +57,6 @@ function CreateGroupingModel(
 }
 
 
-/*
- * Build the complete subfixture hierarchy for one patched fixture.
- *
- * Every descendant is retained in the model. Structural nodes and leaf
- * nodes are intentionally both kept; later systems decide what they need.
- */
 function BuildSubfixtures(
     fixtureHandle: any,
     number: number,
@@ -79,18 +74,13 @@ function BuildSubfixtures(
         for (let i = 0; i < children.length; i++) {
             const child: any = children[i];
 
-            if (child === null || child === undefined) {
-                continue;
-            }
+            if (child === null || child === undefined) continue;
 
             let childNo: number | null = null;
 
             try {
                 const rawNo: any = child.no;
-                if (
-                    typeof rawNo === "number" &&
-                    Number.isInteger(rawNo)
-                ) {
+                if (typeof rawNo === "number" && Number.isInteger(rawNo)) {
                     childNo = rawNo;
                 }
             }
@@ -98,21 +88,13 @@ function BuildSubfixtures(
                 childNo = null;
             }
 
-            if (childNo === null) {
-                continue;
-            }
+            if (childNo === null) continue;
 
-            const address =
-                parentAddress + "." + String(childNo);
-
-            const childChildren: any[] =
-                GetObjectChildren(child);
-
-            const isLeaf: boolean =
-                childChildren.length === 0;
+            const address = parentAddress + "." + String(childNo);
+            const childChildren: any[] = GetObjectChildren(child);
+            const isLeaf: boolean = childChildren.length === 0;
 
             cell++;
-
             subfixtures.push({
                 cell,
                 parentNumber: number,
@@ -121,21 +103,12 @@ function BuildSubfixtures(
                 isLeaf,
             });
 
-            WalkChildren(
-                child,
-                address,
-                depth + 1,
-            );
+            WalkChildren(child, address, depth + 1);
         }
     }
 
-    WalkChildren(
-        fixtureHandle,
-        String(number),
-        1,
-    );
+    WalkChildren(fixtureHandle, String(number), 1);
 
-    /* Single-instance fixture: the fixture itself is the only cell. */
     if (subfixtures.length === 0) {
         subfixtures.push({
             cell: 1,
@@ -150,37 +123,92 @@ function BuildSubfixtures(
 }
 
 
+function BuildFixtureProfile(
+    subfixtures: ABESubFixture[],
+): ABEFixtureProfile {
+    let leafCount = 0;
+    let maxDepth = 0;
+    let hierarchical = false;
+    const domainKeys: string[] = [];
+
+    for (let i = 0; i < subfixtures.length; i++) {
+        const sub = subfixtures[i];
+
+        if (sub.depth > maxDepth) maxDepth = sub.depth;
+
+        if (!sub.isLeaf) continue;
+
+        leafCount++;
+
+        const parts = sub.address.split(".");
+        if (parts.length > 2) hierarchical = true;
+
+        if (parts.length < 3) continue;
+
+        const key = parts[1];
+        let exists = false;
+
+        for (let d = 0; d < domainKeys.length; d++) {
+            if (domainKeys[d] === key) exists = true;
+        }
+
+        if (!exists) domainKeys.push(key);
+    }
+
+    return {
+        multiInstance: subfixtures.length > 1,
+        hierarchical,
+        leafCount,
+        maxDepth,
+        domainKeys,
+    };
+}
+
+
+export function IsFixtureMultiInstance(
+    fixture: ABEFixture,
+): boolean {
+    return fixture.profile.multiInstance;
+}
+
+
+export function IsFixtureHierarchical(
+    fixture: ABEFixture,
+): boolean {
+    return fixture.profile.hierarchical;
+}
+
+
+export function GetFixtureDomainKeys(
+    fixture: ABEFixture,
+): string[] {
+    return fixture.profile.domainKeys;
+}
+
+
 function DiscoverFixture(
     zone: ABEZone,
     fixtureHandle: any,
 ): ABEFixture | null {
-    const number: number | null =
-        GetPatchedFixtureNumber(fixtureHandle);
+    const number: number | null = GetPatchedFixtureNumber(fixtureHandle);
 
     if (number === null) {
         Echo("[ABE] Fixture without valid number");
         return null;
     }
 
-    if (number <= zone.start || number > zone.end) {
-        return null;
-    }
+    if (number <= zone.start || number > zone.end) return null;
 
-    const name: string | null =
-        GetPatchedFixtureName(fixtureHandle);
+    const name: string | null = GetPatchedFixtureName(fixtureHandle);
 
     if (name === null) {
-        Echo(
-            "[ABE] Fixture " + String(number) +
-            " has no valid name",
-        );
+        Echo("[ABE] Fixture " + String(number) + " has no valid name");
         return null;
     }
 
-    const subfixtures: ABESubFixture[] =
-        BuildSubfixtures(fixtureHandle, number);
-
+    const subfixtures = BuildSubfixtures(fixtureHandle, number);
     const capability = DetectCapabilities(fixtureHandle);
+    const profile = BuildFixtureProfile(subfixtures);
 
     return {
         number,
@@ -191,6 +219,7 @@ function DiscoverFixture(
         subfixtureCount: subfixtures.length,
         capabilities: capability.caps,
         channelCount: capability.channels,
+        profile,
     };
 }
 
@@ -199,78 +228,48 @@ function DiscoverZone(
     fixturesHandle: any,
     zone: ABEZone,
 ): ABEDiscoveredZone {
-    const groupingNumber =
-        GetGroupingFixtureNumber(zone);
-
-    const groupingHandle =
-        FindGroupingFixture(fixturesHandle, groupingNumber);
+    const groupingNumber = GetGroupingFixtureNumber(zone);
+    const groupingHandle = FindGroupingFixture(fixturesHandle, groupingNumber);
 
     if (groupingHandle === null) {
-        Echo(
-            "[ABE] Grouping not found: " + zone.key +
-            " " + zone.name +
-            " [" + String(groupingNumber) + "]",
-        );
-
-        return {
-            zone,
-            grouping: null,
-            fixtures: [],
-        };
+        Echo("[ABE] Grouping not found: " + zone.key + " " + zone.name + " [" + String(groupingNumber) + "]");
+        return { zone, grouping: null, fixtures: [] };
     }
 
     const grouping = CreateGroupingModel(zone);
 
-    Echo(
-        "[ABE] " + zone.key +
-        " grouping: " + tostring(groupingHandle),
-    );
+    Echo("[ABE] " + zone.key + " grouping: " + tostring(groupingHandle));
 
     const children = GetObjectChildren(groupingHandle);
     const discoveredFixtures: ABEFixture[] = [];
 
     for (let i = 0; i < children.length; i++) {
         const fixture = DiscoverFixture(zone, children[i]);
-
-        if (fixture === null) {
-            continue;
-        }
+        if (fixture === null) continue;
 
         discoveredFixtures.push(fixture);
 
         Echo(
-            "[ABE] " + zone.key +
-            " fixture: " + String(fixture.number) +
-            " " + fixture.name +
-            " (" + String(fixture.subfixtureCount) + " cells)",
+            "[ABE] " + zone.key + " fixture: " + String(fixture.number) +
+            " " + fixture.name + " (" + String(fixture.subfixtureCount) +
+            " cells, depth=" + String(fixture.profile.maxDepth) +
+            ", domains=" + String(fixture.profile.domainKeys.length) + ")",
         );
     }
 
-    return {
-        zone,
-        grouping,
-        fixtures: discoveredFixtures,
-    };
+    return { zone, grouping, fixtures: discoveredFixtures };
 }
 
 
-export function GetZoneSubfixtureCount(
-    zone: ABEDiscoveredZone,
-): number {
-    let count: number = 0;
-
+export function GetZoneSubfixtureCount(zone: ABEDiscoveredZone): number {
+    let count = 0;
     for (let i = 0; i < zone.fixtures.length; i++) {
         count += zone.fixtures[i].subfixtureCount;
     }
-
     return count;
 }
 
 
-/*
- * Debug the actual MA3 object hierarchy without making any assumptions
- * about the fixture type. This is deliberately separate from the ABE model.
- */
 export function DebugSubfixtures(): void {
     const context = GetPatchContext();
 
@@ -284,113 +283,72 @@ export function DebugSubfixtures(): void {
     Echo("[ABE] =======================================");
 
     const fixtures = GetPatchFixtures(context.fixtures);
-    let inspected: number = 0;
+    let inspected = 0;
 
-    function PrintChildren(
-        parent: any,
-        parentAddress: string,
-        depth: number,
-    ): void {
+    function PrintChildren(parent: any, parentAddress: string, depth: number): void {
         const children = GetObjectChildren(parent);
 
         for (let i = 0; i < children.length; i++) {
             const child = children[i];
             const childNo = GetPatchedFixtureNumber(child);
+            if (childNo === null) continue;
 
-            if (childNo === null) {
-                continue;
-            }
-
-            const address =
-                parentAddress + "." + String(childNo);
-            const childName =
-                GetPatchedFixtureName(child);
-            const grandchildren =
-                GetObjectChildren(child);
+            const address = parentAddress + "." + String(childNo);
+            const childName = GetPatchedFixtureName(child);
+            const grandchildren = GetObjectChildren(child);
 
             Echo(
-                "[ABE] " +
-                address +
+                "[ABE] " + address +
                 (childName !== null ? " " + childName : "") +
-                " " +
-                (grandchildren.length === 0 ? "[LEAF]" : "[NODE]") +
+                " " + (grandchildren.length === 0 ? "[LEAF]" : "[NODE]") +
                 " depth=" + String(depth),
             );
 
-            PrintChildren(
-                child,
-                address,
-                depth + 1,
-            );
+            PrintChildren(child, address, depth + 1);
         }
     }
 
     for (let i = 0; i < fixtures.length; i++) {
         const fixture = fixtures[i];
         const number = GetPatchedFixtureNumber(fixture);
-
-        if (number === null) {
-            continue;
-        }
+        if (number === null) continue;
 
         const children = GetObjectChildren(fixture);
-
-        if (children.length === 0) {
-            continue;
-        }
+        if (children.length === 0) continue;
 
         const name = GetPatchedFixtureName(fixture);
+        Echo("[ABE] FIXTURE " + String(number) + (name !== null ? " " + name : "") + " children=" + String(children.length));
 
-        Echo(
-            "[ABE] FIXTURE " + String(number) +
-            (name !== null ? " " + name : "") +
-            " children=" + String(children.length),
-        );
-
-        PrintChildren(
-            fixture,
-            String(number),
-            1,
-        );
-
+        PrintChildren(fixture, String(number), 1);
         inspected++;
     }
 
-    Echo(
-        "[ABE] RAW HIERARCHY COMPLETE: " +
-        String(inspected) + " multi-instance fixtures",
-    );
+    Echo("[ABE] RAW HIERARCHY COMPLETE: " + String(inspected) + " multi-instance fixtures");
     Echo("[ABE] =======================================");
 }
 
 
-export function DiscoverPatch():
-    ABEDiscoveredPatch | null {
+export function DiscoverPatch(): ABEDiscoveredPatch | null {
     Echo("[ABE] =======================================");
     Echo("[ABE] DISCOVERY");
     Echo("[ABE] =======================================");
 
     const context = GetPatchContext();
-
     if (context === null) {
         Echo("[ABE] DISCOVERY FAILED: patch context unavailable");
         return null;
     }
 
-    const zones: ABEZone[] = LoadZones();
+    const zones = LoadZones();
     const discoveredZones: ABEDiscoveredZone[] = [];
-    let totalSubfixtures: number = 0;
+    let totalSubfixtures = 0;
 
     for (let i = 0; i < zones.length; i++) {
-        const discoveredZone =
-            DiscoverZone(context.fixtures, zones[i]);
-
+        const discoveredZone = DiscoverZone(context.fixtures, zones[i]);
         discoveredZones.push(discoveredZone);
 
         for (let f = 0; f < discoveredZone.fixtures.length; f++) {
-            totalSubfixtures =
-                totalSubfixtures +
-                discoveredZone.fixtures[f].subfixtureCount;
+            totalSubfixtures += discoveredZone.fixtures[f].subfixtureCount;
         }
     }
 
@@ -413,13 +371,7 @@ export function DiscoverPatch():
     for (let i = 0; i < discoveredZones.length; i++) {
         const zone = discoveredZones[i];
         const cellCount = GetZoneSubfixtureCount(zone);
-
-        Echo(
-            "[ABE] " + zone.zone.key +
-            " " + zone.zone.name +
-            " -> " + String(zone.fixtures.length) +
-            " fixtures / " + String(cellCount) + " cells",
-        );
+        Echo("[ABE] " + zone.zone.key + " " + zone.zone.name + " -> " + String(zone.fixtures.length) + " fixtures / " + String(cellCount) + " cells");
     }
 
     return result;
