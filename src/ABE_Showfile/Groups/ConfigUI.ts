@@ -115,11 +115,14 @@ function ClearPage(): void {
     if (context.page === null) return;
 
     const page = context.page;
-    const parent = page.Parent;
 
-    if (parent !== undefined && parent !== null) {
-        DeleteObject(parent, page);
-    }
+    /*
+     * page is always appended directly to the BaseInput window.
+     * Do not use page.Parent here: in grandMA3 it is a function value,
+     * not the parent object. Passing it to DeleteObject causes:
+     * "attempt to index a function value (local 'deletable')".
+     */
+    DeleteObject(context.window, page);
 
     context.page = null;
     context.nameInputs = [];
