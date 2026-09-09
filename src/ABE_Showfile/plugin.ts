@@ -115,15 +115,40 @@ function ReportGroups(groups: ABEGroup[]): void {
 }
 
 
+function GetZoneDiscovery(
+    discovery: ABEDiscoveredPatch,
+    zoneId: number,
+): ABEDiscoveredPatch | null {
+    for (let i = 0; i < discovery.zones.length; i++) {
+        if (discovery.zones[i].zone.id === zoneId) {
+            return {
+                zones: [discovery.zones[i]],
+                totalSubfixtures: GetZoneSubfixtureCount(discovery.zones[i]),
+            };
+        }
+    }
+
+    return null;
+}
+
+
 function BuildConfiguredGroups(
     discovery: ABEDiscoveredPatch,
     config: ABEGroupBuildConfig,
+    zoneId: number,
 ): void {
     Echo("[ABE] GROUP CONFIG CONFIRMED");
+    Echo("[ABE] Building selected zone -> Z" + String(zoneId).padStart(2, "0"));
 
-    const groups = BuildGroups(discovery);
+    const zoneDiscovery = GetZoneDiscovery(discovery, zoneId);
+    if (zoneDiscovery === null) {
+        Echo("[ABE] Selected zone not found -> aborting group build.");
+        return;
+    }
 
-    const fixtureOddEvenGroups = BuildFixtureOddEvenGroups(discovery);
+    const groups = BuildGroups(zoneDiscovery);
+
+    const fixtureOddEvenGroups = BuildFixtureOddEvenGroups(zoneDiscovery);
 
     for (let i = 0; i < fixtureOddEvenGroups.length; i++) {
         groups.push(fixtureOddEvenGroups[i]);
@@ -132,8 +157,9 @@ function BuildConfiguredGroups(
     ReportGroups(groups);
 
     Echo(
-        "[ABE] GROUP CONFIG COMPLETE -> " +
-        String(config.entries.length) + " configured entries",
+        "[ABE] GROUP CONFIG COMPLETE -> Z" +
+        String(zoneId).padStart(2, "0") +
+        " / " + String(config.entries.length) + " configured entries",
     );
 }
 
@@ -172,8 +198,8 @@ function Main(
      */
     ShowGroupConfigUI(
         discovery,
-        (config) => {
-            BuildConfiguredGroups(discovery, config);
+        (config, zoneId) => {
+            BuildConfiguredGroups(discovery, config, zoneId);
         },
     );
 }
