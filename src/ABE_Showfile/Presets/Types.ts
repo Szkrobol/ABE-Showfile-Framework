@@ -34,18 +34,23 @@ export interface ABEPresetBuildResult {
 }
 
 
+export interface ABEPresetCaptureStep {
+    key: string;
+    name: string;
+    selectionCommand: string;
+    valueCommand?: string;
+    storeCommand: string;
+    clearCommand: string;
+}
+
+
 export interface ABEDimmerPresetDefinition extends ABEPresetDefinition {
     category: "DIMMER";
     level: number;
 }
 
 
-export interface ABEDimmerCaptureStep {
-    key: string;
-    name: string;
+export interface ABEDimmerCaptureStep extends ABEPresetCaptureStep {
     level: number;
-    selectionCommand: string;
     valueCommand: string;
-    storeCommand: string;
-    clearCommand: string;
 }
