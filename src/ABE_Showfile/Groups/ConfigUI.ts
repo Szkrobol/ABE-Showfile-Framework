@@ -32,7 +32,7 @@ interface GroupConfigContext {
     nameInputIndices: number[];
     toggleButtons: ABEUIObject[];
     currentZoneId: number | null;
-    onConfirm: (config: ABEGroupBuildConfig) => void;
+    onConfirm: (config: ABEGroupBuildConfig, zoneId: number) => void;
 }
 
 
@@ -74,6 +74,9 @@ function UpdateToggle(
 
 function SaveAndBuild(): void {
     if (context === null) return;
+    if (context.currentZoneId === null) return;
+
+    const zoneId = context.currentZoneId;
 
     for (let i = 0; i < context.nameInputs.length; i++) {
         const value = context.nameInputs[i].Content;
@@ -94,7 +97,7 @@ function SaveAndBuild(): void {
     DeleteObject(parent, window);
     context = null;
 
-    callback(config);
+    callback(config, zoneId);
 }
 
 
@@ -301,7 +304,7 @@ export function SetupGroupConfigCallbacks(
 
 export function ShowGroupConfigUI(
     discovery: ABEDiscoveredPatch,
-    onConfirm: (config: ABEGroupBuildConfig) => void,
+    onConfirm: (config: ABEGroupBuildConfig, zoneId: number) => void,
 ): void {
     if (context !== null) return;
 
