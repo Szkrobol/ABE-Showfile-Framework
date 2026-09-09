@@ -25,9 +25,12 @@ import {
 interface GroupConfigContext {
     parent: ABEUIObject;
     window: ABEUIObject;
+    page: ABEUIObject | null;
     config: ABEGroupBuildConfig;
+    discovery: ABEDiscoveredPatch;
     nameInputs: ABEUIObject[];
     toggleButtons: ABEUIObject[];
+    currentZoneId: number | null;
     onConfirm: (config: ABEGroupBuildConfig) => void;
 }
 
@@ -37,15 +40,15 @@ let signalTable: any = null;
 let pluginComponent: any = null;
 
 
-/* Keep the existing working UI. Only enlarge the dialog. */
+/* Large enough for the zone selector, but the content remains scrollable. */
 const WIDTH = 1200;
-const HEIGHT = 1000;
+const HEIGHT = 900;
 const TITLE_HEIGHT = 70;
 
 
 function RoleLabel(entry: ABEGroupConfigEntry): string {
     if (entry.domain !== undefined) {
-        return "D" + String(entry.domain) + " " + entry.role;
+        return "DOMAIN " + String(entry.domain) + "  " + entry.role;
     }
 
     return entry.role;
@@ -68,11 +71,17 @@ function UpdateToggle(
 function SaveAndBuild(): void {
     if (context === null) return;
 
-    for (let i = 0; i < context.config.entries.length; i++) {
+    for (let i = 0; i < context.nameInputs.length; i++) {
         const value = context.nameInputs[i].Content;
 
         if (typeof value === "string" && value.trim().length > 0) {
-            context.config.entries[i].name = value;
+            const index = Number(
+                context.nameInputs[i].Name.split("_").pop(),
+            );
+
+            if (!isNaN(index)) {
+                context.config.entries[index].name = value;
+            }
         }
     }
 
@@ -101,6 +110,174 @@ function Cancel(): void {
 }
 
 
+function ClearPage(): void {
+    if (context === null) return;
+    if (context.page === null) return;
+
+    const page = context.page;
+    const parent = page.Parent;
+
+    if (parent !== undefined && parent !== null) {
+        DeleteObject(parent, page);
+    }
+
+    context.page = null;
+    context.nameInputs = [];
+    context.toggleButtons = [];
+}
+
+
+function ShowZonePage(
+    zoneId: number,
+): void {
+    if (context === null) return;
+
+    ClearPage();
+
+    context.currentZoneId = zoneId;
+
+    const frame = Append(context.window, "DialogFrame");
+    frame.Anchors = { left: 0, right: 0, top: 1, bottom: 1 };
+    frame.Columns = 1;
+    frame.Rows = 1;
+    frame[1][1].SizePolicy = "Stretch";
+
+    const scrollContainer = Append(frame, "ScrollContainer");
+    scrollContainer.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
+
+    const scrollBox = Append(scrollContainer, "ScrollBox");
+    scrollBox.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
+
+    const entries: number[] = [];
+
+    for (let i = 0; i < context.config.entries.length; i++) {
+        if (context.config.entries[i].zoneId === zoneId) {
+            entries.push(i);
+        }
+    }
+
+    const grid = Append(scrollBox, "UILayoutGrid");
+    grid.Columns = 3;
+    grid.Rows = entries.length + 2;
+    grid.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
+
+    const groupHeader = Append(grid, "UIObject");
+    groupHeader.Anchors = "0,0";
+    groupHeader.Text = "GROUP";
+
+    const enabledHeader = Append(grid, "UIObject");
+    enabledHeader.Anchors = "1,0";
+    enabledHeader.Text = "BUILD";
+
+    const nameHeader = Append(grid, "UIObject");
+    nameHeader.Anchors = "2,0";
+    nameHeader.Text = "NAME";
+
+    const nameInputs: ABEUIObject[] = [];
+    const toggleButtons: ABEUIObject[] = [];
+
+    for (let i = 0; i < entries.length; i++) {
+        const configIndex = entries[i];
+        const entry = context.config.entries[configIndex];
+        const row = i + 1;
+
+        const roleLabel = Append(grid, "UIObject");
+        roleLabel.Anchors = "0," + String(row);
+        roleLabel.Text = RoleLabel(entry);
+
+        const toggle = Append(grid, "Button");
+        toggle.Anchors = "1," + String(row);
+        toggle.Text = entry.enabled ? "ON" : "OFF";
+        toggle.PluginComponent = pluginComponent;
+
+        const signalName = "ABE_GroupToggle_" + String(configIndex);
+        signalTable[signalName] = () => {
+            UpdateToggle(configIndex);
+        };
+        toggle.Clicked = signalName;
+        toggleButtons.push(toggle);
+
+        const input = Append(grid, "LineEdit");
+        input.Anchors = "2," + String(row);
+        input.Content = entry.name;
+        input.Name = "ABE_GroupName_" + String(configIndex);
+        nameInputs.push(input);
+    }
+
+    const actionRow = entries.length + 1;
+
+    const backButton = Append(grid, "Button");
+    backButton.Anchors = "0," + String(actionRow);
+    backButton.Text = "< BACK";
+    backButton.PluginComponent = pluginComponent;
+    backButton.Clicked = "ABE_GroupConfigBack";
+
+    const createButton = Append(grid, "Button");
+    createButton.Anchors = "1," + String(actionRow);
+    createButton.Text = "CREATE GROUPS";
+    createButton.PluginComponent = pluginComponent;
+    createButton.Clicked = "ABE_GroupConfigCreate";
+
+    const cancelButton = Append(grid, "Button");
+    cancelButton.Anchors = "2," + String(actionRow);
+    cancelButton.Text = "CANCEL";
+    cancelButton.PluginComponent = pluginComponent;
+    cancelButton.Clicked = "ABE_GroupConfigCancel";
+
+    context.page = frame;
+    context.nameInputs = nameInputs;
+    context.toggleButtons = toggleButtons;
+}
+
+
+function ShowZoneSelector(): void {
+    if (context === null) return;
+
+    ClearPage();
+    context.currentZoneId = null;
+
+    const frame = Append(context.window, "DialogFrame");
+    frame.Anchors = { left: 0, right: 0, top: 1, bottom: 1 };
+    frame.Columns = 1;
+    frame.Rows = 1;
+    frame[1][1].SizePolicy = "Stretch";
+
+    const scrollContainer = Append(frame, "ScrollContainer");
+    scrollContainer.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
+
+    const scrollBox = Append(scrollContainer, "ScrollBox");
+    scrollBox.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
+
+    const zones = context.discovery.zones;
+    const grid = Append(scrollBox, "UILayoutGrid");
+    grid.Columns = 1;
+    grid.Rows = zones.length + 1;
+    grid.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
+
+    const header = Append(grid, "UIObject");
+    header.Anchors = "0,0";
+    header.Text = "SELECT FIXTURE TYPE";
+
+    for (let i = 0; i < zones.length; i++) {
+        const zone = zones[i].zone;
+        const button = Append(grid, "Button");
+        button.Anchors = "0," + String(i + 1);
+        button.Text =
+            "Z" + String(zone.id).padStart(2, "0") +
+            "   " + zone.name + "   >";
+        button.PluginComponent = pluginComponent;
+
+        const signalName = "ABE_GroupConfigZone_" + String(zone.id);
+        signalTable[signalName] = () => {
+            ShowZonePage(zone.id);
+        };
+        button.Clicked = signalName;
+    }
+
+    context.page = frame;
+}
+
+
 export function SetupGroupConfigCallbacks(
     table: any,
     component: any,
@@ -114,6 +291,10 @@ export function SetupGroupConfigCallbacks(
 
     signalTable.ABE_GroupConfigCancel = () => {
         Cancel();
+    };
+
+    signalTable.ABE_GroupConfigBack = () => {
+        ShowZoneSelector();
     };
 }
 
@@ -154,93 +335,17 @@ export function ShowGroupConfigUI(
     closeButton.PluginComponent = pluginComponent;
     closeButton.Clicked = "ABE_GroupConfigCancel";
 
-    const frame = Append(base, "DialogFrame");
-    frame.Anchors = { left: 0, right: 0, top: 1, bottom: 1 };
-    frame.Columns = 1;
-    frame.Rows = 1;
-    frame[1][1].SizePolicy = "Stretch";
-
-    const scrollContainer = Append(frame, "ScrollContainer");
-    scrollContainer.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
-
-    const scrollBox = Append(scrollContainer, "ScrollBox");
-    scrollBox.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
-
-    const grid = Append(scrollBox, "UILayoutGrid");
-    grid.Columns = 4;
-    grid.Rows = config.entries.length + 2;
-    grid.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
-
-    const zoneHeader = Append(grid, "UIObject");
-    zoneHeader.Anchors = "0,0";
-    zoneHeader.Text = "ZONE";
-
-    const groupHeader = Append(grid, "UIObject");
-    groupHeader.Anchors = "1,0";
-    groupHeader.Text = "GROUP";
-
-    const enabledHeader = Append(grid, "UIObject");
-    enabledHeader.Anchors = "2,0";
-    enabledHeader.Text = "BUILD";
-
-    const nameHeader = Append(grid, "UIObject");
-    nameHeader.Anchors = "3,0";
-    nameHeader.Text = "NAME";
-
-    const nameInputs: ABEUIObject[] = [];
-    const toggleButtons: ABEUIObject[] = [];
-
-    for (let i = 0; i < config.entries.length; i++) {
-        const entry = config.entries[i];
-        const row = i + 1;
-
-        const zoneLabel = Append(grid, "UIObject");
-        zoneLabel.Anchors = "0," + String(row);
-        zoneLabel.Text = String(entry.zoneId);
-
-        const roleLabel = Append(grid, "UIObject");
-        roleLabel.Anchors = "1," + String(row);
-        roleLabel.Text = RoleLabel(entry);
-
-        const toggle = Append(grid, "Button");
-        toggle.Anchors = "2," + String(row);
-        toggle.Text = entry.enabled ? "ON" : "OFF";
-        toggle.PluginComponent = pluginComponent;
-
-        const signalName = "ABE_GroupToggle_" + String(i);
-        signalTable[signalName] = () => {
-            UpdateToggle(i);
-        };
-        toggle.Clicked = signalName;
-        toggleButtons.push(toggle);
-
-        const input = Append(grid, "LineEdit");
-        input.Anchors = "3," + String(row);
-        input.Content = entry.name;
-        input.Name = "ABE_GroupName_" + String(i);
-        nameInputs.push(input);
-    }
-
-    const actionRow = config.entries.length + 1;
-
-    const createButton = Append(grid, "Button");
-    createButton.Anchors = "2," + String(actionRow);
-    createButton.Text = "CREATE GROUPS";
-    createButton.PluginComponent = pluginComponent;
-    createButton.Clicked = "ABE_GroupConfigCreate";
-
-    const cancelButton = Append(grid, "Button");
-    cancelButton.Anchors = "3," + String(actionRow);
-    cancelButton.Text = "CANCEL";
-    cancelButton.PluginComponent = pluginComponent;
-    cancelButton.Clicked = "ABE_GroupConfigCancel";
-
     context = {
         parent: screenOverlay,
         window: base,
+        page: null,
         config,
-        nameInputs,
-        toggleButtons,
+        discovery,
+        nameInputs: [],
+        toggleButtons: [],
+        currentZoneId: null,
         onConfirm,
     };
+
+    ShowZoneSelector();
 }
