@@ -1,14 +1,6 @@
-import {
-    ABEFixture,
-} from "../Fixtures/Types";
-import {
-    ABEPresetDefinition,
-} from "./Types";
-import {
-    ABECalibratedPosition,
-    ABEPositionCalibration,
-    ResolveCalibratedPosition,
-} from "./PositionCalibration";
+import { ABEFixture } from "../Fixtures/Types";
+import { ABEPresetDefinition } from "./Types";
+import { ABECalibratedPosition, ABEPositionCalibration, ResolveCalibratedPosition } from "./PositionCalibration";
 
 export type ABEPositionMode = "ABSOLUTE" | "ALIGN" | "MAGIC" | "MANUAL";
 export type ABEPositionAlign = "OFF" | "LEFT" | "RIGHT" | "CENTER" | "OUTER" | "INNER";
@@ -80,25 +72,16 @@ export function BuildPositionPlan(fixture: ABEFixture, definitions: ABEPresetDef
     return { fixture, targets: GetPositionTargets(), definitions };
 }
 
-/** Build a real MA3 PAN/TILT programmer command from calibrated values. */
-export function BuildCalibratedPositionCommand(
-    fixture: ABEFixture,
-    position: ABECalibratedPosition,
-): ABEPositionPresetCommand {
+/** MA3 command syntax for real programmer PAN/TILT values. */
+export function BuildCalibratedPositionCommand(fixture: ABEFixture, position: ABECalibratedPosition): ABEPositionPresetCommand {
     return {
         fixtureSelection: "Fixture " + String(fixture.number),
-        valueCommand:
-            'Attribute "Pan" At ' + FormatNumber(position.pan) +
-            '; Attribute "Tilt" At ' + FormatNumber(position.tilt),
+        valueCommand: 'Attribute "Pan" At ' + FormatNumber(position.pan) + '; Attribute "Tilt" At ' + FormatNumber(position.tilt),
         storeCommand: "",
     };
 }
 
-export function BuildPositionPresetCommand(
-    fixture: ABEFixture,
-    definition: ABEPresetDefinition,
-    presetNumber: number,
-): ABEPositionPresetCommand {
+export function BuildPositionPresetCommand(fixture: ABEFixture, definition: ABEPresetDefinition, presetNumber: number): ABEPositionPresetCommand {
     return {
         fixtureSelection: "Fixture " + String(fixture.number),
         valueCommand: "",
@@ -106,12 +89,7 @@ export function BuildPositionPresetCommand(
     };
 }
 
-/* Capture the active PAN/TILT programmer values into the ABE position slot. */
-export function BuildPositionCaptureStep(
-    fixture: ABEFixture,
-    definition: ABEPresetDefinition,
-    presetNumber: number,
-): ABEPositionCaptureStep {
+export function BuildPositionCaptureStep(fixture: ABEFixture, definition: ABEPresetDefinition, presetNumber: number): ABEPositionCaptureStep {
     const command = BuildPositionPresetCommand(fixture, definition, presetNumber);
     return {
         key: definition.key,
@@ -123,31 +101,51 @@ export function BuildPositionCaptureStep(
 }
 
 /**
- * Build the executable step for one fixture and one calculated XYZ target.
- * The caller supplies the calibration for the fixture.
+ * Build one complete preset-store transaction for a fixture set.
+ * Every fixture receives its own calculated PAN/TILT, then the single preset is stored once.
  */
-export function BuildAutomaticPositionStep(
-    fixture: ABEFixture,
+export function BuildAutomaticPositionCaptureStep(
+    fixtures: ABEFixture[],
     definition: ABEPresetDefinition,
     presetNumber: number,
-    targetX: number,
-    targetY: number,
-    targetZ: number,
-    calibration: ABEPositionCalibration,
+    targets: { fixtureNumber: number; x: number; y: number; z: number }[],
+    calibrations: { fixtureNumber: number; calibration: ABEPositionCalibration }[],
 ): ABEPositionCaptureStep {
-    const position = ResolveCalibratedPosition(
-        { x: targetX, y: targetY, z: targetZ },
-        calibration,
-    );
-    const command = BuildCalibratedPositionCommand(fixture, position);
-    command.storeCommand = "Store Preset 2." + String(presetNumber) + ' \"' + EscapeCommandString(definition.name) + '\" /Overwrite /NoConfirmation';
+    let valueCommand = "";
+    let first = true;
+
+    for (let i = 0; i < targets.length; i++) {
+        const target = targets[i];
+        let calibration: ABEPositionCalibration | undefined;
+
+        for (let c = 0; c < calibrations.length; c++) {
+            if (calibrations[c].fixtureNumber === target.fixtureNumber) {
+                calibration = calibrations[c].calibration;
+                break;
+            }
+        }
+
+        if (calibration === undefined) continue;
+
+        const position = ResolveCalibratedPosition(
+            { x: target.x, y: target.y, z: target.z },
+            calibration,
+        );
+
+        if (!first) valueCommand += "; ";
+        first = false;
+        valueCommand +=
+            "Fixture " + String(target.fixtureNumber) +
+            "; Attribute \"Pan\" At " + FormatNumber(position.pan) +
+            "; Attribute \"Tilt\" At " + FormatNumber(position.tilt);
+    }
 
     return {
         key: definition.key,
         name: definition.name,
-        selectionCommand: "ClearAll; Fixture " + String(fixture.number),
-        valueCommand: command.valueCommand,
-        storeCommand: command.storeCommand,
+        selectionCommand: "ClearAll",
+        valueCommand,
+        storeCommand: "Store Preset 2." + String(presetNumber) + ' \"' + EscapeCommandString(definition.name) + '\" /Overwrite /NoConfirmation',
         clearCommand: "ClearAll",
     };
 }
