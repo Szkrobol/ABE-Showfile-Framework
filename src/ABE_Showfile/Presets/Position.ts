@@ -100,9 +100,32 @@ export function BuildPositionCaptureStep(fixture: ABEFixture, definition: ABEPre
     };
 }
 
+function GetTargetZBounds(
+    targets: { fixtureNumber: number; x: number; y: number; z: number }[],
+): { min: number; mid: number; max: number } | null {
+    if (targets.length === 0) return null;
+
+    let min = targets[0].z;
+    let max = targets[0].z;
+    for (let i = 1; i < targets.length; i++) {
+        if (targets[i].z < min) min = targets[i].z;
+        if (targets[i].z > max) max = targets[i].z;
+    }
+
+    return {
+        min,
+        mid: (min + max) / 2,
+        max,
+    };
+}
+
 /**
  * Build one complete preset-store transaction for a fixture set.
- * Every fixture receives its own calculated PAN/TILT, then the single preset is stored once.
+ *
+ * When a fixture has manual DOWN/MID/UP calibration, TILT is interpolated
+ * from those three real programmer values. PAN keeps the existing geometry
+ * calibration for now; this lets us improve vertical accuracy without
+ * pretending that three straight points contain horizontal fan information.
  */
 export function BuildAutomaticPositionCaptureStep(
     fixtures: ABEFixture[],
@@ -113,6 +136,7 @@ export function BuildAutomaticPositionCaptureStep(
 ): ABEPositionCaptureStep {
     let valueCommand = "";
     let first = true;
+    const bounds = GetTargetZBounds(targets);
 
     for (let i = 0; i < targets.length; i++) {
         const target = targets[i];
@@ -130,6 +154,9 @@ export function BuildAutomaticPositionCaptureStep(
         const position = ResolveCalibratedPosition(
             { x: target.x, y: target.y, z: target.z },
             calibration,
+            bounds === null ? undefined : bounds.min,
+            bounds === null ? undefined : bounds.mid,
+            bounds === null ? undefined : bounds.max,
         );
 
         if (!first) valueCommand += "; ";
