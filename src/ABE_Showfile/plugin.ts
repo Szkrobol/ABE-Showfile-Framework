@@ -220,6 +220,77 @@ function TestReferencePositionBuild(discovery: ABEDiscoveredPatch): void {
     Cmd("ClearAll");
 }
 
+/**
+ * Executes only the position presets that can be derived safely from the
+ * three straight DOWN/MID/UP references. CENTER is the first real interpolation
+ * test: its Z is between the three references, so PAN/TILT are interpolated.
+ *
+ * FAN_IN/FAN_OUT/X are deliberately excluded here. Their XY geometry cannot be
+ * calibrated from straight vertical references alone and must not be synthesized
+ * as fake PAN values.
+ */
+function TestReferencePositionBuildExecute(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] ================================");
+    Echo("[ABE] REFERENCE POSITION BUILD EXECUTE");
+    Echo("[ABE] DOWN / MID / UP / CENTER");
+    Echo("[ABE] ================================");
+
+    const buildKeys = ["DOWN", "MID", "UP", "CENTER"];
+    let totalExecuted = 0;
+    let totalFailed = 0;
+
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        const fixtures = zone.fixtures;
+        if (fixtures.length === 0) continue;
+
+        const references: { fixtureNumber: number; calibration: NonNullable<ReturnType<typeof ReadPositionReferenceCalibrationFromPresets>> }[] = [];
+        for (let i = 0; i < fixtures.length; i++) {
+            const calibration = ReadPositionReferenceCalibrationFromPresets(fixtures[i].number);
+            if (calibration !== null) references.push({ fixtureNumber: fixtures[i].number, calibration });
+        }
+
+        if (references.length !== fixtures.length) {
+            Echo("[ABE] " + zone.zone.key + " -> skipped: not every fixture has DOWN/MID/UP calibration");
+            continue;
+        }
+
+        const definitions = GetPositionDefinitions(fixtures[0]);
+        for (let k = 0; k < buildKeys.length; k++) {
+            const key = buildKeys[k];
+            let definition = undefined;
+            for (let d = 0; d < definitions.length; d++) {
+                if (definitions[d].key === key) {
+                    definition = definitions[d];
+                    break;
+                }
+            }
+            if (definition === undefined || !definition.enabled) continue;
+
+            const targets = ResolvePositionPreset(fixtures, key);
+            const step = BuildReferencePositionCaptureStep(
+                fixtures,
+                definition,
+                GetZonePresetNumber(zone.zone, definition.offset),
+                targets,
+                references,
+            );
+
+            Echo("[ABE] BUILD " + zone.zone.key + " -> " + definition.name);
+            Echo("[ABE]   VALUE: " + String(step.valueCommand));
+            Echo("[ABE]   STORE: " + step.storeCommand);
+
+            const result = ExecutePresetCapturePlan([step]);
+            totalExecuted += result.executed;
+            totalFailed += result.failed;
+            Echo("[ABE]   RESULT -> executed=" + String(result.executed) + " failed=" + String(result.failed));
+        }
+    }
+
+    Cmd("ClearAll");
+    Echo("[ABE] REFERENCE POSITION BUILD COMPLETE -> executed=" + String(totalExecuted) + " failed=" + String(totalFailed));
+}
+
 function Main(displayHandle: number, args: unknown): void {
     Echo("=====================================");
     Echo("ABE SHOWFILE");
@@ -238,6 +309,7 @@ function Main(displayHandle: number, args: unknown): void {
     if (dbg === "4") { TestReferencePositionBuild(discovery); return; }
     if (dbg === "5") { TestReferencePresetInitialization(); return; }
     if (dbg === "6") { TestReferencePresetDataDump(); return; }
+    if (dbg === "7") { TestReferencePositionBuildExecute(discovery); return; }
 
     ShowGroupConfigUI(discovery, (config, zoneId) => { BuildConfiguredGroups(discovery, config, zoneId); });
 }
