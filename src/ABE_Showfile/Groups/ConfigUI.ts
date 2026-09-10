@@ -31,6 +31,10 @@ interface GroupConfigContext {
     nameInputs: ABEUIObject[];
     nameInputIndices: number[];
     toggleButtons: ABEUIObject[];
+    positionNameInputs: ABEUIObject[];
+    positionFixtureInputs: ABEUIObject[];
+    positionToggleButtons: ABEUIObject[];
+    positionIndices: number[];
     currentZoneId: number | null;
     onConfirm: (this: void, config: ABEGroupBuildConfig, zoneId: number) => void;
 }
@@ -41,7 +45,6 @@ let signalTable: any = null;
 let pluginComponent: any = null;
 
 
-/* Large enough for the zone selector, but the content remains scrollable. */
 const WIDTH = 1200;
 const HEIGHT = 900;
 const TITLE_HEIGHT = 70;
@@ -56,9 +59,7 @@ function RoleLabel(entry: ABEGroupConfigEntry): string {
 }
 
 
-function UpdateToggle(
-    index: number,
-): void {
+function UpdateToggle(index: number): void {
     if (context === null) return;
 
     const entry = context.config.entries[index];
@@ -66,9 +67,40 @@ function UpdateToggle(
 
     const localIndex = context.nameInputIndices.indexOf(index);
     if (localIndex >= 0 && localIndex < context.toggleButtons.length) {
-        context.toggleButtons[localIndex].Text =
-            entry.enabled ? "ON" : "OFF";
+        context.toggleButtons[localIndex].Text = entry.enabled ? "ON" : "OFF";
     }
+}
+
+
+function UpdatePositionToggle(index: number): void {
+    if (context === null) return;
+
+    const entry = context.config.positionGroups[index];
+    entry.enabled = !entry.enabled;
+
+    const localIndex = context.positionIndices.indexOf(index);
+    if (localIndex >= 0 && localIndex < context.positionToggleButtons.length) {
+        context.positionToggleButtons[localIndex].Text = entry.enabled ? "ON" : "OFF";
+    }
+}
+
+
+function ParseFixtureNumbers(value: string): number[] {
+    const result: number[] = [];
+    const parts = value.split(/[,+]/);
+
+    for (let i = 0; i < parts.length; i++) {
+        const number = Number(parts[i].trim());
+        if (!isNaN(number) && number > 0 && number % 1 === 0) {
+            let exists = false;
+            for (let j = 0; j < result.length; j++) {
+                if (result[j] === number) exists = true;
+            }
+            if (!exists) result.push(number);
+        }
+    }
+
+    return result;
 }
 
 
@@ -81,9 +113,23 @@ function SaveAndBuild(): void {
     for (let i = 0; i < context.nameInputs.length; i++) {
         const value = context.nameInputs[i].Content;
         const configIndex = context.nameInputIndices[i];
-
         if (typeof value === "string" && value.trim().length > 0) {
             context.config.entries[configIndex].name = value;
+        }
+    }
+
+    for (let i = 0; i < context.positionNameInputs.length; i++) {
+        const index = context.positionIndices[i];
+        const nameValue = context.positionNameInputs[i].Content;
+        const fixtureValue = context.positionFixtureInputs[i].Content;
+
+        if (typeof nameValue === "string" && nameValue.trim().length > 0) {
+            context.config.positionGroups[index].name = nameValue;
+        }
+
+        if (typeof fixtureValue === "string") {
+            context.config.positionGroups[index].fixtureNumbers =
+                ParseFixtureNumbers(fixtureValue);
         }
     }
 
@@ -91,12 +137,6 @@ function SaveAndBuild(): void {
     const callback = context.onConfirm;
 
     SetGroupBuildConfig(config);
-
-    /*
-     * CREATE GROUPS only commits the currently selected zone.
-     * Keep the setup window open so the operator can configure
-     * and build additional zones without restarting the plugin.
-     */
     callback(config, zoneId);
     ShowZoneSelector();
 }
@@ -118,24 +158,23 @@ function ClearPage(): void {
     if (context.page === null) return;
 
     const page = context.page;
-
-    /* page is appended directly to the BaseInput window. */
     DeleteObject(context.window, page);
 
     context.page = null;
     context.nameInputs = [];
     context.nameInputIndices = [];
     context.toggleButtons = [];
+    context.positionNameInputs = [];
+    context.positionFixtureInputs = [];
+    context.positionToggleButtons = [];
+    context.positionIndices = [];
 }
 
 
-function ShowZonePage(
-    zoneId: number,
-): void {
+function ShowZonePage(zoneId: number): void {
     if (context === null) return;
 
     ClearPage();
-
     context.currentZoneId = zoneId;
 
     const frame = Append(context.window, "DialogFrame");
@@ -151,16 +190,19 @@ function ShowZonePage(
     scrollBox.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
 
     const entries: number[] = [];
-
     for (let i = 0; i < context.config.entries.length; i++) {
-        if (context.config.entries[i].zoneId === zoneId) {
-            entries.push(i);
-        }
+        if (context.config.entries[i].zoneId === zoneId) entries.push(i);
     }
 
+    const positionEntries: number[] = [];
+    for (let i = 0; i < context.config.positionGroups.length; i++) {
+        if (context.config.positionGroups[i].zoneId === zoneId) positionEntries.push(i);
+    }
+
+    const sectionRows = 1 + entries.length + 1 + 1 + positionEntries.length + 1 + 1;
     const grid = Append(scrollBox, "UILayoutGrid");
     grid.Columns = 3;
-    grid.Rows = entries.length + 2;
+    grid.Rows = sectionRows;
     grid.Anchors = { left: 0, right: 0, top: 0, bottom: 0 };
 
     const groupHeader = Append(grid, "UIObject");
@@ -194,9 +236,7 @@ function ShowZonePage(
         toggle.PluginComponent = pluginComponent;
 
         const signalName = "ABE_GroupToggle_" + String(configIndex);
-        signalTable[signalName] = () => {
-            UpdateToggle(configIndex);
-        };
+        signalTable[signalName] = () => { UpdateToggle(configIndex); };
         toggle.Clicked = signalName;
         toggleButtons.push(toggle);
 
@@ -207,7 +247,60 @@ function ShowZonePage(
         nameInputIndices.push(configIndex);
     }
 
-    const actionRow = entries.length + 1;
+    let row = entries.length + 1;
+
+    const positionSection = Append(grid, "UIObject");
+    positionSection.Anchors = "0," + String(row);
+    positionSection.Text = "POSITION GROUPS (custom fixture subsets)";
+    row++;
+
+    const positionNameHeader = Append(grid, "UIObject");
+    positionNameHeader.Anchors = "0," + String(row);
+    positionNameHeader.Text = "POSITION NAME";
+    const positionFixtureHeader = Append(grid, "UIObject");
+    positionFixtureHeader.Anchors = "1," + String(row);
+    positionFixtureHeader.Text = "FIXTURES";
+    const positionBuildHeader = Append(grid, "UIObject");
+    positionBuildHeader.Anchors = "2," + String(row);
+    positionBuildHeader.Text = "BUILD";
+    row++;
+
+    const positionNameInputs: ABEUIObject[] = [];
+    const positionFixtureInputs: ABEUIObject[] = [];
+    const positionToggleButtons: ABEUIObject[] = [];
+    const positionIndices: number[] = [];
+
+    for (let i = 0; i < positionEntries.length; i++) {
+        const index = positionEntries[i];
+        const entry = context.config.positionGroups[index];
+
+        const nameInput = Append(grid, "LineEdit");
+        nameInput.Anchors = "0," + String(row);
+        nameInput.Content = entry.name;
+        positionNameInputs.push(nameInput);
+
+        const fixtureInput = Append(grid, "LineEdit");
+        fixtureInput.Anchors = "1," + String(row);
+        fixtureInput.Content = entry.fixtureNumbers.length > 0
+            ? entry.fixtureNumbers.join(" + ")
+            : "e.g. 1001 + 1003";
+        positionFixtureInputs.push(fixtureInput);
+
+        const toggle = Append(grid, "Button");
+        toggle.Anchors = "2," + String(row);
+        toggle.Text = entry.enabled ? "ON" : "OFF";
+        toggle.PluginComponent = pluginComponent;
+
+        const signalName = "ABE_PositionGroupToggle_" + String(index);
+        signalTable[signalName] = () => { UpdatePositionToggle(index); };
+        toggle.Clicked = signalName;
+
+        positionToggleButtons.push(toggle);
+        positionIndices.push(index);
+        row++;
+    }
+
+    const actionRow = row;
 
     const backButton = Append(grid, "Button");
     backButton.Anchors = "0," + String(actionRow);
@@ -231,6 +324,10 @@ function ShowZonePage(
     context.nameInputs = nameInputs;
     context.nameInputIndices = nameInputIndices;
     context.toggleButtons = toggleButtons;
+    context.positionNameInputs = positionNameInputs;
+    context.positionFixtureInputs = positionFixtureInputs;
+    context.positionToggleButtons = positionToggleButtons;
+    context.positionIndices = positionIndices;
 }
 
 
@@ -272,9 +369,7 @@ function ShowZoneSelector(): void {
         button.PluginComponent = pluginComponent;
 
         const signalName = "ABE_GroupConfigZone_" + String(zone.id);
-        signalTable[signalName] = () => {
-            ShowZonePage(zone.id);
-        };
+        signalTable[signalName] = () => { ShowZonePage(zone.id); };
         button.Clicked = signalName;
     }
 
@@ -289,17 +384,9 @@ export function SetupGroupConfigCallbacks(
     signalTable = table;
     pluginComponent = component;
 
-    signalTable.ABE_GroupConfigCreate = () => {
-        SaveAndBuild();
-    };
-
-    signalTable.ABE_GroupConfigCancel = () => {
-        Cancel();
-    };
-
-    signalTable.ABE_GroupConfigBack = () => {
-        ShowZoneSelector();
-    };
+    signalTable.ABE_GroupConfigCreate = () => { SaveAndBuild(); };
+    signalTable.ABE_GroupConfigCancel = () => { Cancel(); };
+    signalTable.ABE_GroupConfigBack = () => { ShowZoneSelector(); };
 }
 
 
@@ -348,6 +435,10 @@ export function ShowGroupConfigUI(
         nameInputs: [],
         nameInputIndices: [],
         toggleButtons: [],
+        positionNameInputs: [],
+        positionFixtureInputs: [],
+        positionToggleButtons: [],
+        positionIndices: [],
         currentZoneId: null,
         onConfirm,
     };
