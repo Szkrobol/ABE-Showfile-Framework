@@ -35,33 +35,95 @@ export function InitializeReferencePresets(): void {
     Echo("[ABE] Next: select fixtures, set straight DOWN/MID/UP, then Store each reference preset.");
 }
 
-function ReadPresetAttributeValue(
-    fixtureNumber: number,
-    presetName: string,
-    attributeName: string,
-): number | null {
+function ReadPresetData(presetName: string): any {
     const objects = ObjectList("Preset 2.\"" + presetName + "\"");
     if (objects === null || objects.length === 0) {
         Echo("[ABE] Reference preset not found: " + presetName);
         return null;
     }
 
-    // ObjectList is a native MA3 Lua table. TypeScriptToLua translates
-    // objects[0] to the first Lua table element (index 1).
     const preset = objects[0];
     if (preset === null || preset === undefined) {
         Echo("[ABE] Reference preset handle unavailable: " + presetName);
         return null;
     }
 
-    // grandma3-types currently exposes GetPresetData with one argument,
-    // while the MA3 runtime accepts the optional by_fixtures arguments.
     const getPresetData: any = GetPresetData;
     const data: any = getPresetData(preset, false, true);
     if (data === null || data === undefined) {
         Echo("[ABE] No preset data: " + presetName);
         return null;
     }
+    return data;
+}
+
+/**
+ * Debug-only raw dump of the stored preset data.
+ * This intentionally does not interpret PAN/TILT. The goal is to learn the
+ * exact MA3 GetPresetData() table structure before implementing the reader.
+ */
+export function DumpReferencePresetData(fixtureNumber: number, presetName: string): void {
+    Echo("[ABE] ================================================");
+    Echo("[ABE] RAW PRESET DATA DUMP");
+    Echo("[ABE] preset=" + presetName + " fixture=" + String(fixtureNumber));
+    Echo("[ABE] ================================================");
+
+    const data = ReadPresetData(presetName);
+    if (data === null || data === undefined) return;
+
+    Echo("[ABE] TOP-LEVEL KEYS:");
+    for (const key in data) {
+        Echo("[ABE]   data[" + key + "] = " + String(data[key]));
+    }
+
+    const byFixtures: any = data.by_fixtures;
+    if (byFixtures === null || byFixtures === undefined) {
+        Echo("[ABE] by_fixtures = <nil>");
+        return;
+    }
+
+    Echo("[ABE] BY_FIXTURES KEYS:");
+    let fixtureFound = false;
+    for (const key in byFixtures) {
+        const numericKey = Number(key);
+        Echo("[ABE]   fixture key=" + key + " numeric=" + String(numericKey));
+
+        if (numericKey !== fixtureNumber) continue;
+        fixtureFound = true;
+
+        const fixtureData: any = byFixtures[key];
+        Echo("[ABE]   >>> MATCH FIXTURE " + String(fixtureNumber));
+        if (fixtureData === null || fixtureData === undefined) {
+            Echo("[ABE]   fixtureData=<nil>");
+            continue;
+        }
+
+        Echo("[ABE]   FIXTURE DATA KEYS:");
+        for (const channelKey in fixtureData) {
+            const channelData: any = fixtureData[channelKey];
+            Echo("[ABE]     channel key=" + channelKey + " value=" + String(channelData));
+            if (channelData === null || channelData === undefined) continue;
+
+            for (const field in channelData) {
+                Echo("[ABE]       channelData[" + field + "] = " + String(channelData[field]));
+            }
+        }
+    }
+
+    if (!fixtureFound) {
+        Echo("[ABE] >>> NO EXACT FIXTURE KEY " + String(fixtureNumber));
+    }
+
+    Echo("[ABE] ================================================");
+}
+
+function ReadPresetAttributeValue(
+    fixtureNumber: number,
+    presetName: string,
+    attributeName: string,
+): number | null {
+    const data = ReadPresetData(presetName);
+    if (data === null || data === undefined) return null;
 
     const byFixtures: any = data.by_fixtures;
     if (byFixtures === null || byFixtures === undefined) {
@@ -69,9 +131,6 @@ function ReadPresetAttributeValue(
         return null;
     }
 
-    // Native MA3 tables can expose numeric fixture IDs as string keys.
-    // Do not rely on byFixtures[fixtureNumber] alone; resolve the matching
-    // key explicitly so selective preset data is found reliably.
     let fixtureData: any = null;
     for (const key in byFixtures) {
         if (Number(key) !== fixtureNumber) continue;
@@ -79,9 +138,7 @@ function ReadPresetAttributeValue(
         break;
     }
 
-    if (fixtureData === null || fixtureData === undefined) {
-        return null;
-    }
+    if (fixtureData === null || fixtureData === undefined) return null;
 
     const wanted = attributeName.toUpperCase();
 
