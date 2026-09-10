@@ -117,6 +117,46 @@ export function DumpReferencePresetData(fixtureNumber: number, presetName: strin
     Echo("[ABE] ================================================");
 }
 
+/**
+ * The Debug 6 dump showed the real MA3 structure for a stored fixture:
+ *
+ *   by_fixtures[1001].Pan
+ *   by_fixtures[1001].Tilt
+ *
+ * The channel table contains metadata plus a nested numeric entry (currently
+ * [1]) holding the actual stored value. We therefore use the channel name
+ * directly instead of trying to resolve it again through UI-channel APIs.
+ *
+ * Search recursively for absolute_value / absolute so this remains tolerant
+ * of small changes in the nested preset-data structure.
+ */
+function FindAbsoluteValue(value: any, depth: number): number | null {
+    if (value === null || value === undefined) return null;
+    if (depth > 6) return null;
+
+    for (const key in value) {
+        const field: any = value[key];
+
+        if (key === "absolute_value" && typeof field === "number") {
+            return field;
+        }
+        if (key === "absolute" && typeof field === "number") {
+            return field;
+        }
+    }
+
+    for (const key in value) {
+        const field: any = value[key];
+        if (field === null || field === undefined) continue;
+        if (typeof field !== "object") continue;
+
+        const nested = FindAbsoluteValue(field, depth + 1);
+        if (nested !== null) return nested;
+    }
+
+    return null;
+}
+
 function ReadPresetAttributeValue(
     fixtureNumber: number,
     presetName: string,
@@ -143,34 +183,12 @@ function ReadPresetAttributeValue(
     const wanted = attributeName.toUpperCase();
 
     for (const key in fixtureData) {
-        const channelIndex = Number(key);
-        if (!Number.isInteger(channelIndex)) continue;
+        if (key.toUpperCase() !== wanted) continue;
 
         const channelData: any = fixtureData[key];
-        if (channelData === null || channelData === undefined) continue;
+        if (channelData === null || channelData === undefined) return null;
 
-        let attribute: any = null;
-        try {
-            attribute = GetAttributeByUIChannel(channelIndex);
-        }
-        catch (err) {
-            attribute = null;
-        }
-        if (attribute === null || attribute === undefined) continue;
-
-        let name: any = null;
-        try {
-            name = attribute.Get("Name");
-        }
-        catch (err) {
-            name = null;
-        }
-
-        if (typeof name !== "string") continue;
-        if (name.toUpperCase() !== wanted) continue;
-
-        if (typeof channelData.absolute_value === "number") return channelData.absolute_value;
-        if (typeof channelData.absolute === "number") return channelData.absolute;
+        return FindAbsoluteValue(channelData, 0);
     }
 
     return null;
