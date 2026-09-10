@@ -9,7 +9,7 @@ export type ABEPositionAlign = "OFF" | "LEFT" | "RIGHT" | "CENTER" | "OUTER" | "
 export interface ABEPositionTarget { key: string; name: string; mode: ABEPositionMode; align: ABEPositionAlign; requiresUserRange: boolean; }
 export interface ABEPositionPlan { fixture: ABEFixture; targets: ABEPositionTarget[]; definitions: ABEPresetDefinition[]; }
 export interface ABEPositionPresetCommand { fixtureSelection: string; valueCommand: string; storeCommand: string; }
-export interface ABEPositionCaptureStep { key: string; name: string; selectionCommand: string; valueCommand?: string; storeCommand: string; clearCommand: string; }
+export interface ABEPositionCaptureStep { key: string; name: string; selectionCommand: string; valueCommand?: string | string[]; storeCommand: string; clearCommand: string; }
 
 function CreateTarget(key: string, name: string, mode: ABEPositionMode, align: ABEPositionAlign, requiresUserRange: boolean): ABEPositionTarget { return { key, name, mode, align, requiresUserRange }; }
 function EscapeCommandString(value: string): string { let result = ""; for (let i = 0; i < value.length; i++) { const character = value.charAt(i); if (character === "\\") result += "\\\\"; else if (character === '"') result += '\\"'; else result += character; } return result; }
@@ -49,7 +49,7 @@ function FindReference(references: { fixtureNumber: number; calibration: ABEPosi
 /** Build one position preset by programming concrete Pan/Tilt values into the Programmer, then storing once for the complete fixture set. */
 export function BuildReferencePositionCaptureStep(fixtures: ABEFixture[], definition: ABEPresetDefinition, presetNumber: number, targets: ABEResolvedPosition[], references: { fixtureNumber: number; calibration: ABEPositionReferenceCalibration }[]): ABEPositionCaptureStep {
     const bounds = GetFixtureZBounds(fixtures) ?? GetResolvedTargetZBounds(targets);
-    let valueCommand = "";
+    const valueCommands: string[] = [];
 
     for (let i = 0; i < targets.length; i++) {
         const target = targets[i];
@@ -65,21 +65,19 @@ export function BuildReferencePositionCaptureStep(fixtures: ABEFixture[], defini
             position = ResolveReferencePosition(target.point.z, bounds.min, bounds.mid, bounds.max, calibration);
         }
 
-        // Select this fixture and enter concrete encoder-equivalent values into the Programmer.
-        if (valueCommand !== "") valueCommand += "; ";
-        valueCommand += "Fixture " + String(target.fixtureNumber) +
-            "; Attribute \"Pan\" At " + FormatNumber(position.pan) +
-            "; Attribute \"Tilt\" At " + FormatNumber(position.tilt);
+        valueCommands.push("Fixture " + String(target.fixtureNumber));
+        valueCommands.push("Attribute \"Pan\" At " + FormatNumber(position.pan));
+        valueCommands.push("Attribute \"Tilt\" At " + FormatNumber(position.tilt));
     }
 
-    // Re-select the complete logical fixture set. The programmed values remain active on all fixtures.
-    const finalSelection = BuildFixtureSelection(targets);
+    // Select the complete logical fixture set after all individual values are programmed.
+    valueCommands.push(BuildFixtureSelection(targets));
 
     return {
         key: definition.key,
         name: definition.name,
         selectionCommand: "ClearAll",
-        valueCommand: valueCommand === "" ? finalSelection : valueCommand + "; " + finalSelection,
+        valueCommand: valueCommands,
         storeCommand: "Store Preset 2." + String(presetNumber) + ' "' + EscapeCommandString(definition.name) + '" /Overwrite /NoConfirmation',
         clearCommand: "ClearAll",
     };
