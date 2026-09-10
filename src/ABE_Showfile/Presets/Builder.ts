@@ -45,6 +45,30 @@ function ExecuteCommandList(commands: string[]): boolean {
 }
 
 
+function ExecuteFixtureValues(values: { fixtureNumber: number; pan: number; tilt: number }[]): boolean {
+    for (let i = 0; i < values.length; i++) {
+        const value = values[i];
+
+        try {
+            Cmd("Fixture " + value.fixtureNumber);
+            Echo("OK:Fixture " + value.fixtureNumber);
+
+            Cmd('Attribute "Pan" At ' + value.pan);
+            Echo('OK:Attribute "Pan" At ' + value.pan);
+
+            Cmd('Attribute "Tilt" At ' + value.tilt);
+            Echo('OK:Attribute "Tilt" At ' + value.tilt);
+        }
+        catch (err) {
+            Echo("[ABE] PRESET FIXTURE VALUE ERROR -> " + value.fixtureNumber);
+            return false;
+        }
+    }
+
+    return true;
+}
+
+
 function ExecuteCommandSequence(commandSequence: string | string[]): boolean {
     if (typeof commandSequence === "string") {
         return ExecuteCommandString(commandSequence);
@@ -76,7 +100,14 @@ export function ExecutePresetCapturePlan(
             continue;
         }
 
-        if (step.valueCommand !== undefined) {
+        if (step.fixtureValues !== undefined) {
+            if (!ExecuteFixtureValues(step.fixtureValues)) {
+                failed++;
+                ExecuteCommandSequence(step.clearCommand);
+                continue;
+            }
+        }
+        else if (step.valueCommand !== undefined) {
             if (!ExecuteCommandSequence(step.valueCommand)) {
                 failed++;
                 ExecuteCommandSequence(step.clearCommand);
