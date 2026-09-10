@@ -34,11 +34,19 @@ export interface ABEPresetBuildResult {
 }
 
 
+export interface ABEFixtureValueCommand {
+    fixtureNumber: number;
+    pan: number;
+    tilt: number;
+}
+
+
 export interface ABEPresetCaptureStep {
     key: string;
     name: string;
     selectionCommand: string | string[];
     valueCommand?: string | string[];
+    fixtureValues?: ABEFixtureValueCommand[];
     storeCommand: string | string[];
     clearCommand: string | string[];
 }
