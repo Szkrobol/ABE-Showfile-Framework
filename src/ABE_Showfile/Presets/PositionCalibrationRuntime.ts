@@ -16,7 +16,7 @@ function VariablePrefix(fixtureNumber: number, key: ABECalibrationKey): string {
 
 function ReadNumber(name: string): number | null {
     const value = GetVar(GlobalVars(), name);
-    if (value === nil) return null;
+    if (value === null) return null;
 
     const numberValue = Number(value);
     if (numberValue !== numberValue) return null;
@@ -35,19 +35,19 @@ function ReadProgrammerAttribute(
     Cmd("Fixture " + String(fixtureNumber));
 
     const selected = SelectionFirst();
-    if (selected === nil) {
+    if (selected === null) {
         Echo("[ABE] CALIBRATION -> no selected fixture " + String(fixtureNumber));
         return null;
     }
 
     const attributeIndex = GetAttributeIndex(attributeName);
-    if (attributeIndex === nil) {
+    if (attributeIndex === null) {
         Echo("[ABE] CALIBRATION -> attribute not found: " + attributeName);
         return null;
     }
 
     const uiChannelIndex = GetUIChannelIndex(selected, attributeIndex);
-    if (uiChannelIndex === nil) {
+    if (uiChannelIndex === null) {
         Echo(
             "[ABE] CALIBRATION -> UIChannel not found: " +
             attributeName + " fixture=" + String(fixtureNumber),
@@ -56,7 +56,7 @@ function ReadProgrammerAttribute(
     }
 
     const value = GetProgPhaserValue(uiChannelIndex, 0);
-    if (value === nil) {
+    if (value === null) {
         Echo(
             "[ABE] CALIBRATION -> no programmer value: " +
             attributeName + " fixture=" + String(fixtureNumber),
@@ -64,11 +64,11 @@ function ReadProgrammerAttribute(
         return null;
     }
 
-    if (value.absolute_value !== nil) {
+    if (value.absolute_value !== null) {
         return Number(value.absolute_value);
     }
 
-    if (value.absolute !== nil) {
+    if (value.absolute !== null) {
         return Number(value.absolute);
     }
 
