@@ -9,7 +9,6 @@ export interface ABEPresetExecutionResult {
 }
 
 
-/** Execute exactly one complete MA3 command in one Cmd() call. */
 function ExecuteCommand(command: string): boolean {
     const trimmed = command.trim();
     if (trimmed === "") return true;
@@ -26,22 +25,18 @@ function ExecuteCommand(command: string): boolean {
 }
 
 
-/**
- * Execute a command sequence.
- *
- * Arrays are the preferred form for generated commands: every complete MA3
- * command is passed directly to Cmd() without semicolon parsing.
- * Legacy string sequences remain supported for existing builders.
- */
-function ExecuteCommandSequence(commandSequence: string | string[]): boolean {
-    if (Array.isArray(commandSequence)) {
-        for (let i = 0; i < commandSequence.length; i++) {
-            if (!ExecuteCommand(commandSequence[i])) return false;
-        }
-        return true;
+function ExecuteCommandString(commandSequence: string): boolean {
+    const commands = commandSequence.split(";");
+
+    for (let i = 0; i < commands.length; i++) {
+        if (!ExecuteCommand(commands[i])) return false;
     }
 
-    const commands = commandSequence.split(";");
+    return true;
+}
+
+
+function ExecuteCommandList(commands: string[]): boolean {
     for (let i = 0; i < commands.length; i++) {
         if (!ExecuteCommand(commands[i])) return false;
     }
@@ -61,33 +56,41 @@ export function ExecutePresetCapturePlan(
 
         Echo("[ABE] PRESET BUILD -> " + step.name);
 
-        if (!ExecuteCommandSequence(step.clearCommand)) {
+        if (!ExecuteCommandString(step.clearCommand)) {
             failed++;
             continue;
         }
 
-        if (!ExecuteCommandSequence(step.selectionCommand)) {
+        if (!ExecuteCommandString(step.selectionCommand)) {
             failed++;
-            ExecuteCommandSequence(step.clearCommand);
+            ExecuteCommandString(step.clearCommand);
             continue;
         }
 
-        if (
-            step.valueCommand !== undefined &&
-            !ExecuteCommandSequence(step.valueCommand)
-        ) {
+        if (step.valueCommand !== undefined) {
+            if (typeof step.valueCommand === "string") {
+                if (!ExecuteCommandString(step.valueCommand)) {
+                    failed++;
+                    ExecuteCommandString(step.clearCommand);
+                    continue;
+                }
+            }
+            else {
+                if (!ExecuteCommandList(step.valueCommand)) {
+                    failed++;
+                    ExecuteCommandString(step.clearCommand);
+                    continue;
+                }
+            }
+        }
+
+        if (!ExecuteCommandString(step.storeCommand)) {
             failed++;
-            ExecuteCommandSequence(step.clearCommand);
+            ExecuteCommandString(step.clearCommand);
             continue;
         }
 
-        if (!ExecuteCommandSequence(step.storeCommand)) {
-            failed++;
-            ExecuteCommandSequence(step.clearCommand);
-            continue;
-        }
-
-        ExecuteCommandSequence(step.clearCommand);
+        ExecuteCommandString(step.clearCommand);
         executed++;
     }
 
