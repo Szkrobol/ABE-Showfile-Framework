@@ -1,6 +1,7 @@
 import { ABEFixture } from "../Fixtures/Types";
 import { ABEPresetDefinition } from "./Types";
 import { ABECalibratedPosition, ABEPositionCalibration, ABEPositionReferenceCalibration, ResolveCalibratedPosition, ResolveReferencePosition } from "./PositionCalibration";
+import { ABEResolvedPosition } from "./PositionResolver";
 
 export type ABEPositionMode = "ABSOLUTE" | "ALIGN" | "MAGIC" | "MANUAL";
 export type ABEPositionAlign = "OFF" | "LEFT" | "RIGHT" | "CENTER" | "OUTER" | "INNER";
@@ -110,6 +111,17 @@ function GetTargetZBounds(targets: { fixtureNumber: number; x: number; y: number
     return { min, mid: (min + max) / 2, max };
 }
 
+function GetResolvedTargetZBounds(targets: ABEResolvedPosition[]): { min: number; mid: number; max: number } | null {
+    if (targets.length === 0) return null;
+    let min = targets[0].point.z;
+    let max = targets[0].point.z;
+    for (let i = 1; i < targets.length; i++) {
+        if (targets[i].point.z < min) min = targets[i].point.z;
+        if (targets[i].point.z > max) max = targets[i].point.z;
+    }
+    return { min, mid: (min + max) / 2, max };
+}
+
 function GetFixtureZBounds(fixtures: ABEFixture[]): { min: number; mid: number; max: number } | null {
     let min = 0;
     let max = 0;
@@ -153,10 +165,10 @@ export function BuildReferencePositionCaptureStep(
     fixtures: ABEFixture[],
     definition: ABEPresetDefinition,
     presetNumber: number,
-    targets: { fixtureNumber: number; x: number; y: number; z: number }[],
+    targets: ABEResolvedPosition[],
     references: { fixtureNumber: number; calibration: ABEPositionReferenceCalibration }[],
 ): ABEPositionCaptureStep {
-    const bounds = GetFixtureZBounds(fixtures) ?? GetTargetZBounds(targets);
+    const bounds = GetFixtureZBounds(fixtures) ?? GetResolvedTargetZBounds(targets);
     let valueCommand = "";
     let first = true;
 
@@ -172,7 +184,7 @@ export function BuildReferencePositionCaptureStep(
         else {
             if (bounds === null) continue;
             position = ResolveReferencePosition(
-                target.z,
+                target.point.z,
                 bounds.min,
                 bounds.mid,
                 bounds.max,
