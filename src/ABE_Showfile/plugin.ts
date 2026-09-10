@@ -13,6 +13,7 @@ import { ABECapabilities } from "./Fixtures/Types";
 import {
     BuildGroups,
     BuildFixtureOddEvenGroups,
+    BuildPositionGroups,
     SetupGroupConfigCallbacks,
     ShowGroupConfigUI,
 } from "./Groups";
@@ -111,9 +112,14 @@ function BuildConfiguredGroups(discovery: ABEDiscoveredPatch, config: ABEGroupBu
     Echo("[ABE] Building selected zone -> Z" + String(zoneId).padStart(2, "0"));
     const zoneDiscovery = GetZoneDiscovery(discovery, zoneId);
     if (zoneDiscovery === null) { Echo("[ABE] Selected zone not found -> aborting group build."); return; }
+
     const groups = BuildGroups(zoneDiscovery);
     const fixtureOddEvenGroups = BuildFixtureOddEvenGroups(zoneDiscovery);
     for (let i = 0; i < fixtureOddEvenGroups.length; i++) groups.push(fixtureOddEvenGroups[i]);
+
+    const positionGroups = BuildPositionGroups(zoneDiscovery, config.positionGroups);
+    for (let i = 0; i < positionGroups.length; i++) groups.push(positionGroups[i]);
+
     ReportGroups(groups);
     Echo("[ABE] GROUP CONFIG COMPLETE -> Z" + String(zoneId).padStart(2, "0") + " / " + String(config.entries.length) + " configured entries");
 }
