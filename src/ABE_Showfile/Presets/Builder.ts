@@ -45,6 +45,15 @@ function ExecuteCommandList(commands: string[]): boolean {
 }
 
 
+function ExecuteCommandSequence(commandSequence: string | string[]): boolean {
+    if (typeof commandSequence === "string") {
+        return ExecuteCommandString(commandSequence);
+    }
+
+    return ExecuteCommandList(commandSequence);
+}
+
+
 export function ExecutePresetCapturePlan(
     steps: ABEPresetCaptureStep[],
 ): ABEPresetExecutionResult {
@@ -56,41 +65,32 @@ export function ExecutePresetCapturePlan(
 
         Echo("[ABE] PRESET BUILD -> " + step.name);
 
-        if (!ExecuteCommandString(step.clearCommand)) {
+        if (!ExecuteCommandSequence(step.clearCommand)) {
             failed++;
             continue;
         }
 
-        if (!ExecuteCommandString(step.selectionCommand)) {
+        if (!ExecuteCommandSequence(step.selectionCommand)) {
             failed++;
-            ExecuteCommandString(step.clearCommand);
+            ExecuteCommandSequence(step.clearCommand);
             continue;
         }
 
         if (step.valueCommand !== undefined) {
-            if (typeof step.valueCommand === "string") {
-                if (!ExecuteCommandString(step.valueCommand)) {
-                    failed++;
-                    ExecuteCommandString(step.clearCommand);
-                    continue;
-                }
-            }
-            else {
-                if (!ExecuteCommandList(step.valueCommand)) {
-                    failed++;
-                    ExecuteCommandString(step.clearCommand);
-                    continue;
-                }
+            if (!ExecuteCommandSequence(step.valueCommand)) {
+                failed++;
+                ExecuteCommandSequence(step.clearCommand);
+                continue;
             }
         }
 
-        if (!ExecuteCommandString(step.storeCommand)) {
+        if (!ExecuteCommandSequence(step.storeCommand)) {
             failed++;
-            ExecuteCommandString(step.clearCommand);
+            ExecuteCommandSequence(step.clearCommand);
             continue;
         }
 
-        ExecuteCommandString(step.clearCommand);
+        ExecuteCommandSequence(step.clearCommand);
         executed++;
     }
 
