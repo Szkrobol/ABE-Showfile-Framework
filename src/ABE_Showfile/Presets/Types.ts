@@ -37,10 +37,10 @@ export interface ABEPresetBuildResult {
 export interface ABEPresetCaptureStep {
     key: string;
     name: string;
-    selectionCommand: string;
-    valueCommand?: string;
-    storeCommand: string;
-    clearCommand: string;
+    selectionCommand: string | string[];
+    valueCommand?: string | string[];
+    storeCommand: string | string[];
+    clearCommand: string | string[];
 }
 
 
