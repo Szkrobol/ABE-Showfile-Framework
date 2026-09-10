@@ -5,126 +5,59 @@ import {
 
 export type ABECalibrationKey = "DOWN" | "MID" | "UP";
 
+export const ABE_REFERENCE_PRESET_DOWN = "ABE_REF_DOWN";
+export const ABE_REFERENCE_PRESET_MID = "ABE_REF_MID";
+export const ABE_REFERENCE_PRESET_UP = "ABE_REF_UP";
+
 export interface ABECapturedPositionReference extends ABEPositionReference {
     fixtureNumber: number;
     key: ABECalibrationKey;
 }
 
-function VariablePrefix(fixtureNumber: number, key: ABECalibrationKey): string {
-    return "ABE_PosCal_" + String(fixtureNumber) + "_" + key;
+function ReferencePresetName(key: ABECalibrationKey): string {
+    if (key === "DOWN") return ABE_REFERENCE_PRESET_DOWN;
+    if (key === "MID") return ABE_REFERENCE_PRESET_MID;
+    return ABE_REFERENCE_PRESET_UP;
 }
 
-function ReadNumber(name: string): number | null {
-    const value = GetVar(GlobalVars(), name);
-    if (value === null) return null;
-
-    const numberValue = Number(value);
-    if (numberValue !== numberValue) return null;
-    return numberValue;
-}
-
-function WriteNumber(name: string, value: number): void {
-    SetVar(GlobalVars(), name, value);
-}
-
-function ReadProgrammerAttribute(
-    fixtureNumber: number,
-    attributeName: string,
-): number | null {
-    Cmd("ClearSelection");
-    Cmd("Fixture " + String(fixtureNumber));
-
+function ReadSelectedProgrammerAttribute(attributeName: string): number | null {
     const selected = SelectionFirst();
-    if (selected === null) {
-        Echo("[ABE] CALIBRATION -> no selected fixture " + String(fixtureNumber));
-        return null;
-    }
+    if (selected === null) return null;
 
     const attributeIndex = GetAttributeIndex(attributeName);
-    if (attributeIndex === null) {
-        Echo("[ABE] CALIBRATION -> attribute not found: " + attributeName);
-        return null;
-    }
+    if (attributeIndex === null) return null;
 
     const uiChannelIndex = GetUIChannelIndex(selected, attributeIndex);
-    if (uiChannelIndex === null) {
-        Echo(
-            "[ABE] CALIBRATION -> UIChannel not found: " +
-            attributeName + " fixture=" + String(fixtureNumber),
-        );
-        return null;
-    }
+    if (uiChannelIndex === null) return null;
 
     const value = GetProgPhaserValue(uiChannelIndex, 0);
-    if (value === null) {
-        Echo(
-            "[ABE] CALIBRATION -> no programmer value: " +
-            attributeName + " fixture=" + String(fixtureNumber),
-        );
-        return null;
-    }
+    if (value === null) return null;
 
-    if (value.absolute_value !== null) {
-        return Number(value.absolute_value);
-    }
-
-    if (value.absolute !== null) {
-        return Number(value.absolute);
-    }
-
-    Echo(
-        "[ABE] CALIBRATION -> programmer value has no absolute layer: " +
-        attributeName,
-    );
+    if (value.absolute_value !== null) return Number(value.absolute_value);
+    if (value.absolute !== null) return Number(value.absolute);
     return null;
 }
 
 /**
- * Capture the currently programmed real PAN/TILT for one fixture.
+ * Read one calibration point from the showfile-wide ABE reference preset.
  *
- * The operator should first set the desired physical straight position in
- * the programmer, then call this function for DOWN, MID or UP.
+ * The reference presets are selective. We temporarily select the requested
+ * fixture, call the reference preset into the programmer, and then read its
+ * real Pan/Tilt values. This means one reference preset can contain data for
+ * every fixture type in the showfile.
  */
-export function CapturePositionReference(
+export function ReadPositionReferenceFromPreset(
     fixtureNumber: number,
     key: ABECalibrationKey,
 ): ABECapturedPositionReference | null {
-    const pan = ReadProgrammerAttribute(fixtureNumber, "Pan");
-    const tilt = ReadProgrammerAttribute(fixtureNumber, "Tilt");
+    Cmd("ClearAll");
+    Cmd("Fixture " + String(fixtureNumber));
+    Cmd("At Preset 2.\"" + ReferencePresetName(key) + "\"");
 
-    if (pan === null || tilt === null) {
-        Echo(
-            "[ABE] CALIBRATION FAILED -> " +
-            String(fixtureNumber) + " " + key,
-        );
-        return null;
-    }
+    const pan = ReadSelectedProgrammerAttribute("Pan");
+    const tilt = ReadSelectedProgrammerAttribute("Tilt");
 
-    const prefix = VariablePrefix(fixtureNumber, key);
-    WriteNumber(prefix + "_PAN", pan);
-    WriteNumber(prefix + "_TILT", tilt);
-
-    Echo(
-        "[ABE] CALIBRATED " + String(fixtureNumber) +
-        " " + key + " -> PAN=" + String(pan) +
-        " TILT=" + String(tilt),
-    );
-
-    return {
-        fixtureNumber,
-        key,
-        pan,
-        tilt,
-    };
-}
-
-export function ReadPositionReference(
-    fixtureNumber: number,
-    key: ABECalibrationKey,
-): ABECapturedPositionReference | null {
-    const prefix = VariablePrefix(fixtureNumber, key);
-    const pan = ReadNumber(prefix + "_PAN");
-    const tilt = ReadNumber(prefix + "_TILT");
+    Cmd("ClearAll");
 
     if (pan === null || tilt === null) return null;
 
@@ -136,17 +69,18 @@ export function ReadPositionReference(
     };
 }
 
-export function ReadPositionReferenceCalibration(
+export function ReadPositionReferenceCalibrationFromPresets(
     fixtureNumber: number,
 ): ABEPositionReferenceCalibration | null {
-    const down = ReadPositionReference(fixtureNumber, "DOWN");
-    const mid = ReadPositionReference(fixtureNumber, "MID");
-    const up = ReadPositionReference(fixtureNumber, "UP");
+    const down = ReadPositionReferenceFromPreset(fixtureNumber, "DOWN");
+    const mid = ReadPositionReferenceFromPreset(fixtureNumber, "MID");
+    const up = ReadPositionReferenceFromPreset(fixtureNumber, "UP");
 
     if (down === null || mid === null || up === null) {
         Echo(
             "[ABE] CALIBRATION INCOMPLETE -> fixture " +
-            String(fixtureNumber),
+            String(fixtureNumber) +
+            " (missing data in one of ABE_REF_DOWN/MID/UP)",
         );
         return null;
     }
@@ -158,17 +92,49 @@ export function ReadPositionReferenceCalibration(
     };
 }
 
-export function ReportPositionReferenceCalibration(
+export function ReportPositionReferenceCalibrationFromPresets(
     fixtureNumber: number,
 ): boolean {
-    const calibration = ReadPositionReferenceCalibration(fixtureNumber);
+    const calibration = ReadPositionReferenceCalibrationFromPresets(fixtureNumber);
     if (calibration === null) return false;
 
     Echo("[ABE] ================================");
-    Echo("[ABE] POSITION CALIBRATION " + String(fixtureNumber));
+    Echo("[ABE] POSITION REFERENCE " + String(fixtureNumber));
     Echo("[ABE] DOWN -> PAN=" + String(calibration.down.pan) + " TILT=" + String(calibration.down.tilt));
     Echo("[ABE] MID  -> PAN=" + String(calibration.mid.pan) + " TILT=" + String(calibration.mid.tilt));
     Echo("[ABE] UP   -> PAN=" + String(calibration.up.pan) + " TILT=" + String(calibration.up.tilt));
     Echo("[ABE] ================================");
     return true;
+}
+
+/**
+ * Legacy compatibility: calibration is now sourced from the three reference
+ * presets rather than GlobalVars. This function intentionally keeps the old
+ * exported name so existing callers do not break.
+ */
+export function ReadPositionReferenceCalibration(
+    fixtureNumber: number,
+): ABEPositionReferenceCalibration | null {
+    return ReadPositionReferenceCalibrationFromPresets(fixtureNumber);
+}
+
+export function ReportPositionReferenceCalibration(
+    fixtureNumber: number,
+): boolean {
+    return ReportPositionReferenceCalibrationFromPresets(fixtureNumber);
+}
+
+/**
+ * Legacy capture API is no longer used by ABE. Keep it as a hard failure so
+ * old debug commands cannot silently create a second calibration system.
+ */
+export function CapturePositionReference(
+    fixtureNumber: number,
+    key: ABECalibrationKey,
+): ABECapturedPositionReference | null {
+    Echo(
+        "[ABE] CALIBRATION -> manual GlobalVar capture removed. " +
+        "Use selective preset \"" + ReferencePresetName(key) + "\".",
+    );
+    return null;
 }
