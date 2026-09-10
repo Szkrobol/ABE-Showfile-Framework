@@ -13,7 +13,7 @@ import {
 } from "./PositionResolver";
 
 export interface ABEPositionEngineResult {
-    fixture: ABEFixture;
+    fixtures: ABEFixture[];
     definition: ABEPresetDefinition;
     resolved: ABEResolvedPosition[];
     requiresCalibration: boolean;
@@ -32,13 +32,9 @@ function IsAutomaticKey(key: string): boolean {
 }
 
 function ResolveFan3(fixtures: ABEFixture[]): ABEResolvedPosition[] {
-    const center: ABEPositionPoint = {
-        x: 0,
-        y: 0,
-        z: 0,
-    };
-
+    const center: ABEPositionPoint = { x: 0, y: 0, z: 0 };
     let count = 0;
+
     for (let i = 0; i < fixtures.length; i++) {
         const p = fixtures[i].position;
         if (!p.available || p.x === null || p.y === null || p.z === null) continue;
@@ -49,6 +45,7 @@ function ResolveFan3(fixtures: ABEFixture[]): ABEResolvedPosition[] {
     }
 
     if (count === 0) return [];
+
     center.x /= count;
     center.y /= count;
     center.z /= count;
@@ -69,35 +66,45 @@ function ResolveFan3(fixtures: ABEFixture[]): ABEResolvedPosition[] {
         result.push({
             fixtureNumber: fixtures[i].number,
             key: "FAN_3",
-            point: {
-                x: targetX,
-                y: targetY,
-                z: center.z,
-            },
+            point: { x: targetX, y: targetY, z: center.z },
         });
     }
 
     return result;
 }
 
+/**
+ * Build one position definition for a complete fixture set.
+ * FAN_3 intentionally operates on the whole set, not on one fixture.
+ */
 export function BuildPositionEngineResult(
-    fixture: ABEFixture,
+    fixtures: ABEFixture[],
     definition: ABEPresetDefinition,
 ): ABEPositionEngineResult {
     let resolved: ABEResolvedPosition[] = [];
 
+    if (fixtures.length === 0) {
+        return {
+            fixtures,
+            definition,
+            resolved,
+            requiresCalibration: false,
+            automatic: IsAutomaticKey(definition.key),
+        };
+    }
+
     if (definition.key === "FAN_3") {
-        resolved = ResolveFan3([fixture]);
+        resolved = ResolveFan3(fixtures);
     }
     else if (definition.key === "SOLO_1" || definition.key === "SOLO_2") {
         resolved = [];
     }
     else {
-        resolved = ResolvePositionPreset([fixture], definition.key);
+        resolved = ResolvePositionPreset(fixtures, definition.key);
     }
 
     return {
-        fixture,
+        fixtures,
         definition,
         resolved,
         requiresCalibration: resolved.length > 0,
@@ -105,15 +112,24 @@ export function BuildPositionEngineResult(
     };
 }
 
+/** Compatibility helper for callers that operate on one fixture. */
+export function BuildSingleFixturePositionEngineResult(
+    fixture: ABEFixture,
+    definition: ABEPresetDefinition,
+): ABEPositionEngineResult {
+    return BuildPositionEngineResult([fixture], definition);
+}
+
 export function ReportPositionEngineResult(
     result: ABEPositionEngineResult,
 ): void {
     Echo(
         "[ABE] POSITION ENGINE RESULT -> " +
-        result.fixture.name + " / " + result.definition.name,
+        result.definition.name,
     );
     Echo(
-        "[ABE]   automatic=" + String(result.automatic) +
+        "[ABE]   fixtures=" + String(result.fixtures.length) +
+        " automatic=" + String(result.automatic) +
         " calibration=" + String(result.requiresCalibration) +
         " targets=" + String(result.resolved.length),
     );
