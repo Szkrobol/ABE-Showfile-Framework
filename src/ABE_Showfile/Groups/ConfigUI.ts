@@ -87,7 +87,8 @@ function UpdatePositionToggle(index: number): void {
 
 function ParseFixtureNumbers(value: string): number[] {
     const result: number[] = [];
-    const parts = value.split(/[,+]/);
+    const normalized = value.split(",").join("+");
+    const parts = normalized.split("+");
 
     for (let i = 0; i < parts.length; i++) {
         const number = Number(parts[i].trim());
