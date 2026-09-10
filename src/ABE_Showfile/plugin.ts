@@ -39,6 +39,8 @@ import {
     ReportDimmerCapturePlan,
     BuildDimmerCapturePlan,
     ExecutePresetCapturePlan,
+    CapturePositionReference,
+    ReportPositionReferenceCalibration,
 } from "./Presets";
 
 
@@ -266,6 +268,38 @@ function TestDimmerPresetBuild(
 }
 
 
+function TestPositionCalibration(): void {
+    const fixtureValue = GetVar(GlobalVars(), "ABE_CalFixture");
+    const keyValue = GetVar(GlobalVars(), "ABE_CalKey");
+
+    if (fixtureValue === null || keyValue === null) {
+        Echo("[ABE] CALIBRATION TEST -> set ABE_CalFixture and ABE_CalKey");
+        Echo("[ABE] ABE_CalKey = DOWN / MID / UP");
+        return;
+    }
+
+    const fixtureNumber = Number(fixtureValue);
+    const key = String(keyValue);
+
+    if (fixtureNumber !== fixtureNumber) {
+        Echo("[ABE] CALIBRATION TEST -> invalid fixture number");
+        return;
+    }
+
+    if (key !== "DOWN" && key !== "MID" && key !== "UP") {
+        Echo("[ABE] CALIBRATION TEST -> invalid key: " + key);
+        return;
+    }
+
+    CapturePositionReference(
+        fixtureNumber,
+        key,
+    );
+
+    ReportPositionReferenceCalibration(fixtureNumber);
+}
+
+
 function Main(
     displayHandle: number,
     args: unknown,
@@ -283,6 +317,11 @@ function Main(
     if (dbg === "1") {
         Echo("[ABE] DEBUG subfixture probe ON");
         DebugSubfixtures();
+    }
+
+    if (dbg === "3") {
+        TestPositionCalibration();
+        return;
     }
 
     const discovery = DiscoverPatch();
