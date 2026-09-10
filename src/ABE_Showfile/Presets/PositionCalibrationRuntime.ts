@@ -43,44 +43,91 @@ export function InitializeReferencePresets(): void {
     Echo("[ABE] Next: select fixtures, set straight DOWN/MID/UP, then Store each reference preset.");
 }
 
-function ReadSelectedProgrammerAttribute(attributeName: string): number | null {
-    const selected = SelectionFirst();
-    if (selected === null) return null;
+function ReadPresetAttributeValue(
+    fixtureNumber: number,
+    presetName: string,
+    attributeName: string,
+): number | null {
+    const objects = ObjectList("Preset 2.\"" + presetName + "\"");
+    if (objects === null || objects.length === 0) {
+        Echo("[ABE] Reference preset not found: " + presetName);
+        return null;
+    }
 
-    const attributeIndex = GetAttributeIndex(attributeName);
-    if (attributeIndex === null) return null;
+    const preset = objects[1];
+    if (preset === null || preset === undefined) {
+        Echo("[ABE] Reference preset handle unavailable: " + presetName);
+        return null;
+    }
 
-    const uiChannelIndex = GetUIChannelIndex(selected, attributeIndex);
-    if (uiChannelIndex === null) return null;
+    const data: any = GetPresetData(preset, false, true);
+    if (data === null || data === undefined) {
+        Echo("[ABE] No preset data: " + presetName);
+        return null;
+    }
 
-    const value = GetProgPhaserValue(uiChannelIndex, 0);
-    if (value === null) return null;
+    const byFixtures: any = data.by_fixtures;
+    if (byFixtures === null || byFixtures === undefined) {
+        Echo("[ABE] Preset has no by_fixtures data: " + presetName);
+        return null;
+    }
 
-    if (value.absolute_value !== null) return Number(value.absolute_value);
-    if (value.absolute !== null) return Number(value.absolute);
+    const fixtureData: any = byFixtures[fixtureNumber];
+    if (fixtureData === null || fixtureData === undefined) {
+        return null;
+    }
+
+    const wanted = attributeName.toUpperCase();
+
+    for (const key in fixtureData) {
+        const channelIndex = Number(key);
+        if (!Number.isInteger(channelIndex)) continue;
+
+        const channelData: any = fixtureData[key];
+        if (channelData === null || channelData === undefined) continue;
+
+        let attribute: any = null;
+        try {
+            attribute = GetAttributeByUIChannel(channelIndex);
+        }
+        catch (err) {
+            attribute = null;
+        }
+        if (attribute === null || attribute === undefined) continue;
+
+        let name: any = null;
+        try {
+            name = attribute.Get("Name");
+        }
+        catch (err) {
+            name = null;
+        }
+
+        if (typeof name !== "string") continue;
+        if (name.toUpperCase() !== wanted) continue;
+
+        if (typeof channelData.absolute_value === "number") return channelData.absolute_value;
+        if (typeof channelData.absolute === "number") return channelData.absolute;
+    }
+
     return null;
 }
 
 /**
- * Read one calibration point from the showfile-wide ABE reference preset.
+ * Read one calibration point directly from the stored reference preset data.
  *
- * The reference presets are selective. We temporarily select the requested
- * fixture, call the reference preset into the programmer, and then read its
- * real Pan/Tilt values. This means one reference preset can contain data for
- * every fixture type in the showfile.
+ * This deliberately does not call the preset into the Programmer. The preset
+ * itself is the source of truth, and GetPresetData(..., by_fixtures=true)
+ * exposes the selective data under the actual fixture number. This avoids the
+ * SelectionFirst/GetUIChannelIndex path and its subfixture-index mismatch.
  */
 export function ReadPositionReferenceFromPreset(
     fixtureNumber: number,
     key: ABECalibrationKey,
 ): ABECapturedPositionReference | null {
-    Cmd("ClearAll");
-    Cmd("Fixture " + String(fixtureNumber));
-    Cmd("At Preset 2.\"" + ReferencePresetName(key) + "\"");
-
-    const pan = ReadSelectedProgrammerAttribute("Pan");
-    const tilt = ReadSelectedProgrammerAttribute("Tilt");
-
-    Cmd("ClearAll");
+    const presetName = ReferencePresetName(key);
+    const pan = ReadPresetAttributeValue(fixtureNumber, presetName, "Pan");
+    const tilt = ReadPresetAttributeValue(fixtureNumber, presetName, "Tilt");
 
     if (pan === null || tilt === null) return null;
 
