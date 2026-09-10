@@ -46,7 +46,9 @@ function ReadPresetAttributeValue(
         return null;
     }
 
-    const preset = objects[1];
+    // ObjectList is a native MA3 Lua table. TypeScriptToLua translates
+    // objects[0] to the first Lua table element (index 1).
+    const preset = objects[0];
     if (preset === null || preset === undefined) {
         Echo("[ABE] Reference preset handle unavailable: " + presetName);
         return null;
@@ -54,8 +56,6 @@ function ReadPresetAttributeValue(
 
     // grandma3-types currently exposes GetPresetData with one argument,
     // while the MA3 runtime accepts the optional by_fixtures arguments.
-    // Cast only this function locally so the generated Lua keeps the
-    // runtime call we need without weakening the rest of the project types.
     const getPresetData: any = GetPresetData;
     const data: any = getPresetData(preset, false, true);
     if (data === null || data === undefined) {
