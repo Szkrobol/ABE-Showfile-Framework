@@ -16,7 +16,8 @@ export type ABEGroupRole =
     | "EVEN"
     | "FIX_ODD"
     | "FIX_EVEN"
-    | "DOMAIN_MASTER";
+    | "DOMAIN_MASTER"
+    | "POSITION";
 
 
 export interface ABEGroup {
@@ -29,4 +30,5 @@ export interface ABEGroup {
     /* Optional topology metadata for generated domain groups. */
     fixtureNumber?: number;
     domain?: number;
+    positionGroupIndex?: number;
 }
