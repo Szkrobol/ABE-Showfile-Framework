@@ -24,6 +24,7 @@ import {
     ReportDimmerCapturePlan,
     BuildDimmerCapturePlan,
     ExecutePresetCapturePlan,
+    InitializeReferencePresets,
     ReadPositionReferenceCalibrationFromPresets,
     BuildReferencePositionCaptureStep,
     GetPositionDefinitions,
