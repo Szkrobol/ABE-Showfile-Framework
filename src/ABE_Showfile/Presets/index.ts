@@ -6,5 +6,6 @@ export * from "./Position";
 export * from "./PositionGeometry";
 export * from "./PositionResolver";
 export * from "./PositionCalibration";
+export * from "./PositionEngine";
 export * from "./Builder";
 export * from "./Manager";
