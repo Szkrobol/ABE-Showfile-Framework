@@ -137,6 +137,13 @@ function TestDimmerPresetBuild(discovery: ABEDiscoveredPatch): void {
     }
 }
 
+function TestReferencePresetInitialization(): void {
+    Echo("[ABE] ================================");
+    Echo("[ABE] REFERENCE PRESET INITIALIZATION TEST");
+    Echo("[ABE] ================================");
+    InitializeReferencePresets();
+}
+
 function TestReferencePresets(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] ================================");
     Echo("[ABE] REFERENCE PRESET TEST");
@@ -214,6 +221,7 @@ function Main(displayHandle: number, args: unknown): void {
     if (dbg === "2") { TestDimmerPresetBuild(discovery); return; }
     if (dbg === "3") { TestReferencePresets(discovery); return; }
     if (dbg === "4") { TestReferencePositionBuild(discovery); return; }
+    if (dbg === "5") { TestReferencePresetInitialization(); return; }
 
     ShowGroupConfigUI(discovery, (config, zoneId) => { BuildConfiguredGroups(discovery, config, zoneId); });
 }
