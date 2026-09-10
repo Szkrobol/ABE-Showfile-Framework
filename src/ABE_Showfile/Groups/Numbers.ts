@@ -31,6 +31,10 @@ import {
  * 022 : DOMAIN 2 ODD
  * 023 : DOMAIN 2 EVEN
  * ...
+ *
+ * User-defined position groups use 100..199.
+ * The slot is local to the zone, so every zone keeps its own
+ * 1000-number block and existing group numbers remain stable.
  */
 
 export const GROUP_ROLE_ALL = 0;
@@ -47,6 +51,8 @@ export const GROUP_DOMAIN_STRIDE = 3;
 
 export const GROUP_DOMAIN_ODDEVEN_START = 20;
 export const GROUP_DOMAIN_ODDEVEN_STRIDE = 2;
+
+export const GROUP_POSITION_START = 100;
 
 
 export function GetZoneGroupNumber(
@@ -74,4 +80,12 @@ export function GetDomainOddEvenGroupNumber(
 ): number {
     return zone.start + GROUP_DOMAIN_ODDEVEN_START +
         (domainIndex * GROUP_DOMAIN_ODDEVEN_STRIDE) + roleOffset;
+}
+
+
+export function GetPositionGroupNumber(
+    zone: ABEZone,
+    positionGroupIndex: number,
+): number {
+    return zone.start + GROUP_POSITION_START + positionGroupIndex;
 }
