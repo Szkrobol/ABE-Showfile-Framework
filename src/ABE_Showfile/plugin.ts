@@ -39,8 +39,7 @@ import {
     ReportDimmerCapturePlan,
     BuildDimmerCapturePlan,
     ExecutePresetCapturePlan,
-    CapturePositionReference,
-    ReportPositionReferenceCalibration,
+    ReadPositionReferenceCalibrationFromPresets,
 } from "./Presets";
 
 
@@ -205,7 +204,6 @@ function BuildConfiguredGroups(
     }
 
     const groups = BuildGroups(zoneDiscovery);
-
     const fixtureOddEvenGroups = BuildFixtureOddEvenGroups(zoneDiscovery);
 
     for (let i = 0; i < fixtureOddEvenGroups.length; i++) {
@@ -244,17 +242,11 @@ function TestDimmerPresetBuild(
             const steps = BuildDimmerCapturePlan(fixture);
 
             if (steps.length === 0) {
-                Echo(
-                    "[ABE]   " + fixture.name +
-                    " -> no dimmer capability, skipped",
-                );
+                Echo("[ABE]   " + fixture.name + " -> no dimmer capability, skipped");
                 continue;
             }
 
-            Echo(
-                "[ABE]   BUILD " + fixture.name +
-                " -> " + String(steps.length) + " presets",
-            );
+            Echo("[ABE]   BUILD " + fixture.name + " -> " + String(steps.length) + " presets");
 
             const result = ExecutePresetCapturePlan(steps);
 
@@ -268,35 +260,43 @@ function TestDimmerPresetBuild(
 }
 
 
-function TestPositionCalibration(): void {
-    const fixtureValue = GetVar(GlobalVars(), "ABE_CalFixture");
-    const keyValue = GetVar(GlobalVars(), "ABE_CalKey");
+function TestReferencePresets(
+    discovery: ABEDiscoveredPatch,
+): void {
+    Echo("[ABE] ================================");
+    Echo("[ABE] REFERENCE PRESET TEST");
+    Echo("[ABE] ABE_REF_DOWN / ABE_REF_MID / ABE_REF_UP");
+    Echo("[ABE] ================================");
 
-    if (fixtureValue === null || keyValue === null) {
-        Echo("[ABE] CALIBRATION TEST -> set ABE_CalFixture and ABE_CalKey");
-        Echo("[ABE] ABE_CalKey = DOWN / MID / UP");
-        return;
+    let complete = 0;
+    let incomplete = 0;
+
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        Echo("[ABE] ZONE " + zone.zone.key + " " + zone.zone.name);
+
+        for (let i = 0; i < zone.fixtures.length; i++) {
+            const fixture = zone.fixtures[i];
+            const calibration = ReadPositionReferenceCalibrationFromPresets(fixture.number);
+
+            if (calibration === null) {
+                incomplete++;
+                Echo("[ABE]   " + String(fixture.number) + " " + fixture.name + " -> INCOMPLETE");
+                continue;
+            }
+
+            complete++;
+            Echo(
+                "[ABE]   " + String(fixture.number) + " " + fixture.name +
+                " -> DOWN=" + String(calibration.down.pan) + "/" + String(calibration.down.tilt) +
+                " MID=" + String(calibration.mid.pan) + "/" + String(calibration.mid.tilt) +
+                " UP=" + String(calibration.up.pan) + "/" + String(calibration.up.tilt),
+            );
+        }
     }
 
-    const fixtureNumber = Number(fixtureValue);
-    const key = String(keyValue);
-
-    if (fixtureNumber !== fixtureNumber) {
-        Echo("[ABE] CALIBRATION TEST -> invalid fixture number");
-        return;
-    }
-
-    if (key !== "DOWN" && key !== "MID" && key !== "UP") {
-        Echo("[ABE] CALIBRATION TEST -> invalid key: " + key);
-        return;
-    }
-
-    CapturePositionReference(
-        fixtureNumber,
-        key,
-    );
-
-    ReportPositionReferenceCalibration(fixtureNumber);
+    Cmd("ClearAll");
+    Echo("[ABE] REFERENCE TEST -> complete=" + String(complete) + " incomplete=" + String(incomplete));
 }
 
 
@@ -311,17 +311,11 @@ function Main(
     SetupConfigCallbacks(signalTable, pluginComponent);
     SetupGroupConfigCallbacks(signalTable, pluginComponent);
 
-    const dbg: string | undefined =
-        GetVar(GlobalVars(), "ABE_Debug");
+    const dbg: string | undefined = GetVar(GlobalVars(), "ABE_Debug");
 
     if (dbg === "1") {
         Echo("[ABE] DEBUG subfixture probe ON");
         DebugSubfixtures();
-    }
-
-    if (dbg === "3") {
-        TestPositionCalibration();
-        return;
     }
 
     const discovery = DiscoverPatch();
@@ -342,10 +336,11 @@ function Main(
         return;
     }
 
-    /*
-     * Group creation is intentionally deferred until the operator
-     * confirms the group configuration in the GUI.
-     */
+    if (dbg === "3") {
+        TestReferencePresets(discovery);
+        return;
+    }
+
     ShowGroupConfigUI(
         discovery,
         (config, zoneId) => {
