@@ -30,6 +30,7 @@ import {
     BuildReferencePositionCaptureStep,
     GetPositionDefinitions,
     GetZonePresetNumber,
+    DumpReferencePresetData,
 } from "./Presets";
 
 const pluginArgs = [...$vararg];
@@ -176,6 +177,14 @@ function TestReferencePresets(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] REFERENCE TEST -> complete=" + String(complete) + " incomplete=" + String(incomplete));
 }
 
+function TestReferencePresetDataDump(): void {
+    Echo("[ABE] ================================");
+    Echo("[ABE] REFERENCE PRESET RAW DUMP TEST");
+    Echo("[ABE] ================================");
+    DumpReferencePresetData(1001, "ABE_REF_DOWN");
+    Cmd("ClearAll");
+}
+
 function TestReferencePositionBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] ================================");
     Echo("[ABE] REFERENCE POSITION BUILD TEST");
@@ -228,6 +237,7 @@ function Main(displayHandle: number, args: unknown): void {
     if (dbg === "3") { TestReferencePresets(discovery); return; }
     if (dbg === "4") { TestReferencePositionBuild(discovery); return; }
     if (dbg === "5") { TestReferencePresetInitialization(); return; }
+    if (dbg === "6") { TestReferencePresetDataDump(); return; }
 
     ShowGroupConfigUI(discovery, (config, zoneId) => { BuildConfiguredGroups(discovery, config, zoneId); });
 }
