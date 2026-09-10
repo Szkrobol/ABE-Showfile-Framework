@@ -20,6 +20,29 @@ function ReferencePresetName(key: ABECalibrationKey): string {
     return ABE_REFERENCE_PRESET_UP;
 }
 
+/**
+ * Create the three showfile-wide reference preset objects without overwrite.
+ *
+ * These are intentionally initialized separately from calibration capture.
+ * The user can then select any fixture group, set the fixtures straight, and
+ * store/update the corresponding reference preset. Because the presets are
+ * selective, one preset can accumulate data for many fixture types.
+ */
+export function InitializeReferencePresets(): void {
+    Echo("[ABE] REFERENCE PRESET INITIALIZATION");
+    Echo("[ABE] Creating ABE_REF_DOWN / ABE_REF_MID / ABE_REF_UP if needed");
+
+    Cmd("ClearAll");
+    Cmd("Store Preset 2.\"" + ABE_REFERENCE_PRESET_DOWN + "\" /NoConfirmation");
+    Cmd("Store Preset 2.\"" + ABE_REFERENCE_PRESET_MID + "\" /NoConfirmation");
+    Cmd("Store Preset 2.\"" + ABE_REFERENCE_PRESET_UP + "\" /NoConfirmation");
+    Cmd("ClearAll");
+
+    Echo("[ABE] Reference preset initialization commands sent.");
+    Echo("[ABE] IMPORTANT: no overwrite was requested.");
+    Echo("[ABE] Next: select fixtures, set straight DOWN/MID/UP, then Store each reference preset.");
+}
+
 function ReadSelectedProgrammerAttribute(attributeName: string): number | null {
     const selected = SelectionFirst();
     if (selected === null) return null;
