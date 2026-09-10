@@ -1,6 +1,6 @@
 import { ABEFixture } from "../Fixtures/Types";
 import { ABEPresetDefinition } from "./Types";
-import { ABECalibratedPosition, ABEPositionCalibration, ResolveCalibratedPosition } from "./PositionCalibration";
+import { ABECalibratedPosition, ABEPositionCalibration, ABEPositionReferenceCalibration, ResolveCalibratedPosition, ResolveReferencePosition } from "./PositionCalibration";
 
 export type ABEPositionMode = "ABSOLUTE" | "ALIGN" | "MAGIC" | "MANUAL";
 export type ABEPositionAlign = "OFF" | "LEFT" | "RIGHT" | "CENTER" | "OUTER" | "INNER";
@@ -72,7 +72,6 @@ export function BuildPositionPlan(fixture: ABEFixture, definitions: ABEPresetDef
     return { fixture, targets: GetPositionTargets(), definitions };
 }
 
-/** MA3 command syntax for real programmer PAN/TILT values. */
 export function BuildCalibratedPositionCommand(fixture: ABEFixture, position: ABECalibratedPosition): ABEPositionPresetCommand {
     return {
         fixtureSelection: "Fixture " + String(fixture.number),
@@ -100,33 +99,106 @@ export function BuildPositionCaptureStep(fixture: ABEFixture, definition: ABEPre
     };
 }
 
-function GetTargetZBounds(
-    targets: { fixtureNumber: number; x: number; y: number; z: number }[],
-): { min: number; mid: number; max: number } | null {
+function GetTargetZBounds(targets: { fixtureNumber: number; x: number; y: number; z: number }[]): { min: number; mid: number; max: number } | null {
     if (targets.length === 0) return null;
-
     let min = targets[0].z;
     let max = targets[0].z;
     for (let i = 1; i < targets.length; i++) {
         if (targets[i].z < min) min = targets[i].z;
         if (targets[i].z > max) max = targets[i].z;
     }
+    return { min, mid: (min + max) / 2, max };
+}
 
-    return {
-        min,
-        mid: (min + max) / 2,
-        max,
-    };
+function GetFixtureZBounds(fixtures: ABEFixture[]): { min: number; mid: number; max: number } | null {
+    let min = 0;
+    let max = 0;
+    let count = 0;
+
+    for (let i = 0; i < fixtures.length; i++) {
+        const position = fixtures[i].position;
+        if (!position.available || position.z === null) continue;
+        if (count === 0) {
+            min = position.z;
+            max = position.z;
+        } else {
+            if (position.z < min) min = position.z;
+            if (position.z > max) max = position.z;
+        }
+        count++;
+    }
+
+    if (count === 0) return null;
+    return { min, mid: (min + max) / 2, max };
+}
+
+function FindReference(
+    references: { fixtureNumber: number; calibration: ABEPositionReferenceCalibration }[],
+    fixtureNumber: number,
+): ABEPositionReferenceCalibration | null {
+    for (let i = 0; i < references.length; i++) {
+        if (references[i].fixtureNumber === fixtureNumber) return references[i].calibration;
+    }
+    return null;
 }
 
 /**
- * Build one complete preset-store transaction for a fixture set.
- *
- * When a fixture has manual DOWN/MID/UP calibration, TILT is interpolated
- * from those three real programmer values. PAN keeps the existing geometry
- * calibration for now; this lets us improve vertical accuracy without
- * pretending that three straight points contain horizontal fan information.
+ * Build a complete automatic position-store step from the three showfile-wide
+ * reference presets. DOWN/MID/UP are exact reference values. Other vertical
+ * targets are interpolated between them. Horizontal fan geometry is deliberately
+ * not synthesized yet because the three straight references contain no X/Y fan
+ * calibration information.
  */
+export function BuildReferencePositionCaptureStep(
+    fixtures: ABEFixture[],
+    definition: ABEPresetDefinition,
+    presetNumber: number,
+    targets: { fixtureNumber: number; x: number; y: number; z: number }[],
+    references: { fixtureNumber: number; calibration: ABEPositionReferenceCalibration }[],
+): ABEPositionCaptureStep {
+    const bounds = GetFixtureZBounds(fixtures) ?? GetTargetZBounds(targets);
+    let valueCommand = "";
+    let first = true;
+
+    for (let i = 0; i < targets.length; i++) {
+        const target = targets[i];
+        const calibration = FindReference(references, target.fixtureNumber);
+        if (calibration === null) continue;
+
+        let position: ABECalibratedPosition;
+        if (definition.key === "DOWN") position = calibration.down;
+        else if (definition.key === "MID") position = calibration.mid;
+        else if (definition.key === "UP") position = calibration.up;
+        else {
+            if (bounds === null) continue;
+            position = ResolveReferencePosition(
+                target.z,
+                bounds.min,
+                bounds.mid,
+                bounds.max,
+                calibration,
+            );
+        }
+
+        if (!first) valueCommand += "; ";
+        first = false;
+        valueCommand +=
+            "Fixture " + String(target.fixtureNumber) +
+            "; Attribute \"Pan\" At " + FormatNumber(position.pan) +
+            "; Attribute \"Tilt\" At " + FormatNumber(position.tilt);
+    }
+
+    return {
+        key: definition.key,
+        name: definition.name,
+        selectionCommand: "ClearAll",
+        valueCommand,
+        storeCommand: "Store Preset 2." + String(presetNumber) + ' \"' + EscapeCommandString(definition.name) + '\" /Overwrite /NoConfirmation',
+        clearCommand: "ClearAll",
+    };
+}
+
+/** Legacy geometry-calibration builder retained for compatibility. */
 export function BuildAutomaticPositionCaptureStep(
     fixtures: ABEFixture[],
     definition: ABEPresetDefinition,
@@ -136,19 +208,17 @@ export function BuildAutomaticPositionCaptureStep(
 ): ABEPositionCaptureStep {
     let valueCommand = "";
     let first = true;
-    const bounds = GetTargetZBounds(targets);
+    const bounds = GetFixtureZBounds(fixtures) ?? GetTargetZBounds(targets);
 
     for (let i = 0; i < targets.length; i++) {
         const target = targets[i];
         let calibration: ABEPositionCalibration | undefined;
-
         for (let c = 0; c < calibrations.length; c++) {
             if (calibrations[c].fixtureNumber === target.fixtureNumber) {
                 calibration = calibrations[c].calibration;
                 break;
             }
         }
-
         if (calibration === undefined) continue;
 
         const position = ResolveCalibratedPosition(
@@ -161,10 +231,7 @@ export function BuildAutomaticPositionCaptureStep(
 
         if (!first) valueCommand += "; ";
         first = false;
-        valueCommand +=
-            "Fixture " + String(target.fixtureNumber) +
-            "; Attribute \"Pan\" At " + FormatNumber(position.pan) +
-            "; Attribute \"Tilt\" At " + FormatNumber(position.tilt);
+        valueCommand += "Fixture " + String(target.fixtureNumber) + "; Attribute \"Pan\" At " + FormatNumber(position.pan) + "; Attribute \"Tilt\" At " + FormatNumber(position.tilt);
     }
 
     return {
