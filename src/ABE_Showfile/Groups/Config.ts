@@ -6,6 +6,10 @@ import {
     ABEGroupRole,
 } from "./Types";
 
+import {
+    ABEPositionGroupConfigEntry,
+} from "./PositionGroups";
+
 
 export interface ABEGroupConfigEntry {
     key: string;
@@ -19,6 +23,7 @@ export interface ABEGroupConfigEntry {
 
 export interface ABEGroupBuildConfig {
     entries: ABEGroupConfigEntry[];
+    positionGroups: ABEPositionGroupConfigEntry[];
 }
 
 
@@ -67,6 +72,7 @@ export function ResolveGroupName(zoneId: number, role: ABEGroupRole, fallback: s
 
 export function CreateDefaultGroupBuildConfig(discovery: ABEDiscoveredPatch): ABEGroupBuildConfig {
     const entries: ABEGroupConfigEntry[] = [];
+    const positionGroups: ABEPositionGroupConfigEntry[] = [];
 
     const add = (zoneId: number, role: ABEGroupRole, name: string, domain?: number): void => {
         entries.push({
@@ -77,6 +83,19 @@ export function CreateDefaultGroupBuildConfig(discovery: ABEDiscoveredPatch): AB
             enabled: true,
             name,
         });
+    };
+
+    const addPositionGroupSlots = (zoneId: number): void => {
+        for (let index = 0; index < 4; index++) {
+            positionGroups.push({
+                key: String(zoneId) + ":POSITION:" + String(index),
+                zoneId,
+                index,
+                enabled: false,
+                name: "POSITION " + String(index + 1),
+                fixtureNumbers: [],
+            });
+        }
     };
 
     for (let i = 0; i < discovery.zones.length; i++) {
@@ -117,6 +136,7 @@ export function CreateDefaultGroupBuildConfig(discovery: ABEDiscoveredPatch): AB
         add(zone.id, "EVEN", zone.name + " EVEN");
         add(zone.id, "FIX_ODD", zone.name + " FIX ODD");
         add(zone.id, "FIX_EVEN", zone.name + " FIX EVEN");
+        addPositionGroupSlots(zone.id);
 
         for (let d = 0; d < domainKeys.length; d++) {
             const domain = d + 1;
@@ -128,5 +148,5 @@ export function CreateDefaultGroupBuildConfig(discovery: ABEDiscoveredPatch): AB
         }
     }
 
-    return { entries };
+    return { entries, positionGroups };
 }
