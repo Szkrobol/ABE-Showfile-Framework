@@ -20,14 +20,6 @@ function ReferencePresetName(key: ABECalibrationKey): string {
     return ABE_REFERENCE_PRESET_UP;
 }
 
-/**
- * Create the three showfile-wide reference preset objects without overwrite.
- *
- * These are intentionally initialized separately from calibration capture.
- * The user can then select any fixture group, set the fixtures straight, and
- * store/update the corresponding reference preset. Because the presets are
- * selective, one preset can accumulate data for many fixture types.
- */
 export function InitializeReferencePresets(): void {
     Echo("[ABE] REFERENCE PRESET INITIALIZATION");
     Echo("[ABE] Creating ABE_REF_DOWN / ABE_REF_MID / ABE_REF_UP if needed");
@@ -60,7 +52,12 @@ function ReadPresetAttributeValue(
         return null;
     }
 
-    const data: any = GetPresetData(preset, false, true);
+    // grandma3-types currently exposes GetPresetData with one argument,
+    // while the MA3 runtime accepts the optional by_fixtures arguments.
+    // Cast only this function locally so the generated Lua keeps the
+    // runtime call we need without weakening the rest of the project types.
+    const getPresetData: any = GetPresetData;
+    const data: any = getPresetData(preset, false, true);
     if (data === null || data === undefined) {
         Echo("[ABE] No preset data: " + presetName);
         return null;
@@ -113,14 +110,6 @@ function ReadPresetAttributeValue(
     return null;
 }
 
-/**
- * Read one calibration point directly from the stored reference preset data.
- *
- * This deliberately does not call the preset into the Programmer. The preset
- * itself is the source of truth, and GetPresetData(..., by_fixtures=true)
- * exposes the selective data under the actual fixture number. This avoids the
- * SelectionFirst/GetUIChannelIndex path and its subfixture-index mismatch.
- */
 export function ReadPositionReferenceFromPreset(
     fixtureNumber: number,
     key: ABECalibrationKey,
@@ -177,11 +166,6 @@ export function ReportPositionReferenceCalibrationFromPresets(
     return true;
 }
 
-/**
- * Legacy compatibility: calibration is now sourced from the three reference
- * presets rather than GlobalVars. This function intentionally keeps the old
- * exported name so existing callers do not break.
- */
 export function ReadPositionReferenceCalibration(
     fixtureNumber: number,
 ): ABEPositionReferenceCalibration | null {
@@ -194,10 +178,6 @@ export function ReportPositionReferenceCalibration(
     return ReportPositionReferenceCalibrationFromPresets(fixtureNumber);
 }
 
-/**
- * Legacy capture API is no longer used by ABE. Keep it as a hard failure so
- * old debug commands cannot silently create a second calibration system.
- */
 export function CapturePositionReference(
     fixtureNumber: number,
     key: ABECalibrationKey,
