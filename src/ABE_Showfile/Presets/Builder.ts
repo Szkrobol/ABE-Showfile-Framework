@@ -9,15 +9,42 @@ export interface ABEPresetExecutionResult {
 }
 
 
+/**
+ * Execute one MA3 command.
+ *
+ * MA3 Cmd() does not reliably execute a complete semicolon-separated
+ * command sequence as one call. Keep command sequencing in ABE explicit
+ * so every selection/value/store command is actually sent to MA3.
+ */
 function ExecuteCommand(command: string): boolean {
+    const trimmed = command.trim();
+    if (trimmed === "") return true;
+
     try {
-        Cmd(command);
+        Cmd(trimmed);
+        Echo("OK:" + trimmed);
         return true;
     }
     catch (err) {
-        Echo("[ABE] PRESET CMD ERROR -> " + command);
+        Echo("[ABE] PRESET CMD ERROR -> " + trimmed);
         return false;
     }
+}
+
+
+/**
+ * Execute an ABE command sequence one MA3 command at a time.
+ * ABE builders may still return convenient semicolon-separated strings,
+ * but the executor is responsible for splitting them before Cmd().
+ */
+function ExecuteCommandSequence(commandSequence: string): boolean {
+    const commands = commandSequence.split(";");
+
+    for (let i = 0; i < commands.length; i++) {
+        if (!ExecuteCommand(commands[i])) return false;
+    }
+
+    return true;
 }
 
 
@@ -35,33 +62,33 @@ export function ExecutePresetCapturePlan(
             step.name,
         );
 
-        if (!ExecuteCommand(step.clearCommand)) {
+        if (!ExecuteCommandSequence(step.clearCommand)) {
             failed++;
             continue;
         }
 
-        if (!ExecuteCommand(step.selectionCommand)) {
+        if (!ExecuteCommandSequence(step.selectionCommand)) {
             failed++;
-            ExecuteCommand(step.clearCommand);
+            ExecuteCommandSequence(step.clearCommand);
             continue;
         }
 
         if (
             step.valueCommand !== undefined &&
-            !ExecuteCommand(step.valueCommand)
+            !ExecuteCommandSequence(step.valueCommand)
         ) {
             failed++;
-            ExecuteCommand(step.clearCommand);
+            ExecuteCommandSequence(step.clearCommand);
             continue;
         }
 
-        if (!ExecuteCommand(step.storeCommand)) {
+        if (!ExecuteCommandSequence(step.storeCommand)) {
             failed++;
-            ExecuteCommand(step.clearCommand);
+            ExecuteCommandSequence(step.clearCommand);
             continue;
         }
 
-        ExecuteCommand(step.clearCommand);
+        ExecuteCommandSequence(step.clearCommand);
         executed++;
     }
 
