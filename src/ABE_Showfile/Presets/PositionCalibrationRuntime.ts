@@ -69,7 +69,16 @@ function ReadPresetAttributeValue(
         return null;
     }
 
-    const fixtureData: any = byFixtures[fixtureNumber];
+    // Native MA3 tables can expose numeric fixture IDs as string keys.
+    // Do not rely on byFixtures[fixtureNumber] alone; resolve the matching
+    // key explicitly so selective preset data is found reliably.
+    let fixtureData: any = null;
+    for (const key in byFixtures) {
+        if (Number(key) !== fixtureNumber) continue;
+        fixtureData = byFixtures[key];
+        break;
+    }
+
     if (fixtureData === null || fixtureData === undefined) {
         return null;
     }
