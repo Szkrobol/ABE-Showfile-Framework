@@ -54,6 +54,15 @@ function FormatNumber(value: number): string {
     return String(Math.round(value * 1000) / 1000);
 }
 
+function BuildFixtureSelection(fixtures: { fixtureNumber: number }[]): string {
+    let result = "";
+    for (let i = 0; i < fixtures.length; i++) {
+        if (i > 0) result += " + ";
+        result += String(fixtures[i].fixtureNumber);
+    }
+    return "Fixture " + result;
+}
+
 export function GetPositionTargets(): ABEPositionTarget[] {
     return [
         CreateTarget("DOWN", "DOWN", "ABSOLUTE", "OFF", true),
@@ -160,6 +169,12 @@ function FindReference(
  * targets are interpolated between them. Horizontal fan geometry is deliberately
  * not synthesized yet because the three straight references contain no X/Y fan
  * calibration information.
+ *
+ * Each fixture is programmed individually, then the complete fixture set is
+ * selected again before Store. This is important: the last Fixture command in a
+ * multi-fixture value sequence would otherwise leave only the last fixture
+ * selected, producing an empty/placeholder preset or a preset containing only
+ * one fixture.
  */
 export function BuildReferencePositionCaptureStep(
     fixtures: ABEFixture[],
@@ -170,7 +185,6 @@ export function BuildReferencePositionCaptureStep(
 ): ABEPositionCaptureStep {
     const bounds = GetFixtureZBounds(fixtures) ?? GetResolvedTargetZBounds(targets);
     let valueCommand = "";
-    let first = true;
 
     for (let i = 0; i < targets.length; i++) {
         const target = targets[i];
@@ -192,19 +206,22 @@ export function BuildReferencePositionCaptureStep(
             );
         }
 
-        if (!first) valueCommand += "; ";
-        first = false;
+        if (valueCommand !== "") valueCommand += "; ";
         valueCommand +=
             "Fixture " + String(target.fixtureNumber) +
             "; Attribute \"Pan\" At " + FormatNumber(position.pan) +
             "; Attribute \"Tilt\" At " + FormatNumber(position.tilt);
     }
 
+    // Re-select every target fixture after programming their individual values.
+    // Programmer values remain on the fixtures, while Store now sees the whole set.
+    const finalSelection = BuildFixtureSelection(targets);
+
     return {
         key: definition.key,
         name: definition.name,
         selectionCommand: "ClearAll",
-        valueCommand,
+        valueCommand: valueCommand === "" ? finalSelection : valueCommand + "; " + finalSelection,
         storeCommand: "Store Preset 2." + String(presetNumber) + ' \"' + EscapeCommandString(definition.name) + '\" /Overwrite /NoConfirmation',
         clearCommand: "ClearAll",
     };
@@ -219,7 +236,6 @@ export function BuildAutomaticPositionCaptureStep(
     calibrations: { fixtureNumber: number; calibration: ABEPositionCalibration }[],
 ): ABEPositionCaptureStep {
     let valueCommand = "";
-    let first = true;
     const bounds = GetFixtureZBounds(fixtures) ?? GetTargetZBounds(targets);
 
     for (let i = 0; i < targets.length; i++) {
@@ -241,16 +257,16 @@ export function BuildAutomaticPositionCaptureStep(
             bounds === null ? undefined : bounds.max,
         );
 
-        if (!first) valueCommand += "; ";
-        first = false;
+        if (valueCommand !== "") valueCommand += "; ";
         valueCommand += "Fixture " + String(target.fixtureNumber) + "; Attribute \"Pan\" At " + FormatNumber(position.pan) + "; Attribute \"Tilt\" At " + FormatNumber(position.tilt);
     }
 
+    const finalSelection = BuildFixtureSelection(targets);
     return {
         key: definition.key,
         name: definition.name,
         selectionCommand: "ClearAll",
-        valueCommand,
+        valueCommand: valueCommand === "" ? finalSelection : valueCommand + "; " + finalSelection,
         storeCommand: "Store Preset 2." + String(presetNumber) + ' \"' + EscapeCommandString(definition.name) + '\" /Overwrite /NoConfirmation',
         clearCommand: "ClearAll",
     };
