@@ -24,7 +24,7 @@ export interface ABEPositionMacroLine { command: string; wait?: number; }
 export interface ABEPositionMacroPlan { discovery: ABEDiscoveredPatch; macroNumber: number; name: string; lines: ABEPositionMacroLine[]; }
 
 const MACRO_WAIT = 0.05;
-export const POSITION_MACRO_NUMBER = 1;
+export const POSITION_MACRO_NUMBER = 1000;
 
 function EscapeCommandString(value: string): string {
     let result = "";
@@ -38,14 +38,8 @@ function EscapeCommandString(value: string): string {
 }
 
 function AddLine(lines: ABEPositionMacroLine[], command: string): void { lines.push({ command, wait: MACRO_WAIT }); }
-
-function StorePreset(lines: ABEPositionMacroLine[], number: number, name: string): void {
-    AddLine(lines, "Store Preset 2." + String(number) + ' "' + EscapeCommandString(name) + '" /Merge /NoConfirmation');
-}
-
-function StoreTemporaryPreset(lines: ABEPositionMacroLine[], number: number): void {
-    AddLine(lines, "Store Preset 2." + String(number) + " /Merge /NoConfirmation");
-}
+function StorePreset(lines: ABEPositionMacroLine[], number: number, name: string): void { AddLine(lines, "Store Preset 2." + String(number) + ' "' + EscapeCommandString(name) + '" /Merge /NoConfirmation'); }
+function StoreTemporaryPreset(lines: ABEPositionMacroLine[], number: number): void { AddLine(lines, "Store Preset 2." + String(number) + " /Merge /NoConfirmation"); }
 
 function SelectGroupPair(lines: ABEPositionMacroLine[], zone: ABEZone): void {
     AddLine(lines, "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_LINEAR)));
