@@ -93,7 +93,7 @@ function TestReferencePositionBuildExecute(discovery: ABEDiscoveredPatch): void 
     Echo("[ABE] ================================");
     Echo("[ABE] REFERENCE POSITION BUILD EXECUTE");
     Echo("[ABE] DOWN / MID / UP / CENTER");
-    Echo("[ABE] CODE VERSION: 2026-09-10-POSFIX-1");
+    Echo("[ABE] CODE VERSION: 2026-09-11-POSREF-1");
     Echo("[ABE] ================================");
 
     const buildKeys = ["DOWN", "MID", "UP", "CENTER"];
@@ -154,20 +154,6 @@ function TestReferencePositionBuildExecute(discovery: ABEDiscoveredPatch): void 
     Echo("[ABE] REFERENCE POSITION BUILD COMPLETE -> executed=" + String(totalExecuted) + " failed=" + String(totalFailed));
 }
 
-function TestReferencePositionDirectCmd(): void {
-    Echo("[ABE] ================================");
-    Echo("[ABE] DIRECT CMD TEST");
-    Echo("[ABE] CODE VERSION: 2026-09-10-POSFIX-1");
-    Echo("[ABE] ================================");
-    Cmd("ClearAll");
-    Cmd("Fixture 1001");
-    Cmd('Attribute "Pan" At 50');
-    Cmd('Attribute "Tilt" At 40');
-    Cmd('Store Preset 2.1099 "ABE_DIRECT_TEST" /Overwrite /NoConfirmation');
-    Cmd("ClearAll");
-    Echo("[ABE] DIRECT CMD TEST COMPLETE");
-}
-
 function TestReferencePresetDataDump(): void {
     Echo("[ABE] ================================");
     Echo("[ABE] REFERENCE PRESET RAW DUMP TEST");
@@ -220,10 +206,6 @@ function Main(displayHandle: any, args: any): void {
     }
     if (dbg === "7") {
         TestReferencePositionBuildExecute(discovery);
-        return;
-    }
-    if (dbg === "8") {
-        TestReferencePositionDirectCmd();
         return;
     }
 
