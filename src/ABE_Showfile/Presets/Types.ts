@@ -47,6 +47,7 @@ export interface ABEPresetCaptureStep {
     selectionCommand: string | string[];
     valueCommand?: string | string[];
     fixtureValues?: ABEFixtureValueCommand[];
+    finalSelectionCommand?: string | string[];
     storeCommand: string | string[];
     clearCommand: string | string[];
 }
