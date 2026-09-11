@@ -20,6 +20,11 @@ function ReferencePresetName(key: ABECalibrationKey): string {
     return ABE_REFERENCE_PRESET_UP;
 }
 
+function IsTableLike(value: any): boolean {
+    const valueType = typeof value;
+    return valueType === "object" || valueType === "table";
+}
+
 export function InitializeReferencePresets(): void {
     Echo("[ABE] REFERENCE PRESET INITIALIZATION");
     Echo("[ABE] Creating ABE_REF_DOWN / ABE_REF_MID / ABE_REF_UP if needed");
@@ -63,7 +68,7 @@ function DumpValueNode(value: any, path: string, depth: number): void {
         return;
     }
 
-    if (typeof value !== "object") {
+    if (!IsTableLike(value)) {
         Echo("[ABE]       " + path + " = " + String(value));
         return;
     }
@@ -77,7 +82,7 @@ function DumpValueNode(value: any, path: string, depth: number): void {
     for (const key in value) {
         found = true;
         const field: any = value[key];
-        if (field !== null && typeof field === "object") {
+        if (IsTableLike(field)) {
             Echo("[ABE]       " + path + "[" + key + "] = table");
             DumpValueNode(field, path + "[" + key + "]", depth + 1);
         } else {
@@ -134,9 +139,9 @@ export function DumpReferencePresetData(fixtureNumber: number, presetName: strin
                 const fieldValue: any = channelData[field];
                 Echo("[ABE]       channelData[" + field + "] = " + String(fieldValue));
 
-                // The interesting part: expand the actual stored-value node.
-                // This is what the runtime reader uses instead of scanning metadata.
-                if (field === "1" && fieldValue !== null && typeof fieldValue === "object") {
+                // MA3 exposes this node as a Lua table. TypeScriptToLua's typeof
+                // therefore reports "table", not JavaScript "object".
+                if (field === "1" && IsTableLike(fieldValue)) {
                     Echo("[ABE]       >>> EXPANDING STORED VALUE NODE channelData[1]");
                     DumpValueNode(fieldValue, "channelData[1]", 0);
                 }
@@ -159,6 +164,7 @@ export function DumpReferencePresetData(fixtureNumber: number, presetName: strin
 function FindAbsoluteValue(value: any, depth: number): number | null {
     if (value === null || value === undefined) return null;
     if (depth > 8) return null;
+    if (!IsTableLike(value)) return null;
 
     for (const key in value) {
         const field: any = value[key];
@@ -169,7 +175,7 @@ function FindAbsoluteValue(value: any, depth: number): number | null {
     for (const key in value) {
         const field: any = value[key];
         if (field === null || field === undefined) continue;
-        if (typeof field !== "object") continue;
+        if (!IsTableLike(field)) continue;
 
         const nested = FindAbsoluteValue(field, depth + 1);
         if (nested !== null) return nested;
