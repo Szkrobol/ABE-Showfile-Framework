@@ -9,6 +9,7 @@ import { ResolvePositionPreset } from "./Presets/PositionResolver";
 import { BuildReferencePositionCaptureStep, BuildNativePositionCaptureStep } from "./Presets/Position";
 import { GetZonePresetNumber } from "./Presets/Numbers";
 import { ExecutePresetCapturePlan } from "./Presets/Builder";
+import { BuildAndCreatePositionMacro } from "./Presets/PositionMacro";
 
 function ReportDiscovery(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
@@ -182,6 +183,32 @@ function TestNativeFanPositionBuildExecute(discovery: ABEDiscoveredPatch): void 
     Echo("[ABE] NATIVE FAN BUILD COMPLETE -> executed=" + String(totalExecuted) + " failed=" + String(totalFailed));
 }
 
+function TestPositionMacroBuild(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] ================================");
+    Echo("[ABE] POSITION MACRO BUILD");
+    Echo("[ABE] NATIVE MA3 MACRO ENGINE");
+    Echo("[ABE] DOWN / MID / UP / FAN IN / FAN OUT");
+    Echo("[ABE] ================================");
+
+    let created = 0;
+    let failed = 0;
+
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.fixtures.length === 0) continue;
+
+        if (BuildAndCreatePositionMacro(zone.zone)) {
+            created++;
+        }
+        else {
+            failed++;
+        }
+    }
+
+    Cmd("ClearAll");
+    Echo("[ABE] POSITION MACRO BUILD COMPLETE -> created=" + String(created) + " failed=" + String(failed));
+}
+
 function TestReferencePresetDataDump(): void {
     Echo("[ABE] ================================");
     Echo("[ABE] REFERENCE PRESET RAW DUMP TEST");
@@ -240,6 +267,10 @@ function Main(displayHandle: any, args: any): void {
     }
     if (dbg === "8") {
         TestNativeFanPositionBuildExecute(discovery);
+        return;
+    }
+    if (dbg === "9") {
+        TestPositionMacroBuild(discovery);
         return;
     }
 
