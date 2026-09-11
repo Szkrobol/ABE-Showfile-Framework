@@ -14,7 +14,34 @@ export interface ABEPositionCaptureStep extends ABEPresetCaptureStep { key: stri
 function CreateTarget(key: string, name: string, mode: ABEPositionMode, align: ABEPositionAlign, requiresUserRange: boolean): ABEPositionTarget { return { key, name, mode, align, requiresUserRange }; }
 function EscapeCommandString(value: string): string { let result = ""; for (let i = 0; i < value.length; i++) { const character = value.charAt(i); if (character === "\\") result += "\\\\"; else if (character === '"') result += '\\"'; else result += character; } return result; }
 function FormatNumber(value: number): string { return String(Math.round(value * 1000) / 1000); }
-function BuildFixtureSelection(fixtures: { fixtureNumber: number }[]): string { let result = ""; for (let i = 0; i < fixtures.length; i++) { if (i > 0) result += " + "; result += String(fixtures[i].fixtureNumber); } return "Fixture " + result; }
+
+/**
+ * Build a fixture selection in the same form as the proven manual MA3 test.
+ * Using Thru for a contiguous fixture block avoids relying on the parser's
+ * handling of a long chain of '+' selection expressions.
+ */
+function BuildFixtureSelection(fixtures: { fixtureNumber: number }[]): string {
+    if (fixtures.length === 0) return "Fixture";
+
+    let contiguous = true;
+    for (let i = 1; i < fixtures.length; i++) {
+        if (fixtures[i].fixtureNumber !== fixtures[i - 1].fixtureNumber + 1) {
+            contiguous = false;
+            break;
+        }
+    }
+
+    if (contiguous && fixtures.length > 1) {
+        return "Fixture " + String(fixtures[0].fixtureNumber) + " Thru " + String(fixtures[fixtures.length - 1].fixtureNumber);
+    }
+
+    let result = "Fixture ";
+    for (let i = 0; i < fixtures.length; i++) {
+        if (i > 0) result += " + ";
+        result += String(fixtures[i].fixtureNumber);
+    }
+    return result;
+}
 
 export function GetPositionTargets(): ABEPositionTarget[] { return [
     CreateTarget("DOWN", "DOWN", "ABSOLUTE", "OFF", true),
@@ -50,9 +77,7 @@ function GetReferencePresetName(key: string): string | null {
 /**
  * Build a reference-based position preset using MA3 itself as the position engine.
  * The reference preset is applied to the complete fixture selection and is then
- * stored. This deliberately avoids decoding GetPresetData(), because MA3's raw
- * channel representation is not a reliable source for reproducing the visible
- * position preset values.
+ * stored. No PAN/TILT values are calculated or decoded here.
  */
 export function BuildReferencePositionCaptureStep(fixtures: ABEFixture[], definition: ABEPresetDefinition, presetNumber: number, targets: ABEResolvedPosition[]): ABEPositionCaptureStep {
     const referencePreset = GetReferencePresetName(definition.key);
