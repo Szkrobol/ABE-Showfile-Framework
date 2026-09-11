@@ -3074,6 +3074,30 @@ local function GetPatchZoneName(id)
     end
     return GetPatchedFixtureName(grouping)
 end
+local function HasPatchZone(id)
+    local context = GetPatchContext()
+    if context == nil then
+        return false
+    end
+    return FindGroupingFixture(context.fixtures, id * 1000) ~= nil
+end
+local function GetHighestPatchZoneId()
+    local context = GetPatchContext()
+    if context == nil then
+        return 0
+    end
+    local highest = 0
+    do
+        local id = MinZoneId
+        while id <= MaxZoneId do
+            if FindGroupingFixture(context.fixtures, id * 1000) ~= nil then
+                highest = id
+            end
+            id = id + 1
+        end
+    end
+    return highest
+end
 local function GetStoredZoneOverride(id)
     local key = "Z" .. __TS__StringPadStart(
         tostring(id),
@@ -3117,11 +3141,13 @@ local function GetStoredZoneCount()
     return value
 end
 function ____exports.LoadZones()
-    local zoneCount = GetStoredZoneCount()
+    local storedZoneCount = GetStoredZoneCount()
+    local highestPatchZoneId = GetHighestPatchZoneId()
+    local effectiveZoneCount = math.max(storedZoneCount, highestPatchZoneId)
     local zones = {}
     do
         local id = MinZoneId
-        while id <= zoneCount do
+        while id <= effectiveZoneCount do
             zones[#zones + 1] = CreateZone(
                 id,
                 GetZoneName(id)
@@ -3156,11 +3182,13 @@ function ____exports.ResetZoneName(zone)
     )
 end
 function ____exports.AddZone()
-    local currentZones = ____exports.LoadZones()
-    if #currentZones >= MaxZoneId then
+    local storedZoneCount = GetStoredZoneCount()
+    local highestPatchZoneId = GetHighestPatchZoneId()
+    local currentHighest = math.max(storedZoneCount, highestPatchZoneId)
+    if currentHighest >= MaxZoneId then
         return nil
     end
-    local newId = #currentZones + 1
+    local newId = currentHighest + 1
     local newZone = CreateZone(
         newId,
         GetZoneName(newId)
@@ -3176,23 +3204,26 @@ function ____exports.AddZone()
     return newZone
 end
 function ____exports.RemoveLastZone()
-    local currentZones = ____exports.LoadZones()
-    if #currentZones <= MinZoneId then
+    local storedZoneCount = GetStoredZoneCount()
+    if storedZoneCount <= MinZoneId then
         return false
     end
-    local removedZone = currentZones[#currentZones]
-    local newCount = removedZone.id - 1
+    local removedId = storedZoneCount
     local result = SetVar(
         GlobalVars(),
         ZoneCountVariable,
-        newCount
+        removedId - 1
     )
     if not result then
         return false
     end
     DelVar(
         GlobalVars(),
-        ZoneOverridePrefix .. removedZone.key
+        (ZoneOverridePrefix .. "Z") .. __TS__StringPadStart(
+            tostring(removedId),
+            2,
+            "0"
+        )
     )
     return true
 end
@@ -3215,17 +3246,184 @@ function ____exports.GetMaxZoneId()
 end
 return ____exports
  end,
-["ABE_Showfile.Core.Logger"] = function(...) 
+["ABE_Showfile.Fixtures.Types"] = function(...) 
 local ____exports = {}
-function ____exports.Log(message)
-    Echo("[ABE] " .. message)
+function ____exports.CreateEmptyCapabilities()
+    return {
+        dimmer = false,
+        pan = false,
+        tilt = false,
+        color = false,
+        zoom = false,
+        focus = false,
+        gobo1 = false,
+        gobo2 = false,
+        prism = false,
+        frost = false,
+        strobe = false
+    }
 end
-function ____exports.LogSeparator()
-    Echo("--------------------------------")
+function ____exports.MergeCapabilities(target, source)
+    return {
+        dimmer = target.dimmer or source.dimmer,
+        pan = target.pan or source.pan,
+        tilt = target.tilt or source.tilt,
+        color = target.color or source.color,
+        zoom = target.zoom or source.zoom,
+        focus = target.focus or source.focus,
+        gobo1 = target.gobo1 or source.gobo1,
+        gobo2 = target.gobo2 or source.gobo2,
+        prism = target.prism or source.prism,
+        frost = target.frost or source.frost,
+        strobe = target.strobe or source.strobe
+    }
 end
 return ____exports
  end,
-["ABE_Showfile.Core.Numbers"] = function(...) 
+["ABE_Showfile.Fixtures.Capabilities"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__StringTrim = ____lualib.__TS__StringTrim
+local __TS__ArrayIsArray = ____lualib.__TS__ArrayIsArray
+local ____exports = {}
+local ____Types = require("ABE_Showfile.Fixtures.Types")
+local CreateEmptyCapabilities = ____Types.CreateEmptyCapabilities
+local function ContainsAttribute(source, tokens)
+    local lower = string.lower(source)
+    do
+        local i = 0
+        while i < #tokens do
+            if (string.find(lower, tokens[i + 1], nil, true) or 0) - 1 >= 0 then
+                return true
+            end
+            i = i + 1
+        end
+    end
+    return false
+end
+function ____exports.ApplyAttributeName(caps, name)
+    if ContainsAttribute(name, {"dimmer"}) then
+        caps.dimmer = true
+        return
+    end
+    if ContainsAttribute(name, {"pan"}) then
+        caps.pan = true
+        return
+    end
+    if ContainsAttribute(name, {"tilt"}) then
+        caps.tilt = true
+        return
+    end
+    if ContainsAttribute(name, {"colorrgb", "cto", "color"}) then
+        caps.color = true
+        return
+    end
+    if ContainsAttribute(name, {"zoom"}) then
+        caps.zoom = true
+        return
+    end
+    if ContainsAttribute(name, {"focus"}) then
+        caps.focus = true
+        return
+    end
+    if ContainsAttribute(name, {"gobo1"}) then
+        caps.gobo1 = true
+        return
+    end
+    if ContainsAttribute(name, {"gobo2"}) then
+        caps.gobo2 = true
+        return
+    end
+    if ContainsAttribute(name, {"prism"}) then
+        caps.prism = true
+        return
+    end
+    if ContainsAttribute(name, {"frost"}) then
+        caps.frost = true
+        return
+    end
+    if ContainsAttribute(name, {"shutter", "strobe", "stro"}) then
+        caps.strobe = true
+        return
+    end
+end
+local function GetUIChannelAttributeName(channel)
+    if channel == nil then
+        return nil
+    end
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local subAttr = channel.SUBATTRIBUTE
+            if type(subAttr) == "string" and #__TS__StringTrim(subAttr) > 0 then
+                return true, __TS__StringTrim(subAttr)
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local index = channel.INDEX
+            if type(index) == "number" then
+                local attribute = GetAttributeByUIChannel(index - 1)
+                local attributeName = attribute and attribute.name
+                if type(attributeName) == "string" and #__TS__StringTrim(attributeName) > 0 then
+                    return true, __TS__StringTrim(attributeName)
+                end
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return nil
+end
+local function DetectFromChannels(channels, caps)
+    local checked = 0
+    do
+        local i = 0
+        while i < #channels do
+            do
+                local channel = channels[i + 1]
+                local name = GetUIChannelAttributeName(channel)
+                if name == nil then
+                    goto __continue27
+                end
+                checked = checked + 1
+                ____exports.ApplyAttributeName(caps, name)
+            end
+            ::__continue27::
+            i = i + 1
+        end
+    end
+    return checked
+end
+function ____exports.DetectCapabilities(fixture)
+    local caps = CreateEmptyCapabilities()
+    if fixture == nil then
+        return {caps = caps, channels = 0}
+    end
+    local channels = {}
+    do
+        local function ____catch(err)
+            channels = {}
+        end
+        local ____try, ____hasReturned = pcall(function()
+            local returned = GetUIChannels(fixture, true)
+            if __TS__ArrayIsArray(returned) then
+                channels = returned
+            end
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    local checked = DetectFromChannels(channels, caps)
+    return {caps = caps, channels = checked}
+end
+return ____exports
+ end,
+["ABE_Showfile.Fixtures.Numbers"] = function(...) 
 local ____lualib = require("lualib_bundle")
 local __TS__NumberIsInteger = ____lualib.__TS__NumberIsInteger
 local Error = ____lualib.Error
@@ -3236,39 +3434,580 @@ local TypeError = ____lualib.TypeError
 local URIError = ____lualib.URIError
 local __TS__New = ____lualib.__TS__New
 local ____exports = {}
-function ____exports.GetZoneNumber(zone, offset)
+function ____exports.GetGroupingFixtureNumber(zone)
+    return zone.start
+end
+function ____exports.GetFixtureNumber(zone, offset)
     if not __TS__NumberIsInteger(offset) then
         error(
-            __TS__New(Error, "[ABE] Number offset must be an integer."),
+            __TS__New(Error, "[ABE] Fixture offset must be an integer."),
             0
         )
     end
-    local number = zone.start + offset
-    if number < zone.start or number > zone["end"] then
+    if offset < 1 or offset > 999 then
         error(
-            __TS__New(
-                Error,
-                (((((("[ABE] Number " .. tostring(number)) .. " is outside zone ") .. zone.key) .. " range ") .. tostring(zone.start)) .. "-") .. tostring(zone["end"])
-            ),
+            __TS__New(Error, "[ABE] Fixture offset must be between 1 and 999."),
             0
         )
     end
-    return number
+    return zone.start + offset
 end
-function ____exports.IsZoneNumber(zone, number)
-    return __TS__NumberIsInteger(number) and number >= zone.start and number <= zone["end"]
+function ____exports.IsGroupingFixture(zone, number)
+    return number == zone.start
 end
-function ____exports.GetZoneOffset(zone, number)
-    if not ____exports.IsZoneNumber(zone, number) then
+function ____exports.IsFixture(zone, number)
+    return __TS__NumberIsInteger(number) and number > zone.start and number <= zone["end"]
+end
+function ____exports.GetFixtureOffset(zone, number)
+    if not ____exports.IsFixture(zone, number) then
         error(
             __TS__New(
                 Error,
-                ((("[ABE] Number " .. tostring(number)) .. " does not belong to zone ") .. zone.key) .. "."
+                ((("[ABE] Number " .. tostring(number)) .. " is not a fixture in ") .. zone.key) .. "."
             ),
             0
         )
     end
     return number - zone.start
+end
+return ____exports
+ end,
+["ABE_Showfile.Fixtures.Validation"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__StringTrim = ____lualib.__TS__StringTrim
+local ____exports = {}
+local function AddIssue(issues, severity, zone, message)
+    issues[#issues + 1] = {severity = severity, zoneId = zone.zone.id, zoneKey = zone.zone.key, message = message}
+end
+local function ValidateGrouping(zone, issues)
+    local expectedNumber = zone.zone.start
+    if zone.grouping == nil then
+        AddIssue(
+            issues,
+            "ERROR",
+            zone,
+            ("Grouping " .. tostring(expectedNumber)) .. " not found."
+        )
+        return
+    end
+    if zone.grouping.number ~= expectedNumber then
+        AddIssue(
+            issues,
+            "ERROR",
+            zone,
+            ((("Grouping has number " .. tostring(zone.grouping.number)) .. ", expected ") .. tostring(expectedNumber)) .. "."
+        )
+    end
+end
+local function ValidateFixture(zone, fixture, issues)
+    local number = fixture.number
+    if number <= zone.zone.start then
+        AddIssue(
+            issues,
+            "ERROR",
+            zone,
+            ("Fixture " .. tostring(number)) .. " is inside the reserved grouping slot."
+        )
+        return
+    end
+    if number > zone.zone["end"] then
+        AddIssue(
+            issues,
+            "ERROR",
+            zone,
+            ((((("Fixture " .. tostring(number)) .. " is outside zone range ") .. tostring(zone.zone.start)) .. "-") .. tostring(zone.zone["end"])) .. "."
+        )
+        return
+    end
+    if fixture.parentNumber ~= zone.zone.start then
+        AddIssue(
+            issues,
+            "WARNING",
+            zone,
+            ((((("Fixture " .. tostring(number)) .. " has parent ") .. tostring(fixture.parentNumber)) .. ", expected ") .. tostring(zone.zone.start)) .. "."
+        )
+    end
+    if #__TS__StringTrim(fixture.name) == 0 then
+        AddIssue(
+            issues,
+            "WARNING",
+            zone,
+            ("Fixture " .. tostring(number)) .. " has an empty name."
+        )
+    end
+end
+local function ValidateDuplicateNumbers(zone, issues)
+    local numbers = {}
+    do
+        local i = 0
+        while i < #zone.fixtures do
+            local fixture = zone.fixtures[i + 1]
+            local number = fixture.number
+            do
+                local j = 0
+                while j < #numbers do
+                    if numbers[j + 1] == number then
+                        AddIssue(
+                            issues,
+                            "ERROR",
+                            zone,
+                            ("Duplicate fixture number " .. tostring(number)) .. "."
+                        )
+                        break
+                    end
+                    j = j + 1
+                end
+            end
+            numbers[#numbers + 1] = number
+            i = i + 1
+        end
+    end
+end
+local function ValidateZone(zone, issues)
+    ValidateGrouping(zone, issues)
+    do
+        local i = 0
+        while i < #zone.fixtures do
+            ValidateFixture(zone, zone.fixtures[i + 1], issues)
+            i = i + 1
+        end
+    end
+    ValidateDuplicateNumbers(zone, issues)
+end
+function ____exports.ValidateDiscovery(discovery)
+    local issues = {}
+    do
+        local i = 0
+        while i < #discovery.zones do
+            ValidateZone(discovery.zones[i + 1], issues)
+            i = i + 1
+        end
+    end
+    return {valid = #issues == 0, issues = issues}
+end
+function ____exports.DebugValidation(result)
+    Echo("[ABE] ================================")
+    Echo("[ABE] VALIDATION")
+    Echo("[ABE] ================================")
+    if #result.issues == 0 then
+        Echo("[ABE] PATCH VALIDATION: OK")
+        Echo("[ABE] No validation issues found.")
+        Echo("[ABE] ================================")
+        Echo("[ABE] VALIDATION COMPLETE")
+        Echo("[ABE] ================================")
+        return
+    end
+    do
+        local i = 0
+        while i < #result.issues do
+            local issue = result.issues[i + 1]
+            Echo((((("[ABE] " .. issue.severity) .. " ") .. issue.zoneKey) .. ": ") .. issue.message)
+            i = i + 1
+        end
+    end
+    Echo("[ABE] Validation issues: " .. tostring(#result.issues))
+    Echo("[ABE] ================================")
+    Echo("[ABE] VALIDATION COMPLETE")
+    Echo("[ABE] ================================")
+end
+return ____exports
+ end,
+["ABE_Showfile.Fixtures.Discovery"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__NumberIsInteger = ____lualib.__TS__NumberIsInteger
+local __TS__StringSplit = ____lualib.__TS__StringSplit
+local ____exports = {}
+local ____Zones = require("ABE_Showfile.Core.Zones")
+local LoadZones = ____Zones.LoadZones
+local ____Capabilities = require("ABE_Showfile.Fixtures.Capabilities")
+local DetectCapabilities = ____Capabilities.DetectCapabilities
+local ____Numbers = require("ABE_Showfile.Fixtures.Numbers")
+local GetGroupingFixtureNumber = ____Numbers.GetGroupingFixtureNumber
+local ____Patch = require("ABE_Showfile.Fixtures.Patch")
+local GetPatchContext = ____Patch.GetPatchContext
+local FindGroupingFixture = ____Patch.FindGroupingFixture
+local GetPatchedFixtureNumber = ____Patch.GetPatchedFixtureNumber
+local GetPatchedFixtureName = ____Patch.GetPatchedFixtureName
+local GetObjectChildren = ____Patch.GetObjectChildren
+local GetPatchFixtures = ____Patch.GetPatchFixtures
+local ____Validation = require("ABE_Showfile.Fixtures.Validation")
+local ValidateDiscovery = ____Validation.ValidateDiscovery
+local DebugValidation = ____Validation.DebugValidation
+local function CreateGroupingModel(zone)
+    return {
+        number = GetGroupingFixtureNumber(zone),
+        name = zone.name,
+        zone = zone
+    }
+end
+local function ReadPositionValue(fixtureHandle, property)
+    do
+        local function ____catch(err)
+            return true, nil
+        end
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local getter = fixtureHandle.Get
+            if type(getter) ~= "function" then
+                return true, nil
+            end
+            local value = getter.call(fixtureHandle, property)
+            if type(value) == "number" then
+                return true, value
+            end
+            if type(value) == "string" then
+                local parsed = tonumber(value)
+                if type(parsed) == "number" then
+                    return true, parsed
+                end
+            end
+        end)
+        if not ____try then
+            ____hasReturned, ____returnValue = ____catch(____hasReturned)
+        end
+        if ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return nil
+end
+local function BuildFixturePosition(fixtureHandle)
+    local x = ReadPositionValue(fixtureHandle, "Pos X")
+    local y = ReadPositionValue(fixtureHandle, "Pos Y")
+    local z = ReadPositionValue(fixtureHandle, "Pos Z")
+    local rotX = ReadPositionValue(fixtureHandle, "Rot X")
+    local rotY = ReadPositionValue(fixtureHandle, "Rot Y")
+    local rotZ = ReadPositionValue(fixtureHandle, "Rot Z")
+    return {
+        x = x,
+        y = y,
+        z = z,
+        rotX = rotX,
+        rotY = rotY,
+        rotZ = rotZ,
+        available = x ~= nil or y ~= nil or z ~= nil or rotX ~= nil or rotY ~= nil or rotZ ~= nil
+    }
+end
+local function BuildSubfixtures(fixtureHandle, number)
+    local subfixtures = {}
+    local cell = 0
+    local function WalkChildren(parent, parentAddress, depth)
+        local children = GetObjectChildren(parent)
+        do
+            local i = 0
+            while i < #children do
+                do
+                    local child = children[i + 1]
+                    if child == nil or child == nil then
+                        goto __continue14
+                    end
+                    local childNo = nil
+                    do
+                        local function ____catch(err)
+                            childNo = nil
+                        end
+                        local ____try, ____hasReturned = pcall(function()
+                            local rawNo = child.no
+                            if type(rawNo) == "number" and __TS__NumberIsInteger(rawNo) then
+                                childNo = rawNo
+                            end
+                        end)
+                        if not ____try then
+                            ____catch(____hasReturned)
+                        end
+                    end
+                    if childNo == nil then
+                        goto __continue14
+                    end
+                    local address = (parentAddress .. ".") .. tostring(childNo)
+                    local childChildren = GetObjectChildren(child)
+                    local isLeaf = #childChildren == 0
+                    cell = cell + 1
+                    subfixtures[#subfixtures + 1] = {
+                        cell = cell,
+                        parentNumber = number,
+                        address = address,
+                        depth = depth,
+                        isLeaf = isLeaf
+                    }
+                    WalkChildren(child, address, depth + 1)
+                end
+                ::__continue14::
+                i = i + 1
+            end
+        end
+    end
+    WalkChildren(
+        fixtureHandle,
+        tostring(number),
+        1
+    )
+    if #subfixtures == 0 then
+        subfixtures[#subfixtures + 1] = {
+            cell = 1,
+            parentNumber = number,
+            address = tostring(number),
+            depth = 0,
+            isLeaf = true
+        }
+    end
+    return subfixtures
+end
+local function BuildFixtureProfile(number, subfixtures)
+    local leafCount = 0
+    local maxDepth = 0
+    local hierarchical = false
+    local leafAddresses = {}
+    local domainMap = {}
+    do
+        local i = 0
+        while i < #subfixtures do
+            do
+                local sub = subfixtures[i + 1]
+                if sub.depth > maxDepth then
+                    maxDepth = sub.depth
+                end
+                if not sub.isLeaf then
+                    goto __continue23
+                end
+                leafCount = leafCount + 1
+                leafAddresses[#leafAddresses + 1] = sub.address
+                local parts = __TS__StringSplit(sub.address, ".")
+                local key = #parts > 2 and parts[2] or "ROOT"
+                if #parts > 2 then
+                    hierarchical = true
+                end
+                local domain = nil
+                do
+                    local d = 0
+                    while d < #domainMap do
+                        if domainMap[d + 1].key == key then
+                            domain = domainMap[d + 1]
+                        end
+                        d = d + 1
+                    end
+                end
+                if domain == nil then
+                    domain = {
+                        key = key,
+                        masterAddress = key == "ROOT" and tostring(number) or (tostring(number) .. ".") .. key,
+                        leafAddresses = {}
+                    }
+                    domainMap[#domainMap + 1] = domain
+                end
+                local ____domain_leafAddresses_0 = domain.leafAddresses
+                ____domain_leafAddresses_0[#____domain_leafAddresses_0 + 1] = sub.address
+            end
+            ::__continue23::
+            i = i + 1
+        end
+    end
+    local domains = {}
+    local domainKeys = {}
+    do
+        local i = 0
+        while i < #domainMap do
+            local domain = domainMap[i + 1]
+            domainKeys[#domainKeys + 1] = domain.key
+            domains[#domains + 1] = {key = domain.key, masterAddress = domain.masterAddress, leafAddresses = domain.leafAddresses, leafCount = #domain.leafAddresses}
+            i = i + 1
+        end
+    end
+    return {
+        multiInstance = #subfixtures > 1,
+        hierarchical = hierarchical,
+        leafCount = leafCount,
+        maxDepth = maxDepth,
+        domainKeys = domainKeys,
+        domains = domains,
+        leafAddresses = leafAddresses
+    }
+end
+function ____exports.IsFixtureMultiInstance(fixture)
+    return fixture.profile.multiInstance
+end
+function ____exports.IsFixtureHierarchical(fixture)
+    return fixture.profile.hierarchical
+end
+function ____exports.GetFixtureDomainKeys(fixture)
+    return fixture.profile.domainKeys
+end
+local function DiscoverFixture(zone, fixtureHandle)
+    local number = GetPatchedFixtureNumber(fixtureHandle)
+    if number == nil then
+        Echo("[ABE] Fixture without valid number")
+        return nil
+    end
+    if number <= zone.start or number > zone["end"] then
+        return nil
+    end
+    local name = GetPatchedFixtureName(fixtureHandle)
+    if name == nil then
+        Echo(("[ABE] Fixture " .. tostring(number)) .. " has no valid name")
+        return nil
+    end
+    local subfixtures = BuildSubfixtures(fixtureHandle, number)
+    local capability = DetectCapabilities(fixtureHandle)
+    local profile = BuildFixtureProfile(number, subfixtures)
+    local position = BuildFixturePosition(fixtureHandle)
+    return {
+        number = number,
+        name = name,
+        zone = zone,
+        parentNumber = GetGroupingFixtureNumber(zone),
+        subfixtures = subfixtures,
+        subfixtureCount = #subfixtures,
+        capabilities = capability.caps,
+        channelCount = capability.channels,
+        profile = profile,
+        position = position
+    }
+end
+local function DiscoverZone(fixturesHandle, zone)
+    local groupingNumber = GetGroupingFixtureNumber(zone)
+    local groupingHandle = FindGroupingFixture(fixturesHandle, groupingNumber)
+    if groupingHandle == nil then
+        Echo(((((("[ABE] Grouping not found: " .. zone.key) .. " ") .. zone.name) .. " [") .. tostring(groupingNumber)) .. "]")
+        return {zone = zone, grouping = nil, fixtures = {}}
+    end
+    local grouping = CreateGroupingModel(zone)
+    Echo((("[ABE] " .. zone.key) .. " grouping: ") .. tostring(groupingHandle))
+    local children = GetObjectChildren(groupingHandle)
+    local discoveredFixtures = {}
+    do
+        local i = 0
+        while i < #children do
+            do
+                local fixture = DiscoverFixture(zone, children[i + 1])
+                if fixture == nil then
+                    goto __continue43
+                end
+                discoveredFixtures[#discoveredFixtures + 1] = fixture
+                Echo(((((((((((((("[ABE] " .. zone.key) .. " fixture: ") .. tostring(fixture.number)) .. " ") .. fixture.name) .. " (") .. tostring(fixture.subfixtureCount)) .. " cells, depth=") .. tostring(fixture.profile.maxDepth)) .. ", domains=") .. tostring(#fixture.profile.domainKeys)) .. ", 3D=") .. tostring(fixture.position.available)) .. ")")
+            end
+            ::__continue43::
+            i = i + 1
+        end
+    end
+    return {zone = zone, grouping = grouping, fixtures = discoveredFixtures}
+end
+function ____exports.GetZoneSubfixtureCount(zone)
+    local count = 0
+    do
+        local i = 0
+        while i < #zone.fixtures do
+            count = count + zone.fixtures[i + 1].subfixtureCount
+            i = i + 1
+        end
+    end
+    return count
+end
+function ____exports.DebugSubfixtures()
+    local context = GetPatchContext()
+    if context == nil then
+        Echo("[ABE] DEBUG subfixture probe failed: patch unavailable")
+        return
+    end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] RAW SUBFIXTURE HIERARCHY")
+    Echo("[ABE] =======================================")
+    local fixtures = GetPatchFixtures(context.fixtures)
+    local inspected = 0
+    local function PrintChildren(parent, parentAddress, depth)
+        local children = GetObjectChildren(parent)
+        do
+            local i = 0
+            while i < #children do
+                do
+                    local child = children[i + 1]
+                    local childNo = GetPatchedFixtureNumber(child)
+                    if childNo == nil then
+                        goto __continue52
+                    end
+                    local address = (parentAddress .. ".") .. tostring(childNo)
+                    local childName = GetPatchedFixtureName(child)
+                    local grandchildren = GetObjectChildren(child)
+                    Echo(((((("[ABE] " .. address) .. (childName ~= nil and " " .. childName or "")) .. " ") .. (#grandchildren == 0 and "[LEAF]" or "[NODE]")) .. " depth=") .. tostring(depth))
+                    PrintChildren(child, address, depth + 1)
+                end
+                ::__continue52::
+                i = i + 1
+            end
+        end
+    end
+    do
+        local i = 0
+        while i < #fixtures do
+            do
+                local fixture = fixtures[i + 1]
+                local number = GetPatchedFixtureNumber(fixture)
+                if number == nil then
+                    goto __continue55
+                end
+                local children = GetObjectChildren(fixture)
+                if #children == 0 then
+                    goto __continue55
+                end
+                local name = GetPatchedFixtureName(fixture)
+                Echo(((("[ABE] FIXTURE " .. tostring(number)) .. (name ~= nil and " " .. name or "")) .. " children=") .. tostring(#children))
+                PrintChildren(
+                    fixture,
+                    tostring(number),
+                    1
+                )
+                inspected = inspected + 1
+            end
+            ::__continue55::
+            i = i + 1
+        end
+    end
+    Echo(("[ABE] RAW HIERARCHY COMPLETE: " .. tostring(inspected)) .. " multi-instance fixtures")
+    Echo("[ABE] =======================================")
+end
+function ____exports.DiscoverPatch()
+    Echo("[ABE] =======================================")
+    Echo("[ABE] DISCOVERY")
+    Echo("[ABE] =======================================")
+    local context = GetPatchContext()
+    if context == nil then
+        Echo("[ABE] DISCOVERY FAILED: patch context unavailable")
+        return nil
+    end
+    local zones = LoadZones()
+    local discoveredZones = {}
+    local totalSubfixtures = 0
+    do
+        local i = 0
+        while i < #zones do
+            local discoveredZone = DiscoverZone(context.fixtures, zones[i + 1])
+            discoveredZones[#discoveredZones + 1] = discoveredZone
+            do
+                local f = 0
+                while f < #discoveredZone.fixtures do
+                    totalSubfixtures = totalSubfixtures + discoveredZone.fixtures[f + 1].subfixtureCount
+                    f = f + 1
+                end
+            end
+            i = i + 1
+        end
+    end
+    local result = {zones = discoveredZones, totalSubfixtures = totalSubfixtures}
+    local validation = ValidateDiscovery(result)
+    DebugValidation(validation)
+    if not validation.valid then
+        Echo("[ABE] PATCH VALIDATION: FAILED")
+        return nil
+    end
+    Echo("[ABE] PATCH VALIDATION: OK")
+    Echo("[ABE] DISCOVERY COMPLETE")
+    do
+        local i = 0
+        while i < #discoveredZones do
+            local zone = discoveredZones[i + 1]
+            Echo(((((((("[ABE] " .. zone.zone.key) .. " ") .. zone.zone.name) .. " -> ") .. tostring(#zone.fixtures)) .. " fixtures / ") .. tostring(____exports.GetZoneSubfixtureCount(zone))) .. " cells")
+            i = i + 1
+        end
+    end
+    return result
 end
 return ____exports
  end,
@@ -3547,41 +4286,2824 @@ function ____exports.SetupConfigCallbacks(____table, component)
 end
 return ____exports
  end,
-["ABE_Showfile.Fixtures.Types"] = function(...) 
+["ABE_Showfile.Groups.Types"] = function(...) 
 local ____exports = {}
-function ____exports.CreateEmptyCapabilities()
+return ____exports
+ end,
+["ABE_Showfile.Groups.Numbers"] = function(...) 
+local ____exports = {}
+____exports.GROUP_ROLE_ALL = 0
+____exports.GROUP_ROLE_GRID = 1
+____exports.GROUP_ROLE_LINEAR = 2
+____exports.GROUP_ROLE_MASTER = 3
+____exports.GROUP_ROLE_ODD = 4
+____exports.GROUP_ROLE_EVEN = 5
+____exports.GROUP_ROLE_FIX_ODD = 6
+____exports.GROUP_ROLE_FIX_EVEN = 7
+____exports.GROUP_DOMAIN_START = 10
+____exports.GROUP_DOMAIN_STRIDE = 3
+____exports.GROUP_DOMAIN_ODDEVEN_START = 20
+____exports.GROUP_DOMAIN_ODDEVEN_STRIDE = 2
+____exports.GROUP_POSITION_START = 100
+function ____exports.GetZoneGroupNumber(zone, roleOffset)
+    return zone.start + roleOffset
+end
+function ____exports.GetDomainGroupNumber(zone, domainIndex, roleOffset)
+    if roleOffset == nil then
+        roleOffset = 0
+    end
+    return zone.start + ____exports.GROUP_DOMAIN_START + domainIndex * ____exports.GROUP_DOMAIN_STRIDE + roleOffset
+end
+function ____exports.GetDomainOddEvenGroupNumber(zone, domainIndex, roleOffset)
+    if roleOffset == nil then
+        roleOffset = 0
+    end
+    return zone.start + ____exports.GROUP_DOMAIN_ODDEVEN_START + domainIndex * ____exports.GROUP_DOMAIN_ODDEVEN_STRIDE + roleOffset
+end
+function ____exports.GetPositionGroupNumber(zone, positionGroupIndex)
+    return zone.start + ____exports.GROUP_POSITION_START + positionGroupIndex
+end
+return ____exports
+ end,
+["ABE_Showfile.Groups.PositionGroups"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__StringCharAt = ____lualib.__TS__StringCharAt
+local ____exports = {}
+local ____Numbers = require("ABE_Showfile.Groups.Numbers")
+local GetPositionGroupNumber = ____Numbers.GetPositionGroupNumber
+local function EscapeCommandString(value)
+    local result = ""
+    do
+        local i = 0
+        while i < #value do
+            local character = __TS__StringCharAt(value, i)
+            if character == "\\" then
+                result = result .. "\\\\"
+            elseif character == "\"" then
+                result = result .. "\\\""
+            else
+                result = result .. character
+            end
+            i = i + 1
+        end
+    end
+    return result
+end
+local function GetFixtureNumbersFromZone(zone, requested)
+    local result = {}
+    do
+        local i = 0
+        while i < #requested do
+            do
+                local f = 0
+                while f < #zone.fixtures do
+                    if zone.fixtures[f + 1].number == requested[i + 1] then
+                        result[#result + 1] = zone.fixtures[f + 1]
+                        break
+                    end
+                    f = f + 1
+                end
+            end
+            i = i + 1
+        end
+    end
+    return result
+end
+local function BuildSelection(fixtures)
+    local parts = {}
+    do
+        local i = 0
+        while i < #fixtures do
+            parts[#parts + 1] = tostring(fixtures[i + 1].number)
+            i = i + 1
+        end
+    end
+    if #parts == 0 then
+        return ""
+    end
+    return "Fixture " .. table.concat(parts, " + ")
+end
+local function StorePositionGroup(zone, entry, fixtures)
+    if not entry.enabled or #fixtures == 0 then
+        return nil
+    end
+    local number = GetPositionGroupNumber(zone, entry.index)
+    local group = {
+        number = number,
+        name = entry.name,
+        zone = zone,
+        fixtures = fixtures,
+        role = "POSITION",
+        positionGroupIndex = entry.index
+    }
+    local selection = BuildSelection(fixtures)
+    if #selection == 0 then
+        return nil
+    end
+    Echo((((("[ABE] Building position group " .. tostring(number)) .. " ") .. group.name) .. " -> ") .. selection)
+    Cmd("ClearAll")
+    Cmd(selection)
+    Cmd(((("Store Group " .. tostring(number)) .. " \"") .. EscapeCommandString(group.name)) .. "\" /Overwrite")
+    Cmd("ClearAll")
+    return group
+end
+function ____exports.BuildPositionGroups(discovery, entries)
+    local groups = {}
+    do
+        local z = 0
+        while z < #discovery.zones do
+            local discoveredZone = discovery.zones[z + 1]
+            local zoneEntries = {}
+            do
+                local i = 0
+                while i < #entries do
+                    if entries[i + 1].zoneId == discoveredZone.zone.id then
+                        zoneEntries[#zoneEntries + 1] = entries[i + 1]
+                    end
+                    i = i + 1
+                end
+            end
+            do
+                local i = 0
+                while i < #zoneEntries do
+                    local entry = zoneEntries[i + 1]
+                    local fixtures = GetFixtureNumbersFromZone(discoveredZone, entry.fixtureNumbers)
+                    local group = StorePositionGroup(discoveredZone.zone, entry, fixtures)
+                    if group ~= nil then
+                        groups[#groups + 1] = group
+                    end
+                    i = i + 1
+                end
+            end
+            z = z + 1
+        end
+    end
+    return groups
+end
+function ____exports.GetPositionGroupsForZone(entries, zoneId)
+    local result = {}
+    do
+        local i = 0
+        while i < #entries do
+            if entries[i + 1].zoneId == zoneId then
+                result[#result + 1] = entries[i + 1]
+            end
+            i = i + 1
+        end
+    end
+    return result
+end
+return ____exports
+ end,
+["ABE_Showfile.Groups.Config"] = function(...) 
+local ____exports = {}
+local activeConfig = nil
+function ____exports.SetGroupBuildConfig(config)
+    activeConfig = config
+end
+function ____exports.GetGroupBuildConfig()
+    return activeConfig
+end
+function ____exports.GetGroupConfigKey(zoneId, role, domain)
+    if domain ~= nil then
+        return (((tostring(zoneId) .. ":") .. role) .. ":") .. tostring(domain)
+    end
+    return (tostring(zoneId) .. ":") .. role
+end
+function ____exports.IsGroupEnabled(zoneId, role, domain)
+    if activeConfig == nil then
+        return true
+    end
+    local key = ____exports.GetGroupConfigKey(zoneId, role, domain)
+    do
+        local i = 0
+        while i < #activeConfig.entries do
+            if activeConfig.entries[i + 1].key == key then
+                return activeConfig.entries[i + 1].enabled
+            end
+            i = i + 1
+        end
+    end
+    return false
+end
+function ____exports.ResolveGroupName(zoneId, role, fallback, domain)
+    if activeConfig == nil then
+        return fallback
+    end
+    local key = ____exports.GetGroupConfigKey(zoneId, role, domain)
+    do
+        local i = 0
+        while i < #activeConfig.entries do
+            if activeConfig.entries[i + 1].key == key then
+                return activeConfig.entries[i + 1].name
+            end
+            i = i + 1
+        end
+    end
+    return fallback
+end
+function ____exports.CreateDefaultGroupBuildConfig(discovery)
+    local entries = {}
+    local positionGroups = {}
+    local function add(zoneId, role, name, domain)
+        entries[#entries + 1] = {
+            key = ____exports.GetGroupConfigKey(zoneId, role, domain),
+            zoneId = zoneId,
+            role = role,
+            domain = domain,
+            enabled = true,
+            name = name
+        }
+    end
+    local function addPositionGroupSlots(zoneId)
+        do
+            local index = 0
+            while index < 4 do
+                positionGroups[#positionGroups + 1] = {
+                    key = (tostring(zoneId) .. ":POSITION:") .. tostring(index),
+                    zoneId = zoneId,
+                    index = index,
+                    enabled = false,
+                    name = "POSITION " .. tostring(index + 1),
+                    fixtureNumbers = {}
+                }
+                index = index + 1
+            end
+        end
+    end
+    do
+        local i = 0
+        while i < #discovery.zones do
+            do
+                local zone = discovery.zones[i + 1].zone
+                local fixtures = discovery.zones[i + 1].fixtures
+                if #fixtures == 0 then
+                    goto __continue22
+                end
+                local hierarchical = false
+                local domainKeys = {}
+                do
+                    local f = 0
+                    while f < #fixtures do
+                        local profile = fixtures[f + 1].profile
+                        if profile.hierarchical then
+                            hierarchical = true
+                        end
+                        do
+                            local d = 0
+                            while d < #profile.domainKeys do
+                                local key = profile.domainKeys[d + 1]
+                                local exists = false
+                                do
+                                    local x = 0
+                                    while x < #domainKeys do
+                                        if domainKeys[x + 1] == key then
+                                            exists = true
+                                        end
+                                        x = x + 1
+                                    end
+                                end
+                                if not exists then
+                                    domainKeys[#domainKeys + 1] = key
+                                end
+                                d = d + 1
+                            end
+                        end
+                        f = f + 1
+                    end
+                end
+                add(zone.id, "ALL", zone.name .. " ALL")
+                if not hierarchical then
+                    add(zone.id, "GRID", zone.name .. " GRID")
+                    add(zone.id, "LINEAR", zone.name .. " LINEAR")
+                end
+                add(zone.id, "MASTER", zone.name .. " MASTER")
+                add(zone.id, "ODD", zone.name .. " ODD")
+                add(zone.id, "EVEN", zone.name .. " EVEN")
+                add(zone.id, "FIX_ODD", zone.name .. " FIX ODD")
+                add(zone.id, "FIX_EVEN", zone.name .. " FIX EVEN")
+                addPositionGroupSlots(zone.id)
+                do
+                    local d = 0
+                    while d < #domainKeys do
+                        local domain = d + 1
+                        add(
+                            zone.id,
+                            "DOMAIN_MASTER",
+                            ((zone.name .. " DOMAIN ") .. tostring(domain)) .. " MASTER",
+                            domain
+                        )
+                        add(
+                            zone.id,
+                            "GRID",
+                            ((zone.name .. " DOMAIN ") .. tostring(domain)) .. " GRID",
+                            domain
+                        )
+                        add(
+                            zone.id,
+                            "LINEAR",
+                            ((zone.name .. " DOMAIN ") .. tostring(domain)) .. " LINEAR",
+                            domain
+                        )
+                        add(
+                            zone.id,
+                            "ODD",
+                            ((zone.name .. " DOMAIN ") .. tostring(domain)) .. " ODD",
+                            domain
+                        )
+                        add(
+                            zone.id,
+                            "EVEN",
+                            ((zone.name .. " DOMAIN ") .. tostring(domain)) .. " EVEN",
+                            domain
+                        )
+                        d = d + 1
+                    end
+                end
+            end
+            ::__continue22::
+            i = i + 1
+        end
+    end
+    return {entries = entries, positionGroups = positionGroups}
+end
+return ____exports
+ end,
+["ABE_Showfile.Groups.ConfigUI"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__ArrayIndexOf = ____lualib.__TS__ArrayIndexOf
+local __TS__StringSplit = ____lualib.__TS__StringSplit
+local __TS__StringTrim = ____lualib.__TS__StringTrim
+local __TS__Number = ____lualib.__TS__Number
+local __TS__NumberIsNaN = ____lualib.__TS__NumberIsNaN
+local __TS__StringPadStart = ____lualib.__TS__StringPadStart
+local ____exports = {}
+local RoleLabel, UpdateToggle, UpdatePositionToggle, ClearPage, ShowZonePage, ShowZoneSelector, context, signalTable, pluginComponent
+local ____Builder = require("ABE_Showfile.Core.UI.Builder")
+local Append = ____Builder.Append
+local ____Object = require("ABE_Showfile.Core.UI.Object")
+local DeleteObject = ____Object.DeleteObject
+local ____Config = require("ABE_Showfile.Groups.Config")
+local CreateDefaultGroupBuildConfig = ____Config.CreateDefaultGroupBuildConfig
+local SetGroupBuildConfig = ____Config.SetGroupBuildConfig
+function RoleLabel(entry)
+    if entry.domain ~= nil then
+        return (("DOMAIN " .. tostring(entry.domain)) .. "  ") .. entry.role
+    end
+    return entry.role
+end
+function UpdateToggle(index)
+    if context == nil then
+        return
+    end
+    local entry = context.config.entries[index + 1]
+    entry.enabled = not entry.enabled
+    local localIndex = __TS__ArrayIndexOf(context.nameInputIndices, index)
+    if localIndex >= 0 and localIndex < #context.toggleButtons then
+        context.toggleButtons[localIndex + 1].Text = entry.enabled and "ON" or "OFF"
+    end
+end
+function UpdatePositionToggle(index)
+    if context == nil then
+        return
+    end
+    local entry = context.config.positionGroups[index + 1]
+    entry.enabled = not entry.enabled
+    local localIndex = __TS__ArrayIndexOf(context.positionIndices, index)
+    if localIndex >= 0 and localIndex < #context.positionToggleButtons then
+        context.positionToggleButtons[localIndex + 1].Text = entry.enabled and "ON" or "OFF"
+    end
+end
+function ClearPage()
+    if context == nil then
+        return
+    end
+    if context.page == nil then
+        return
+    end
+    local page = context.page
+    DeleteObject(context.window, page)
+    context.page = nil
+    context.nameInputs = {}
+    context.nameInputIndices = {}
+    context.toggleButtons = {}
+    context.positionNameInputs = {}
+    context.positionFixtureInputs = {}
+    context.positionToggleButtons = {}
+    context.positionIndices = {}
+end
+function ShowZonePage(zoneId)
+    if context == nil then
+        return
+    end
+    ClearPage()
+    context.currentZoneId = zoneId
+    local frame = Append(context.window, "DialogFrame")
+    frame.Anchors = {left = 0, right = 0, top = 1, bottom = 1}
+    frame.Columns = 1
+    frame.Rows = 1
+    frame[1][1].SizePolicy = "Stretch"
+    local scrollContainer = Append(frame, "ScrollContainer")
+    scrollContainer.Anchors = {left = 0, right = 0, top = 0, bottom = 0}
+    local scrollBox = Append(scrollContainer, "ScrollBox")
+    scrollBox.Anchors = {left = 0, right = 0, top = 0, bottom = 0}
+    local entries = {}
+    do
+        local i = 0
+        while i < #context.config.entries do
+            if context.config.entries[i + 1].zoneId == zoneId then
+                entries[#entries + 1] = i
+            end
+            i = i + 1
+        end
+    end
+    local positionEntries = {}
+    do
+        local i = 0
+        while i < #context.config.positionGroups do
+            if context.config.positionGroups[i + 1].zoneId == zoneId then
+                positionEntries[#positionEntries + 1] = i
+            end
+            i = i + 1
+        end
+    end
+    local sectionRows = 1 + #entries + 1 + 1 + #positionEntries + 1 + 1
+    local grid = Append(scrollBox, "UILayoutGrid")
+    grid.Columns = 3
+    grid.Rows = sectionRows
+    grid.Anchors = {left = 0, right = 0, top = 0, bottom = 0}
+    local groupHeader = Append(grid, "UIObject")
+    groupHeader.Anchors = "0,0"
+    groupHeader.Text = "GROUP"
+    local enabledHeader = Append(grid, "UIObject")
+    enabledHeader.Anchors = "1,0"
+    enabledHeader.Text = "BUILD"
+    local nameHeader = Append(grid, "UIObject")
+    nameHeader.Anchors = "2,0"
+    nameHeader.Text = "NAME"
+    local nameInputs = {}
+    local nameInputIndices = {}
+    local toggleButtons = {}
+    do
+        local i = 0
+        while i < #entries do
+            local configIndex = entries[i + 1]
+            local entry = context.config.entries[configIndex + 1]
+            local row = i + 1
+            local roleLabel = Append(grid, "UIObject")
+            roleLabel.Anchors = "0," .. tostring(row)
+            roleLabel.Text = RoleLabel(entry)
+            local toggle = Append(grid, "Button")
+            toggle.Anchors = "1," .. tostring(row)
+            toggle.Text = entry.enabled and "ON" or "OFF"
+            toggle.PluginComponent = pluginComponent
+            local signalName = "ABE_GroupToggle_" .. tostring(configIndex)
+            signalTable[signalName] = function()
+                UpdateToggle(configIndex)
+            end
+            toggle.Clicked = signalName
+            toggleButtons[#toggleButtons + 1] = toggle
+            local input = Append(grid, "LineEdit")
+            input.Anchors = "2," .. tostring(row)
+            input.Content = entry.name
+            nameInputs[#nameInputs + 1] = input
+            nameInputIndices[#nameInputIndices + 1] = configIndex
+            i = i + 1
+        end
+    end
+    local row = #entries + 1
+    local positionSection = Append(grid, "UIObject")
+    positionSection.Anchors = "0," .. tostring(row)
+    positionSection.Text = "POSITION GROUPS (custom fixture subsets)"
+    row = row + 1
+    local positionNameHeader = Append(grid, "UIObject")
+    positionNameHeader.Anchors = "0," .. tostring(row)
+    positionNameHeader.Text = "POSITION NAME"
+    local positionFixtureHeader = Append(grid, "UIObject")
+    positionFixtureHeader.Anchors = "1," .. tostring(row)
+    positionFixtureHeader.Text = "FIXTURES"
+    local positionBuildHeader = Append(grid, "UIObject")
+    positionBuildHeader.Anchors = "2," .. tostring(row)
+    positionBuildHeader.Text = "BUILD"
+    row = row + 1
+    local positionNameInputs = {}
+    local positionFixtureInputs = {}
+    local positionToggleButtons = {}
+    local positionIndices = {}
+    do
+        local i = 0
+        while i < #positionEntries do
+            local index = positionEntries[i + 1]
+            local entry = context.config.positionGroups[index + 1]
+            local nameInput = Append(grid, "LineEdit")
+            nameInput.Anchors = "0," .. tostring(row)
+            nameInput.Content = entry.name
+            positionNameInputs[#positionNameInputs + 1] = nameInput
+            local fixtureInput = Append(grid, "LineEdit")
+            fixtureInput.Anchors = "1," .. tostring(row)
+            fixtureInput.Content = #entry.fixtureNumbers > 0 and table.concat(entry.fixtureNumbers, " + ") or "e.g. 1001 + 1003"
+            positionFixtureInputs[#positionFixtureInputs + 1] = fixtureInput
+            local toggle = Append(grid, "Button")
+            toggle.Anchors = "2," .. tostring(row)
+            toggle.Text = entry.enabled and "ON" or "OFF"
+            toggle.PluginComponent = pluginComponent
+            local signalName = "ABE_PositionGroupToggle_" .. tostring(index)
+            signalTable[signalName] = function()
+                UpdatePositionToggle(index)
+            end
+            toggle.Clicked = signalName
+            positionToggleButtons[#positionToggleButtons + 1] = toggle
+            positionIndices[#positionIndices + 1] = index
+            row = row + 1
+            i = i + 1
+        end
+    end
+    local actionRow = row
+    local backButton = Append(grid, "Button")
+    backButton.Anchors = "0," .. tostring(actionRow)
+    backButton.Text = "< BACK"
+    backButton.PluginComponent = pluginComponent
+    backButton.Clicked = "ABE_GroupConfigBack"
+    local createButton = Append(grid, "Button")
+    createButton.Anchors = "1," .. tostring(actionRow)
+    createButton.Text = "CREATE GROUPS"
+    createButton.PluginComponent = pluginComponent
+    createButton.Clicked = "ABE_GroupConfigCreate"
+    local cancelButton = Append(grid, "Button")
+    cancelButton.Anchors = "2," .. tostring(actionRow)
+    cancelButton.Text = "CANCEL"
+    cancelButton.PluginComponent = pluginComponent
+    cancelButton.Clicked = "ABE_GroupConfigCancel"
+    context.page = frame
+    context.nameInputs = nameInputs
+    context.nameInputIndices = nameInputIndices
+    context.toggleButtons = toggleButtons
+    context.positionNameInputs = positionNameInputs
+    context.positionFixtureInputs = positionFixtureInputs
+    context.positionToggleButtons = positionToggleButtons
+    context.positionIndices = positionIndices
+end
+function ShowZoneSelector()
+    if context == nil then
+        return
+    end
+    ClearPage()
+    context.currentZoneId = nil
+    local frame = Append(context.window, "DialogFrame")
+    frame.Anchors = {left = 0, right = 0, top = 1, bottom = 1}
+    frame.Columns = 1
+    frame.Rows = 1
+    frame[1][1].SizePolicy = "Stretch"
+    local scrollContainer = Append(frame, "ScrollContainer")
+    scrollContainer.Anchors = {left = 0, right = 0, top = 0, bottom = 0}
+    local scrollBox = Append(scrollContainer, "ScrollBox")
+    scrollBox.Anchors = {left = 0, right = 0, top = 0, bottom = 0}
+    local zones = context.discovery.zones
+    local grid = Append(scrollBox, "UILayoutGrid")
+    grid.Columns = 1
+    grid.Rows = #zones + 1
+    grid.Anchors = {left = 0, right = 0, top = 0, bottom = 0}
+    local header = Append(grid, "UIObject")
+    header.Anchors = "0,0"
+    header.Text = "SELECT FIXTURE TYPE"
+    do
+        local i = 0
+        while i < #zones do
+            local zone = zones[i + 1].zone
+            local button = Append(grid, "Button")
+            button.Anchors = "0," .. tostring(i + 1)
+            button.Text = ((("Z" .. __TS__StringPadStart(
+                tostring(zone.id),
+                2,
+                "0"
+            )) .. "   ") .. zone.name) .. "   >"
+            button.PluginComponent = pluginComponent
+            local signalName = "ABE_GroupConfigZone_" .. tostring(zone.id)
+            signalTable[signalName] = function()
+                ShowZonePage(zone.id)
+            end
+            button.Clicked = signalName
+            i = i + 1
+        end
+    end
+    context.page = frame
+end
+context = nil
+signalTable = nil
+pluginComponent = nil
+local WIDTH = 1200
+local HEIGHT = 900
+local TITLE_HEIGHT = 70
+local function ParseFixtureNumbers(value)
+    local result = {}
+    local normalized = table.concat(
+        __TS__StringSplit(value, ","),
+        "+"
+    )
+    local parts = __TS__StringSplit(normalized, "+")
+    do
+        local i = 0
+        while i < #parts do
+            local number = __TS__Number(__TS__StringTrim(parts[i + 1]))
+            if not __TS__NumberIsNaN(__TS__Number(number)) and number > 0 and number % 1 == 0 then
+                local exists = false
+                do
+                    local j = 0
+                    while j < #result do
+                        if result[j + 1] == number then
+                            exists = true
+                        end
+                        j = j + 1
+                    end
+                end
+                if not exists then
+                    result[#result + 1] = number
+                end
+            end
+            i = i + 1
+        end
+    end
+    return result
+end
+local function SaveAndBuild()
+    if context == nil then
+        return
+    end
+    if context.currentZoneId == nil then
+        return
+    end
+    local zoneId = context.currentZoneId
+    do
+        local i = 0
+        while i < #context.nameInputs do
+            local value = context.nameInputs[i + 1].Content
+            local configIndex = context.nameInputIndices[i + 1]
+            if type(value) == "string" and #__TS__StringTrim(value) > 0 then
+                context.config.entries[configIndex + 1].name = value
+            end
+            i = i + 1
+        end
+    end
+    do
+        local i = 0
+        while i < #context.positionNameInputs do
+            local index = context.positionIndices[i + 1]
+            local nameValue = context.positionNameInputs[i + 1].Content
+            local fixtureValue = context.positionFixtureInputs[i + 1].Content
+            if type(nameValue) == "string" and #__TS__StringTrim(nameValue) > 0 then
+                context.config.positionGroups[index + 1].name = nameValue
+            end
+            if type(fixtureValue) == "string" then
+                context.config.positionGroups[index + 1].fixtureNumbers = ParseFixtureNumbers(fixtureValue)
+            end
+            i = i + 1
+        end
+    end
+    local config = context.config
+    local callback = context.onConfirm
+    SetGroupBuildConfig(config)
+    callback(config, zoneId)
+    ShowZoneSelector()
+end
+local function Cancel()
+    if context == nil then
+        return
+    end
+    local parent = context.parent
+    local window = context.window
+    DeleteObject(parent, window)
+    context = nil
+end
+function ____exports.SetupGroupConfigCallbacks(____table, component)
+    signalTable = ____table
+    pluginComponent = component
+    signalTable.ABE_GroupConfigCreate = function()
+        SaveAndBuild()
+    end
+    signalTable.ABE_GroupConfigCancel = function()
+        Cancel()
+    end
+    signalTable.ABE_GroupConfigBack = function()
+        ShowZoneSelector()
+    end
+end
+function ____exports.ShowGroupConfigUI(discovery, onConfirm)
+    if context ~= nil then
+        return
+    end
+    local display = GetFocusDisplay()
+    local screenOverlay = display.ScreenOverlay
+    local config = CreateDefaultGroupBuildConfig(discovery)
+    local base = Append(screenOverlay, "BaseInput")
+    base.Name = "ABE_GROUP_CONFIG"
+    base.W = WIDTH
+    base.H = HEIGHT
+    base.Columns = 1
+    base.Rows = 2
+    base[1][1].SizePolicy = "Fixed"
+    base[1][1].Size = tostring(TITLE_HEIGHT)
+    base[1][2].SizePolicy = "Stretch"
+    base.AutoClose = "No"
+    base.CloseOnEscape = "Yes"
+    local title = Append(base, "TitleBar")
+    title.Columns = 2
+    title.Rows = 1
+    title.Anchors = "0,0"
+    local titleButton = Append(title, "TitleButton")
+    titleButton.Anchors = "0,0"
+    titleButton.Text = "ABE GROUP SETUP"
+    local closeButton = Append(title, "CloseButton")
+    closeButton.Anchors = "1,0"
+    closeButton.PluginComponent = pluginComponent
+    closeButton.Clicked = "ABE_GroupConfigCancel"
+    context = {
+        parent = screenOverlay,
+        window = base,
+        page = nil,
+        config = config,
+        discovery = discovery,
+        nameInputs = {},
+        nameInputIndices = {},
+        toggleButtons = {},
+        positionNameInputs = {},
+        positionFixtureInputs = {},
+        positionToggleButtons = {},
+        positionIndices = {},
+        currentZoneId = nil,
+        onConfirm = onConfirm
+    }
+    ShowZoneSelector()
+end
+return ____exports
+ end,
+["ABE_Showfile.Groups.Manager"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__StringCharAt = ____lualib.__TS__StringCharAt
+local ____exports = {}
+local ____Numbers = require("ABE_Showfile.Groups.Numbers")
+local GROUP_ROLE_ALL = ____Numbers.GROUP_ROLE_ALL
+local GROUP_ROLE_GRID = ____Numbers.GROUP_ROLE_GRID
+local GROUP_ROLE_LINEAR = ____Numbers.GROUP_ROLE_LINEAR
+local GROUP_ROLE_MASTER = ____Numbers.GROUP_ROLE_MASTER
+local GROUP_ROLE_ODD = ____Numbers.GROUP_ROLE_ODD
+local GROUP_ROLE_EVEN = ____Numbers.GROUP_ROLE_EVEN
+local GetZoneGroupNumber = ____Numbers.GetZoneGroupNumber
+local GetDomainGroupNumber = ____Numbers.GetDomainGroupNumber
+local GetDomainOddEvenGroupNumber = ____Numbers.GetDomainOddEvenGroupNumber
+local ____Config = require("ABE_Showfile.Groups.Config")
+local IsGroupEnabled = ____Config.IsGroupEnabled
+local ResolveGroupName = ____Config.ResolveGroupName
+local function EscapeCommandString(value)
+    local result = ""
+    do
+        local i = 0
+        while i < #value do
+            local character = __TS__StringCharAt(value, i)
+            if character == "\\" then
+                result = result .. "\\\\"
+            elseif character == "\"" then
+                result = result .. "\\\""
+            else
+                result = result .. character
+            end
+            i = i + 1
+        end
+    end
+    return result
+end
+local function StoreGroup(group, selection, grid)
+    if not IsGroupEnabled(group.zone.id, group.role, group.domain) then
+        Echo("[ABE] Group disabled -> " .. group.name)
+        return false
+    end
+    group.name = ResolveGroupName(group.zone.id, group.role, group.name, group.domain)
+    if #selection == 0 then
+        Echo(((("[ABE] " .. group.zone.key) .. " group ") .. group.name) .. " skipped: empty selection.")
+        return false
+    end
+    Echo((((("[ABE] Building Group " .. tostring(group.number)) .. " ") .. group.name) .. " -> selection: ") .. selection)
+    Cmd("ClearAll")
+    if grid ~= nil and #grid > 0 then
+        Echo("[ABE] Selection Grid -> " .. grid)
+        Cmd(grid)
+    end
+    Cmd(selection)
+    Cmd(((("Store Group " .. tostring(group.number)) .. " \"") .. EscapeCommandString(group.name)) .. "\" /Overwrite")
+    Cmd("ClearAll")
+    return true
+end
+local function GetMainFixtureSelection(fixtures)
+    local parts = {}
+    do
+        local i = 0
+        while i < #fixtures do
+            parts[#parts + 1] = tostring(fixtures[i + 1].number)
+            i = i + 1
+        end
+    end
+    return #parts > 0 and "Fixture " .. table.concat(parts, " + ") or ""
+end
+local function GetAddressSelection(addresses)
+    local parts = {}
+    do
+        local i = 0
+        while i < #addresses do
+            if #addresses[i + 1] > 0 then
+                parts[#parts + 1] = "Fixture " .. addresses[i + 1]
+            end
+            i = i + 1
+        end
+    end
+    return table.concat(parts, " ")
+end
+local function IsPixelFixture(fixture)
+    return fixture.profile.multiInstance
+end
+local function GetLeafAddresses(fixture)
+    return fixture.profile.leafAddresses
+end
+local function IsHierarchicalPixelFixture(fixture)
+    return fixture.profile.hierarchical
+end
+local function GetFixtureDomainKeys(fixture)
+    return fixture.profile.domainKeys
+end
+local function GetDomainMasterAddress(fixture, key)
+    do
+        local i = 0
+        while i < #fixture.profile.domains do
+            if fixture.profile.domains[i + 1].key == key then
+                return fixture.profile.domains[i + 1].masterAddress
+            end
+            i = i + 1
+        end
+    end
+    return ""
+end
+local function GetDomainLeafCount(fixture, key)
+    do
+        local i = 0
+        while i < #fixture.profile.domains do
+            if fixture.profile.domains[i + 1].key == key then
+                return fixture.profile.domains[i + 1].leafCount
+            end
+            i = i + 1
+        end
+    end
+    return 0
+end
+local function GetDomainLeafAddresses(fixture, key)
+    do
+        local i = 0
+        while i < #fixture.profile.domains do
+            if fixture.profile.domains[i + 1].key == key then
+                return fixture.profile.domains[i + 1].leafAddresses
+            end
+            i = i + 1
+        end
+    end
+    return {}
+end
+local function GetDomainKeys(fixtures)
+    local keys = {}
+    do
+        local i = 0
+        while i < #fixtures do
+            do
+                if not IsPixelFixture(fixtures[i + 1]) then
+                    goto __continue37
+                end
+                local fixtureKeys = GetFixtureDomainKeys(fixtures[i + 1])
+                do
+                    local k = 0
+                    while k < #fixtureKeys do
+                        do
+                            local key = fixtureKeys[k + 1]
+                            if key == "ROOT" then
+                                goto __continue40
+                            end
+                            local exists = false
+                            do
+                                local j = 0
+                                while j < #keys do
+                                    if keys[j + 1] == key then
+                                        exists = true
+                                    end
+                                    j = j + 1
+                                end
+                            end
+                            if not exists then
+                                keys[#keys + 1] = key
+                            end
+                        end
+                        ::__continue40::
+                        k = k + 1
+                    end
+                end
+            end
+            ::__continue37::
+            i = i + 1
+        end
+    end
+    return keys
+end
+local function GetDomainLinearSelection(fixtures, key)
+    local parts = {}
+    do
+        local i = 0
+        while i < #fixtures do
+            do
+                local fixture = fixtures[i + 1]
+                local maxLeaf = GetDomainLeafCount(fixture, key)
+                if maxLeaf <= 0 then
+                    goto __continue48
+                end
+                parts[#parts + 1] = (((("Fixture " .. tostring(fixture.number)) .. ".") .. key) .. ".1 Thru ") .. tostring(maxLeaf)
+            end
+            ::__continue48::
+            i = i + 1
+        end
+    end
+    return table.concat(parts, " ")
+end
+local function GetDomainGridSelection(fixtures, key)
+    local first = #fixtures > 0 and fixtures[1].number or 0
+    local last = #fixtures > 0 and fixtures[#fixtures].number or 0
+    local maxLeaf = 0
+    do
+        local i = 0
+        while i < #fixtures do
+            local count = GetDomainLeafCount(fixtures[i + 1], key)
+            if count > maxLeaf then
+                maxLeaf = count
+            end
+            i = i + 1
+        end
+    end
+    if first == 0 or maxLeaf == 0 then
+        return ""
+    end
+    return (((((("Fixture " .. tostring(first)) .. " Thru ") .. tostring(last)) .. ".") .. key) .. ".1 Thru ") .. tostring(maxLeaf)
+end
+local function GetDomainGridCommand(fixtures, key)
+    if #fixtures == 0 then
+        return ""
+    end
+    local maxLeaf = 0
+    do
+        local i = 0
+        while i < #fixtures do
+            local count = GetDomainLeafCount(fixtures[i + 1], key)
+            if count > maxLeaf then
+                maxLeaf = count
+            end
+            i = i + 1
+        end
+    end
+    if maxLeaf == 0 then
+        return ""
+    end
+    return (("Grid 0/0 Thru " .. tostring(#fixtures - 1)) .. "/") .. tostring(maxLeaf - 1)
+end
+local function GetPixelGridAddresses(fixtures)
+    local leaves = {}
+    local maxLeaves = 0
+    do
+        local i = 0
+        while i < #fixtures do
+            local fixtureLeaves = GetLeafAddresses(fixtures[i + 1])
+            leaves[#leaves + 1] = fixtureLeaves
+            if #fixtureLeaves > maxLeaves then
+                maxLeaves = #fixtureLeaves
+            end
+            i = i + 1
+        end
+    end
+    local addresses = {}
+    do
+        local pixel = 0
+        while pixel < maxLeaves do
+            do
+                local fixture = 0
+                while fixture < #leaves do
+                    if pixel < #leaves[fixture + 1] then
+                        addresses[#addresses + 1] = leaves[fixture + 1][pixel + 1]
+                    end
+                    fixture = fixture + 1
+                end
+            end
+            pixel = pixel + 1
+        end
+    end
+    return addresses
+end
+local function GetPixelLinearAddresses(fixtures)
+    local addresses = {}
+    do
+        local i = 0
+        while i < #fixtures do
+            local fixtureLeaves = GetLeafAddresses(fixtures[i + 1])
+            do
+                local j = 0
+                while j < #fixtureLeaves do
+                    addresses[#addresses + 1] = fixtureLeaves[j + 1]
+                    j = j + 1
+                end
+            end
+            i = i + 1
+        end
+    end
+    return addresses
+end
+local function GetOddEvenAddresses(fixtures, odd)
+    local addresses = {}
+    local order = 0
+    do
+        local i = 0
+        while i < #fixtures do
+            local fixture = fixtures[i + 1]
+            if IsPixelFixture(fixture) then
+                local leaves = GetLeafAddresses(fixture)
+                do
+                    local j = 0
+                    while j < #leaves do
+                        if order % 2 == 0 == odd then
+                            addresses[#addresses + 1] = leaves[j + 1]
+                        end
+                        order = order + 1
+                        j = j + 1
+                    end
+                end
+            else
+                if order % 2 == 0 == odd then
+                    addresses[#addresses + 1] = tostring(fixture.number)
+                end
+                order = order + 1
+            end
+            i = i + 1
+        end
+    end
+    return addresses
+end
+local function GetDomainOddEvenAddresses(fixtures, key, odd)
+    local addresses = {}
+    local order = 0
+    do
+        local i = 0
+        while i < #fixtures do
+            local leaves = GetDomainLeafAddresses(fixtures[i + 1], key)
+            do
+                local j = 0
+                while j < #leaves do
+                    if order % 2 == 0 == odd then
+                        addresses[#addresses + 1] = leaves[j + 1]
+                    end
+                    order = order + 1
+                    j = j + 1
+                end
+            end
+            i = i + 1
+        end
+    end
+    return addresses
+end
+local function GetPixelGridCommand(fixtures)
+    local maxLeaves = 0
+    do
+        local i = 0
+        while i < #fixtures do
+            local leaves = GetLeafAddresses(fixtures[i + 1])
+            if #leaves > maxLeaves then
+                maxLeaves = #leaves
+            end
+            i = i + 1
+        end
+    end
+    if #fixtures == 0 or maxLeaves == 0 then
+        return ""
+    end
+    return (("Grid 0/0 Thru " .. tostring(#fixtures - 1)) .. "/") .. tostring(maxLeaves - 1)
+end
+local function CreateGroupModel(zone, number, name, fixtures, role, fixtureNumber, domain)
     return {
-        dimmer = false,
-        pan = false,
-        tilt = false,
-        color = false,
-        zoom = false,
-        focus = false,
-        gobo1 = false,
-        gobo2 = false,
-        prism = false,
-        frost = false,
-        strobe = false
+        number = number,
+        name = name,
+        zone = zone,
+        fixtures = fixtures,
+        role = role,
+        fixtureNumber = fixtureNumber,
+        domain = domain
     }
 end
-function ____exports.MergeCapabilities(target, source)
+local function BuildMasterGroup(discoveredZone, groups)
+    local zone = discoveredZone.zone
+    local fixtures = discoveredZone.fixtures
+    if #fixtures == 0 then
+        return
+    end
+    local group = CreateGroupModel(
+        zone,
+        GetZoneGroupNumber(zone, GROUP_ROLE_MASTER),
+        zone.name .. " MASTER",
+        fixtures,
+        "MASTER"
+    )
+    groups[#groups + 1] = group
+    StoreGroup(
+        group,
+        GetMainFixtureSelection(fixtures)
+    )
+end
+local function BuildAllGroup(discoveredZone, groups)
+    local zone = discoveredZone.zone
+    local fixtures = discoveredZone.fixtures
+    if #fixtures == 0 then
+        return
+    end
+    local group = CreateGroupModel(
+        zone,
+        GetZoneGroupNumber(zone, GROUP_ROLE_ALL),
+        zone.name .. " ALL",
+        fixtures,
+        "ALL"
+    )
+    groups[#groups + 1] = group
+    StoreGroup(
+        group,
+        GetMainFixtureSelection(fixtures)
+    )
+end
+local function BuildOddEvenGroups(discoveredZone, groups)
+    local zone = discoveredZone.zone
+    local fixtures = discoveredZone.fixtures
+    if #fixtures == 0 then
+        return
+    end
+    local odd = CreateGroupModel(
+        zone,
+        GetZoneGroupNumber(zone, GROUP_ROLE_ODD),
+        zone.name .. " ODD",
+        fixtures,
+        "ODD"
+    )
+    groups[#groups + 1] = odd
+    StoreGroup(
+        odd,
+        GetAddressSelection(GetOddEvenAddresses(fixtures, true))
+    )
+    local even = CreateGroupModel(
+        zone,
+        GetZoneGroupNumber(zone, GROUP_ROLE_EVEN),
+        zone.name .. " EVEN",
+        fixtures,
+        "EVEN"
+    )
+    groups[#groups + 1] = even
+    StoreGroup(
+        even,
+        GetAddressSelection(GetOddEvenAddresses(fixtures, false))
+    )
+end
+local function BuildEffectGroup(discoveredZone, groups, role, offset, suffix)
+    local zone = discoveredZone.zone
+    local fixtures = discoveredZone.fixtures
+    if #fixtures == 0 then
+        return
+    end
+    local hasPixelFixture = false
+    local hierarchical = false
+    do
+        local i = 0
+        while i < #fixtures do
+            if IsPixelFixture(fixtures[i + 1]) then
+                hasPixelFixture = true
+            end
+            if IsHierarchicalPixelFixture(fixtures[i + 1]) then
+                hierarchical = true
+            end
+            i = i + 1
+        end
+    end
+    if hierarchical then
+        return
+    end
+    local selection = ""
+    local grid
+    if hasPixelFixture then
+        local addresses = role == "GRID" and GetPixelGridAddresses(fixtures) or GetPixelLinearAddresses(fixtures)
+        selection = GetAddressSelection(addresses)
+        if role == "GRID" then
+            local pixelGrid = GetPixelGridCommand(fixtures)
+            if #pixelGrid > 0 then
+                grid = pixelGrid
+            end
+        end
+        do
+            local i = 0
+            while i < #fixtures do
+                if not IsPixelFixture(fixtures[i + 1]) then
+                    if #selection > 0 then
+                        selection = selection .. " "
+                    end
+                    selection = selection .. "Fixture " .. tostring(fixtures[i + 1].number)
+                end
+                i = i + 1
+            end
+        end
+    else
+        selection = GetMainFixtureSelection(fixtures)
+    end
+    local group = CreateGroupModel(
+        zone,
+        GetZoneGroupNumber(zone, offset),
+        (zone.name .. " ") .. suffix,
+        fixtures,
+        role
+    )
+    groups[#groups + 1] = group
+    StoreGroup(group, selection, grid)
+end
+local function BuildDomainGroups(discoveredZone, groups)
+    local zone = discoveredZone.zone
+    local fixtures = discoveredZone.fixtures
+    local keys = GetDomainKeys(fixtures)
+    do
+        local d = 0
+        while d < #keys do
+            do
+                local key = keys[d + 1]
+                local domainFixtures = {}
+                local masterAddresses = {}
+                do
+                    local i = 0
+                    while i < #fixtures do
+                        local fixture = fixtures[i + 1]
+                        if GetDomainLeafCount(fixture, key) > 0 then
+                            domainFixtures[#domainFixtures + 1] = fixture
+                            local masterAddress = GetDomainMasterAddress(fixture, key)
+                            if #masterAddress > 0 then
+                                masterAddresses[#masterAddresses + 1] = masterAddress
+                            end
+                        end
+                        i = i + 1
+                    end
+                end
+                if #domainFixtures == 0 then
+                    goto __continue119
+                end
+                local masterNumber = GetDomainGroupNumber(zone, d, GROUP_ROLE_MASTER - GROUP_ROLE_MASTER)
+                local gridNumber = GetDomainGroupNumber(zone, d, GROUP_ROLE_GRID - GROUP_ROLE_ALL)
+                local linearNumber = GetDomainGroupNumber(zone, d, GROUP_ROLE_LINEAR - GROUP_ROLE_ALL)
+                local master = CreateGroupModel(
+                    zone,
+                    masterNumber,
+                    ((zone.name .. " DOMAIN ") .. tostring(d + 1)) .. " MASTER",
+                    domainFixtures,
+                    "DOMAIN_MASTER",
+                    nil,
+                    d + 1
+                )
+                groups[#groups + 1] = master
+                StoreGroup(
+                    master,
+                    GetAddressSelection(masterAddresses)
+                )
+                local gridSelection = GetDomainGridSelection(domainFixtures, key)
+                local gridCommand = GetDomainGridCommand(domainFixtures, key)
+                local grid = CreateGroupModel(
+                    zone,
+                    gridNumber,
+                    ((zone.name .. " DOMAIN ") .. tostring(d + 1)) .. " GRID",
+                    domainFixtures,
+                    "GRID",
+                    nil,
+                    d + 1
+                )
+                groups[#groups + 1] = grid
+                StoreGroup(grid, gridSelection, gridCommand)
+                local linearSelection = GetDomainLinearSelection(domainFixtures, key)
+                local linear = CreateGroupModel(
+                    zone,
+                    linearNumber,
+                    ((zone.name .. " DOMAIN ") .. tostring(d + 1)) .. " LINEAR",
+                    domainFixtures,
+                    "LINEAR",
+                    nil,
+                    d + 1
+                )
+                groups[#groups + 1] = linear
+                StoreGroup(linear, linearSelection)
+                local oddNumber = GetDomainOddEvenGroupNumber(zone, d, 0)
+                local odd = CreateGroupModel(
+                    zone,
+                    oddNumber,
+                    ((zone.name .. " DOMAIN ") .. tostring(d + 1)) .. " ODD",
+                    domainFixtures,
+                    "ODD",
+                    nil,
+                    d + 1
+                )
+                groups[#groups + 1] = odd
+                StoreGroup(
+                    odd,
+                    GetAddressSelection(GetDomainOddEvenAddresses(domainFixtures, key, true))
+                )
+                local evenNumber = GetDomainOddEvenGroupNumber(zone, d, 1)
+                local even = CreateGroupModel(
+                    zone,
+                    evenNumber,
+                    ((zone.name .. " DOMAIN ") .. tostring(d + 1)) .. " EVEN",
+                    domainFixtures,
+                    "EVEN",
+                    nil,
+                    d + 1
+                )
+                groups[#groups + 1] = even
+                StoreGroup(
+                    even,
+                    GetAddressSelection(GetDomainOddEvenAddresses(domainFixtures, key, false))
+                )
+            end
+            ::__continue119::
+            d = d + 1
+        end
+    end
+end
+function ____exports.BuildGroups(discovery)
+    local groups = {}
+    Echo("[ABE] ================================")
+    Echo("[ABE] GROUP BUILD")
+    Echo("[ABE] ================================")
+    do
+        local i = 0
+        while i < #discovery.zones do
+            local discoveredZone = discovery.zones[i + 1]
+            local hierarchical = false
+            do
+                local f = 0
+                while f < #discoveredZone.fixtures do
+                    if IsHierarchicalPixelFixture(discoveredZone.fixtures[f + 1]) then
+                        hierarchical = true
+                    end
+                    f = f + 1
+                end
+            end
+            BuildAllGroup(discoveredZone, groups)
+            if hierarchical then
+                BuildDomainGroups(discoveredZone, groups)
+            else
+                BuildEffectGroup(
+                    discoveredZone,
+                    groups,
+                    "GRID",
+                    GROUP_ROLE_GRID,
+                    "GRID"
+                )
+                BuildEffectGroup(
+                    discoveredZone,
+                    groups,
+                    "LINEAR",
+                    GROUP_ROLE_LINEAR,
+                    "LINEAR"
+                )
+            end
+            BuildOddEvenGroups(discoveredZone, groups)
+            BuildMasterGroup(discoveredZone, groups)
+            i = i + 1
+        end
+    end
+    Echo("[ABE] ================================")
+    Echo(("[ABE] GROUP BUILD COMPLETE (" .. tostring(#groups)) .. " groups)")
+    Echo("[ABE] ================================")
+    return groups
+end
+return ____exports
+ end,
+["ABE_Showfile.Presets.Types"] = function(...) 
+local ____exports = {}
+return ____exports
+ end,
+["ABE_Showfile.Presets.Numbers"] = function(...) 
+local ____exports = {}
+____exports.PRESET_POSITION_DOWN = 0
+____exports.PRESET_POSITION_MID = 1
+____exports.PRESET_POSITION_UP = 2
+____exports.PRESET_POSITION_FAN_IN = 3
+____exports.PRESET_POSITION_FAN_OUT = 4
+____exports.PRESET_POSITION_CENTER = 5
+____exports.PRESET_POSITION_X = 6
+____exports.PRESET_POSITION_FAN_3 = 7
+____exports.PRESET_POSITION_SOLO_1 = 8
+____exports.PRESET_POSITION_SOLO_2 = 9
+____exports.PRESET_DIMMER_0 = 10
+____exports.PRESET_DIMMER_10 = 11
+____exports.PRESET_DIMMER_20 = 12
+____exports.PRESET_DIMMER_30 = 13
+____exports.PRESET_DIMMER_40 = 14
+____exports.PRESET_DIMMER_50 = 15
+____exports.PRESET_DIMMER_60 = 16
+____exports.PRESET_DIMMER_70 = 17
+____exports.PRESET_DIMMER_80 = 18
+____exports.PRESET_DIMMER_90 = 19
+____exports.PRESET_DIMMER_100 = 20
+function ____exports.GetZonePresetNumber(zone, offset)
+    return zone.start + offset
+end
+return ____exports
+ end,
+["ABE_Showfile.Presets.Dimmer"] = function(...) 
+local ____exports = {}
+local ____Numbers = require("ABE_Showfile.Presets.Numbers")
+local PRESET_DIMMER_0 = ____Numbers.PRESET_DIMMER_0
+local PRESET_DIMMER_10 = ____Numbers.PRESET_DIMMER_10
+local PRESET_DIMMER_20 = ____Numbers.PRESET_DIMMER_20
+local PRESET_DIMMER_30 = ____Numbers.PRESET_DIMMER_30
+local PRESET_DIMMER_40 = ____Numbers.PRESET_DIMMER_40
+local PRESET_DIMMER_50 = ____Numbers.PRESET_DIMMER_50
+local PRESET_DIMMER_60 = ____Numbers.PRESET_DIMMER_60
+local PRESET_DIMMER_70 = ____Numbers.PRESET_DIMMER_70
+local PRESET_DIMMER_80 = ____Numbers.PRESET_DIMMER_80
+local PRESET_DIMMER_90 = ____Numbers.PRESET_DIMMER_90
+local PRESET_DIMMER_100 = ____Numbers.PRESET_DIMMER_100
+local GetZonePresetNumber = ____Numbers.GetZonePresetNumber
+local function CreateDefinition(key, name, level, offset)
     return {
-        dimmer = target.dimmer or source.dimmer,
-        pan = target.pan or source.pan,
-        tilt = target.tilt or source.tilt,
-        color = target.color or source.color,
-        zoom = target.zoom or source.zoom,
-        focus = target.focus or source.focus,
-        gobo1 = target.gobo1 or source.gobo1,
-        gobo2 = target.gobo2 or source.gobo2,
-        prism = target.prism or source.prism,
-        frost = target.frost or source.frost,
-        strobe = target.strobe or source.strobe
+        key = key,
+        name = name,
+        category = "DIMMER",
+        offset = offset,
+        enabled = true,
+        level = level
+    }
+end
+function ____exports.GetDimmerDefinitions()
+    return {
+        CreateDefinition("DIM_0", "0%", 0, PRESET_DIMMER_0),
+        CreateDefinition("DIM_10", "10%", 10, PRESET_DIMMER_10),
+        CreateDefinition("DIM_20", "20%", 20, PRESET_DIMMER_20),
+        CreateDefinition("DIM_30", "30%", 30, PRESET_DIMMER_30),
+        CreateDefinition("DIM_40", "40%", 40, PRESET_DIMMER_40),
+        CreateDefinition("DIM_50", "50%", 50, PRESET_DIMMER_50),
+        CreateDefinition("DIM_60", "60%", 60, PRESET_DIMMER_60),
+        CreateDefinition("DIM_70", "70%", 70, PRESET_DIMMER_70),
+        CreateDefinition("DIM_80", "80%", 80, PRESET_DIMMER_80),
+        CreateDefinition("DIM_90", "90%", 90, PRESET_DIMMER_90),
+        CreateDefinition("DIM_100", "100%", 100, PRESET_DIMMER_100)
+    }
+end
+function ____exports.BuildDimmerCapturePlan(fixture)
+    local definitions = ____exports.GetDimmerDefinitions()
+    local result = {}
+    if not fixture.capabilities.dimmer then
+        return result
+    end
+    do
+        local i = 0
+        while i < #definitions do
+            local definition = definitions[i + 1]
+            local presetNumber = GetZonePresetNumber(fixture.zone, definition.offset)
+            result[#result + 1] = {
+                key = definition.key,
+                name = definition.name,
+                level = definition.level,
+                selectionCommand = "ClearAll; Group " .. tostring(fixture.zone.start + 3),
+                valueCommand = "At " .. tostring(definition.level),
+                storeCommand = ((("Store Preset 1." .. tostring(presetNumber)) .. " \"") .. definition.name) .. "\" /Overwrite /NoConfirmation",
+                clearCommand = "ClearAll"
+            }
+            i = i + 1
+        end
+    end
+    return result
+end
+function ____exports.ReportDimmerCapturePlan(fixture)
+    local steps = ____exports.BuildDimmerCapturePlan(fixture)
+    Echo("[ABE] DIMMER PRESET PLAN -> " .. fixture.name)
+    do
+        local i = 0
+        while i < #steps do
+            local step = steps[i + 1]
+            Echo((("[ABE]   " .. step.name) .. " -> ") .. tostring(step.storeCommand))
+            i = i + 1
+        end
+    end
+end
+return ____exports
+ end,
+["ABE_Showfile.Presets.Definitions"] = function(...) 
+local ____exports = {}
+local ____Numbers = require("ABE_Showfile.Presets.Numbers")
+local PRESET_POSITION_DOWN = ____Numbers.PRESET_POSITION_DOWN
+local PRESET_POSITION_MID = ____Numbers.PRESET_POSITION_MID
+local PRESET_POSITION_UP = ____Numbers.PRESET_POSITION_UP
+local PRESET_POSITION_CENTER = ____Numbers.PRESET_POSITION_CENTER
+local function CreatePositionDefinition(key, name, offset)
+    return {
+        key = key,
+        name = name,
+        category = "POSITION",
+        offset = offset,
+        enabled = true
+    }
+end
+function ____exports.GetPositionDefinitions(fixture)
+    if not fixture.capabilities.pan or not fixture.capabilities.tilt then
+        return {}
+    end
+    return {
+        CreatePositionDefinition("DOWN", "DOWN", PRESET_POSITION_DOWN),
+        CreatePositionDefinition("MID", "MID", PRESET_POSITION_MID),
+        CreatePositionDefinition("UP", "UP", PRESET_POSITION_UP),
+        CreatePositionDefinition("CENTER", "CENTER", PRESET_POSITION_CENTER)
     }
 end
 return ____exports
  end,
-["ABE_Showfile.Fixtures.Numbers"] = function(...) 
+["ABE_Showfile.Presets.PositionGeometry"] = function(...) 
+local ____exports = {}
+local function EmptyPoint()
+    return {x = 0, y = 0, z = 0}
+end
+function ____exports.AnalyzePositionGeometry(fixtures)
+    local availableCount = 0
+    local minX = 0
+    local minY = 0
+    local minZ = 0
+    local maxX = 0
+    local maxY = 0
+    local maxZ = 0
+    do
+        local i = 0
+        while i < #fixtures do
+            do
+                local position = fixtures[i + 1].position
+                if not position.available or position.x == nil or position.y == nil or position.z == nil then
+                    goto __continue5
+                end
+                if availableCount == 0 then
+                    minX = position.x
+                    minY = position.y
+                    minZ = position.z
+                    maxX = position.x
+                    maxY = position.y
+                    maxZ = position.z
+                else
+                    if position.x < minX then
+                        minX = position.x
+                    end
+                    if position.y < minY then
+                        minY = position.y
+                    end
+                    if position.z < minZ then
+                        minZ = position.z
+                    end
+                    if position.x > maxX then
+                        maxX = position.x
+                    end
+                    if position.y > maxY then
+                        maxY = position.y
+                    end
+                    if position.z > maxZ then
+                        maxZ = position.z
+                    end
+                end
+                availableCount = availableCount + 1
+            end
+            ::__continue5::
+            i = i + 1
+        end
+    end
+    if availableCount == 0 then
+        return nil
+    end
+    local center = {x = (minX + maxX) / 2, y = (minY + maxY) / 2, z = (minZ + maxZ) / 2}
+    return {
+        fixtureCount = #fixtures,
+        availableCount = availableCount,
+        min = {x = minX, y = minY, z = minZ},
+        max = {x = maxX, y = maxY, z = maxZ},
+        center = center,
+        down = {x = center.x, y = center.y, z = minZ},
+        mid = {x = center.x, y = center.y, z = center.z},
+        up = {x = center.x, y = center.y, z = maxZ}
+    }
+end
+function ____exports.ReportPositionGeometry(geometry)
+    Echo((("[ABE] POSITION 3D -> fixtures=" .. tostring(geometry.fixtureCount)) .. " available=") .. tostring(geometry.availableCount))
+    Echo((((((((((("[ABE]   BOUNDS X=" .. tostring(geometry.min.x)) .. "..") .. tostring(geometry.max.x)) .. " Y=") .. tostring(geometry.min.y)) .. "..") .. tostring(geometry.max.y)) .. " Z=") .. tostring(geometry.min.z)) .. "..") .. tostring(geometry.max.z))
+    Echo((((("[ABE]   CENTER=" .. tostring(geometry.center.x)) .. ",") .. tostring(geometry.center.y)) .. ",") .. tostring(geometry.center.z))
+    Echo((((("[ABE]   DOWN=" .. tostring(geometry.down.x)) .. ",") .. tostring(geometry.down.y)) .. ",") .. tostring(geometry.down.z))
+    Echo((((("[ABE]   MID=" .. tostring(geometry.mid.x)) .. ",") .. tostring(geometry.mid.y)) .. ",") .. tostring(geometry.mid.z))
+    Echo((((("[ABE]   UP=" .. tostring(geometry.up.x)) .. ",") .. tostring(geometry.up.y)) .. ",") .. tostring(geometry.up.z))
+end
+return ____exports
+ end,
+["ABE_Showfile.Presets.PositionCalibration"] = function(...) 
+local ____exports = {}
+local function Clamp(value, min, max)
+    if value < min then
+        return min
+    end
+    if value > max then
+        return max
+    end
+    return value
+end
+local function Interpolate(a, b, t)
+    return a + (b - a) * t
+end
+local function ResolveReferenceValue(targetZ, minZ, midZ, maxZ, down, mid, up)
+    if maxZ <= minZ then
+        return mid
+    end
+    if targetZ <= midZ then
+        local span = midZ - minZ
+        local t = span <= 0 and 0 or Clamp((targetZ - minZ) / span, 0, 1)
+        return Interpolate(down, mid, t)
+    end
+    local span = maxZ - midZ
+    local t = span <= 0 and 1 or Clamp((targetZ - midZ) / span, 0, 1)
+    return Interpolate(mid, up, t)
+end
+--- Resolve TILT from the real DOWN/MID/UP programmer references.
+function ____exports.ResolveReferenceTilt(targetZ, minZ, midZ, maxZ, references)
+    return ResolveReferenceValue(
+        targetZ,
+        minZ,
+        midZ,
+        maxZ,
+        references.down.tilt,
+        references.mid.tilt,
+        references.up.tilt
+    )
+end
+--- Resolve both PAN and TILT from the three straight reference positions.
+-- 
+-- This is intentionally a vertical calibration model. Three straight points
+-- provide a reliable Z->PAN/TILT relationship, but they do not contain enough
+-- information to derive a horizontal fan/PAN displacement.
+function ____exports.ResolveReferencePosition(targetZ, minZ, midZ, maxZ, references)
+    return {
+        pan = ResolveReferenceValue(
+            targetZ,
+            minZ,
+            midZ,
+            maxZ,
+            references.down.pan,
+            references.mid.pan,
+            references.up.pan
+        ),
+        tilt = ResolveReferenceValue(
+            targetZ,
+            minZ,
+            midZ,
+            maxZ,
+            references.down.tilt,
+            references.mid.tilt,
+            references.up.tilt
+        )
+    }
+end
+local function ResolveAxis(target, reference, calibration)
+    local dx = target.x - reference.x
+    local dy = target.y - reference.y
+    local dz = target.z - reference.z
+    return Clamp(calibration.center + dx * calibration.perX + dy * calibration.perY + dz * calibration.perZ, calibration.min, calibration.max)
+end
+function ____exports.ResolveCalibratedPosition(target, calibration, geometryMinZ, geometryMidZ, geometryMaxZ)
+    local pan = ResolveAxis(target, calibration.reference, calibration.pan)
+    local tilt = ResolveAxis(target, calibration.reference, calibration.tilt)
+    if calibration.references ~= nil and geometryMinZ ~= nil and geometryMidZ ~= nil and geometryMaxZ ~= nil then
+        local referencePosition = ____exports.ResolveReferencePosition(
+            target.z,
+            geometryMinZ,
+            geometryMidZ,
+            geometryMaxZ,
+            calibration.references
+        )
+        pan = referencePosition.pan
+        tilt = referencePosition.tilt
+    end
+    return {pan = pan, tilt = tilt}
+end
+function ____exports.CreateReferenceCalibration(downPan, downTilt, midPan, midTilt, upPan, upTilt)
+    return {down = {pan = downPan, tilt = downTilt}, mid = {pan = midPan, tilt = midTilt}, up = {pan = upPan, tilt = upTilt}}
+end
+function ____exports.ReportPositionCalibration(calibration)
+    Echo("[ABE] POSITION CALIBRATION -> " .. calibration.key)
+    Echo((((("[ABE]   REF=" .. tostring(calibration.reference.x)) .. ",") .. tostring(calibration.reference.y)) .. ",") .. tostring(calibration.reference.z))
+    if calibration.references ~= nil then
+        Echo((("[ABE]   DOWN PAN/TILT=" .. tostring(calibration.references.down.pan)) .. "/") .. tostring(calibration.references.down.tilt))
+        Echo((("[ABE]   MID  PAN/TILT=" .. tostring(calibration.references.mid.pan)) .. "/") .. tostring(calibration.references.mid.tilt))
+        Echo((("[ABE]   UP   PAN/TILT=" .. tostring(calibration.references.up.pan)) .. "/") .. tostring(calibration.references.up.tilt))
+        return
+    end
+    Echo((((("[ABE]   PAN center=" .. tostring(calibration.pan.center)) .. " range=") .. tostring(calibration.pan.min)) .. "..") .. tostring(calibration.pan.max))
+    Echo((((("[ABE]   TILT center=" .. tostring(calibration.tilt.center)) .. " range=") .. tostring(calibration.tilt.min)) .. "..") .. tostring(calibration.tilt.max))
+end
+return ____exports
+ end,
+["ABE_Showfile.Presets.PositionCalibrationRuntime"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__TypeOf = ____lualib.__TS__TypeOf
+local __TS__Number = ____lualib.__TS__Number
+local ____exports = {}
+____exports.ABE_REFERENCE_PRESET_DOWN = "ABE_REF_DOWN"
+____exports.ABE_REFERENCE_PRESET_MID = "ABE_REF_MID"
+____exports.ABE_REFERENCE_PRESET_UP = "ABE_REF_UP"
+local function ReferencePresetName(key)
+    if key == "DOWN" then
+        return ____exports.ABE_REFERENCE_PRESET_DOWN
+    end
+    if key == "MID" then
+        return ____exports.ABE_REFERENCE_PRESET_MID
+    end
+    return ____exports.ABE_REFERENCE_PRESET_UP
+end
+local function IsTableLike(value)
+    local valueType = __TS__TypeOf(value)
+    return valueType == "object" or valueType == "table" or valueType == "userdata"
+end
+function ____exports.InitializeReferencePresets()
+    Echo("[ABE] REFERENCE PRESET INITIALIZATION")
+    Echo("[ABE] Creating ABE_REF_DOWN / ABE_REF_MID / ABE_REF_UP if needed")
+    Cmd("ClearAll")
+    Cmd(("Store Preset 2.\"" .. ____exports.ABE_REFERENCE_PRESET_DOWN) .. "\" /NoConfirmation")
+    Cmd(("Store Preset 2.\"" .. ____exports.ABE_REFERENCE_PRESET_MID) .. "\" /NoConfirmation")
+    Cmd(("Store Preset 2.\"" .. ____exports.ABE_REFERENCE_PRESET_UP) .. "\" /NoConfirmation")
+    Cmd("ClearAll")
+    Echo("[ABE] Reference preset initialization commands sent.")
+    Echo("[ABE] IMPORTANT: no overwrite was requested.")
+    Echo("[ABE] Next: select fixtures, set straight DOWN/MID/UP, then Store each reference preset.")
+end
+local function ReadPresetData(presetName)
+    local objects = ObjectList(("Preset 2.\"" .. presetName) .. "\"")
+    if objects == nil or #objects == 0 then
+        Echo("[ABE] Reference preset not found: " .. presetName)
+        return nil
+    end
+    local preset = objects[1]
+    if preset == nil or preset == nil then
+        Echo("[ABE] Reference preset handle unavailable: " .. presetName)
+        return nil
+    end
+    local getPresetData = GetPresetData
+    local data = getPresetData(preset, false, true)
+    if data == nil or data == nil then
+        Echo("[ABE] No preset data: " .. presetName)
+        return nil
+    end
+    return data
+end
+local function DumpValueNode(value, path, depth)
+    if value == nil or value == nil then
+        Echo(("[ABE]       " .. path) .. " = <nil>")
+        return
+    end
+    Echo((("[ABE]       " .. path) .. " TYPE=") .. tostring(__TS__TypeOf(value)))
+    if not IsTableLike(value) then
+        Echo((("[ABE]       " .. path) .. " = ") .. tostring(value))
+        return
+    end
+    if depth > 5 then
+        Echo(("[ABE]       " .. path) .. " = <max depth>")
+        return
+    end
+    local found = false
+    for key in pairs(value) do
+        found = true
+        local field = value[key]
+        if IsTableLike(field) then
+            Echo(((("[ABE]       " .. path) .. "[") .. key) .. "] = table")
+            DumpValueNode(field, ((path .. "[") .. key) .. "]", depth + 1)
+        else
+            Echo((((("[ABE]       " .. path) .. "[") .. key) .. "] = ") .. tostring(field))
+        end
+    end
+    if not found then
+        Echo(("[ABE]       " .. path) .. " = <empty table>")
+    end
+end
+function ____exports.DumpReferencePresetData(fixtureNumber, presetName)
+    Echo("[ABE] ================================================")
+    Echo("[ABE] RAW PRESET DATA DUMP")
+    Echo((("[ABE] preset=" .. presetName) .. " fixture=") .. tostring(fixtureNumber))
+    Echo("[ABE] ================================================")
+    local data = ReadPresetData(presetName)
+    if data == nil or data == nil then
+        return
+    end
+    Echo("[ABE] TOP-LEVEL KEYS:")
+    for key in pairs(data) do
+        Echo((("[ABE]   data[" .. key) .. "] = ") .. tostring(data[key]))
+    end
+    local byFixtures = data.by_fixtures
+    if byFixtures == nil or byFixtures == nil then
+        Echo("[ABE] by_fixtures = <nil>")
+        return
+    end
+    Echo("[ABE] BY_FIXTURES KEYS:")
+    local fixtureFound = false
+    for key in pairs(byFixtures) do
+        do
+            local numericKey = __TS__Number(key)
+            Echo((("[ABE]   fixture key=" .. key) .. " numeric=") .. tostring(numericKey))
+            if numericKey ~= fixtureNumber then
+                goto __continue25
+            end
+            fixtureFound = true
+            local fixtureData = byFixtures[key]
+            Echo("[ABE]   >>> MATCH FIXTURE " .. tostring(fixtureNumber))
+            if fixtureData == nil or fixtureData == nil then
+                Echo("[ABE]   fixtureData=<nil>")
+                goto __continue25
+            end
+            Echo("[ABE]   FIXTURE DATA KEYS:")
+            for channelKey in pairs(fixtureData) do
+                do
+                    local channelData = fixtureData[channelKey]
+                    Echo((("[ABE]     channel key=" .. channelKey) .. " value=") .. tostring(channelData))
+                    if channelData == nil or channelData == nil then
+                        goto __continue28
+                    end
+                    for field in pairs(channelData) do
+                        local fieldValue = channelData[field]
+                        Echo((("[ABE]       channelData[" .. field) .. "] = ") .. tostring(fieldValue))
+                        Echo((("[ABE]       channelData[" .. field) .. "] TYPE=") .. tostring(__TS__TypeOf(fieldValue)))
+                        Echo((("[ABE]       channelData FIELD KEY TYPE=" .. tostring(__TS__TypeOf(field))) .. " NUM=") .. tostring(__TS__Number(field)))
+                        if __TS__Number(field) == 1 then
+                            Echo("[ABE]       >>> EXPANDING STORED VALUE NODE channelData[1]")
+                            DumpValueNode(fieldValue, "channelData[1]", 0)
+                        end
+                    end
+                end
+                ::__continue28::
+            end
+        end
+        ::__continue25::
+    end
+    if not fixtureFound then
+        Echo("[ABE] >>> NO EXACT FIXTURE KEY " .. tostring(fixtureNumber))
+    end
+    Echo("[ABE] ================================================")
+end
+local function FindAbsoluteValue(value, depth)
+    if value == nil or value == nil then
+        return nil
+    end
+    if depth > 8 then
+        return nil
+    end
+    if not IsTableLike(value) then
+        return nil
+    end
+    for key in pairs(value) do
+        local field = value[key]
+        if key == "absolute" and type(field) == "number" then
+            return field
+        end
+    end
+    for key in pairs(value) do
+        do
+            local field = value[key]
+            if field == nil or field == nil then
+                goto __continue43
+            end
+            if not IsTableLike(field) then
+                goto __continue43
+            end
+            local nested = FindAbsoluteValue(field, depth + 1)
+            if nested ~= nil then
+                return nested
+            end
+        end
+        ::__continue43::
+    end
+    return nil
+end
+local function ReadStoredChannelValue(channelData)
+    if channelData == nil or channelData == nil then
+        return nil
+    end
+    local storedNode = channelData[1]
+    if storedNode == nil or storedNode == nil then
+        return nil
+    end
+    return FindAbsoluteValue(storedNode, 0)
+end
+local function ReadPresetAttributeValue(fixtureNumber, presetName, attributeName)
+    local data = ReadPresetData(presetName)
+    if data == nil or data == nil then
+        return nil
+    end
+    local byFixtures = data.by_fixtures
+    if byFixtures == nil or byFixtures == nil then
+        Echo("[ABE] Preset has no by_fixtures data: " .. presetName)
+        return nil
+    end
+    local fixtureData = nil
+    for key in pairs(byFixtures) do
+        do
+            if __TS__Number(key) ~= fixtureNumber then
+                goto __continue54
+            end
+            fixtureData = byFixtures[key]
+            break
+        end
+        ::__continue54::
+    end
+    if fixtureData == nil or fixtureData == nil then
+        return nil
+    end
+    local wanted = string.upper(attributeName)
+    for key in pairs(fixtureData) do
+        do
+            if string.upper(key) ~= wanted then
+                goto __continue58
+            end
+            local channelData = fixtureData[key]
+            return ReadStoredChannelValue(channelData)
+        end
+        ::__continue58::
+    end
+    return nil
+end
+function ____exports.ReadPositionReferenceFromPreset(fixtureNumber, key)
+    local presetName = ReferencePresetName(key)
+    local pan = ReadPresetAttributeValue(fixtureNumber, presetName, "Pan")
+    local tilt = ReadPresetAttributeValue(fixtureNumber, presetName, "Tilt")
+    if pan == nil or tilt == nil then
+        return nil
+    end
+    return {fixtureNumber = fixtureNumber, key = key, pan = pan, tilt = tilt}
+end
+function ____exports.ReadPositionReferenceCalibrationFromPresets(fixtureNumber)
+    local down = ____exports.ReadPositionReferenceFromPreset(fixtureNumber, "DOWN")
+    local mid = ____exports.ReadPositionReferenceFromPreset(fixtureNumber, "MID")
+    local up = ____exports.ReadPositionReferenceFromPreset(fixtureNumber, "UP")
+    if down == nil or mid == nil or up == nil then
+        Echo(("[ABE] CALIBRATION INCOMPLETE -> fixture " .. tostring(fixtureNumber)) .. " (missing data in one of ABE_REF_DOWN/MID/UP)")
+        return nil
+    end
+    return {down = {pan = down.pan, tilt = down.tilt}, mid = {pan = mid.pan, tilt = mid.tilt}, up = {pan = up.pan, tilt = up.tilt}}
+end
+function ____exports.ReportPositionReferenceCalibrationFromPresets(fixtureNumber)
+    local calibration = ____exports.ReadPositionReferenceCalibrationFromPresets(fixtureNumber)
+    if calibration == nil then
+        return false
+    end
+    Echo("[ABE] ================================")
+    Echo("[ABE] POSITION REFERENCE " .. tostring(fixtureNumber))
+    Echo((("[ABE] DOWN -> PAN=" .. tostring(calibration.down.pan)) .. " TILT=") .. tostring(calibration.down.tilt))
+    Echo((("[ABE] MID  -> PAN=" .. tostring(calibration.mid.pan)) .. " TILT=") .. tostring(calibration.mid.tilt))
+    Echo((("[ABE] UP   -> PAN=" .. tostring(calibration.up.pan)) .. " TILT=") .. tostring(calibration.up.tilt))
+    Echo("[ABE] ================================")
+    return true
+end
+function ____exports.ReadPositionReferenceCalibration(fixtureNumber)
+    return ____exports.ReadPositionReferenceCalibrationFromPresets(fixtureNumber)
+end
+function ____exports.ReportPositionReferenceCalibration(fixtureNumber)
+    return ____exports.ReportPositionReferenceCalibrationFromPresets(fixtureNumber)
+end
+function ____exports.CapturePositionReference(fixtureNumber, key)
+    Echo((("[ABE] CALIBRATION -> manual GlobalVar capture removed. " .. "Use selective preset \"") .. ReferencePresetName(key)) .. "\".")
+    return nil
+end
+return ____exports
+ end,
+["ABE_Showfile.Presets.PositionResolver"] = function(...) 
+local ____exports = {}
+local ____PositionGeometry = require("ABE_Showfile.Presets.PositionGeometry")
+local AnalyzePositionGeometry = ____PositionGeometry.AnalyzePositionGeometry
+local function CreateResult(fixtureNumber, key, point)
+    return {fixtureNumber = fixtureNumber, key = key, point = point}
+end
+local function AddForAll(fixtures, key, point)
+    local result = {}
+    do
+        local i = 0
+        while i < #fixtures do
+            result[#result + 1] = CreateResult(fixtures[i + 1].number, key, point)
+            i = i + 1
+        end
+    end
+    return result
+end
+local function BuildFan(fixtures, key, outer)
+    local geometry = AnalyzePositionGeometry(fixtures)
+    local result = {}
+    if geometry == nil then
+        return result
+    end
+    local dx = geometry.max.x - geometry.min.x
+    local dy = geometry.max.y - geometry.min.y
+    local span = math.sqrt(dx * dx + dy * dy)
+    local safeSpan = span > 0 and span or 1
+    do
+        local i = 0
+        while i < #fixtures do
+            do
+                local fixture = fixtures[i + 1]
+                local position = fixture.position
+                if not position.available or position.x == nil or position.y == nil or position.z == nil then
+                    goto __continue9
+                end
+                local offsetX = position.x - geometry.center.x
+                local offsetY = position.y - geometry.center.y
+                local distance = math.sqrt(offsetX * offsetX + offsetY * offsetY)
+                local normalized = math.min(distance / safeSpan, 1)
+                local factor = outer and normalized or 1 - normalized
+                result[#result + 1] = CreateResult(fixture.number, key, {x = geometry.center.x + offsetX * factor, y = geometry.center.y + offsetY * factor, z = geometry.center.z})
+            end
+            ::__continue9::
+            i = i + 1
+        end
+    end
+    return result
+end
+local function BuildX(fixtures)
+    local geometry = AnalyzePositionGeometry(fixtures)
+    local result = {}
+    if geometry == nil then
+        return result
+    end
+    local spanX = geometry.max.x - geometry.min.x
+    local spanY = geometry.max.y - geometry.min.y
+    do
+        local i = 0
+        while i < #fixtures do
+            do
+                local fixture = fixtures[i + 1]
+                local position = fixture.position
+                if not position.available or position.x == nil or position.y == nil then
+                    goto __continue14
+                end
+                local normalizedX = spanX > 0 and (position.x - geometry.min.x) / spanX or 0.5
+                local normalizedY = spanY > 0 and (position.y - geometry.min.y) / spanY or 0.5
+                local diagonal = normalizedX > 0.5 == (normalizedY > 0.5)
+                local targetX = diagonal and geometry.min.x or geometry.max.x
+                local targetY = diagonal and geometry.min.y or geometry.max.y
+                result[#result + 1] = CreateResult(fixture.number, "X", {x = targetX, y = targetY, z = geometry.center.z})
+            end
+            ::__continue14::
+            i = i + 1
+        end
+    end
+    return result
+end
+function ____exports.ResolvePositionPreset(fixtures, key)
+    if key == "DOWN" or key == "MID" or key == "UP" then
+        return AddForAll(fixtures, key, {x = 0, y = 0, z = 0})
+    end
+    local geometry = AnalyzePositionGeometry(fixtures)
+    if geometry == nil then
+        return {}
+    end
+    if key == "CENTER" then
+        return AddForAll(fixtures, key, geometry.center)
+    end
+    if key == "FAN_IN" then
+        return BuildFan(fixtures, key, false)
+    end
+    if key == "FAN_OUT" then
+        return BuildFan(fixtures, key, true)
+    end
+    if key == "X" then
+        return BuildX(fixtures)
+    end
+    Echo("[ABE] Unknown position resolver key: " .. key)
+    return {}
+end
+function ____exports.ReportResolvedPosition(results)
+    do
+        local i = 0
+        while i < #results do
+            local result = results[i + 1]
+            Echo((((((((("[ABE] " .. result.key) .. " Fixture ") .. tostring(result.fixtureNumber)) .. " -> ") .. tostring(result.point.x)) .. ",") .. tostring(result.point.y)) .. ",") .. tostring(result.point.z))
+            i = i + 1
+        end
+    end
+end
+return ____exports
+ end,
+["ABE_Showfile.Presets.Position"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__StringCharAt = ____lualib.__TS__StringCharAt
+local ____exports = {}
+local ____PositionCalibration = require("ABE_Showfile.Presets.PositionCalibration")
+local ResolveCalibratedPosition = ____PositionCalibration.ResolveCalibratedPosition
+local function CreateTarget(key, name, mode, align, requiresUserRange)
+    return {
+        key = key,
+        name = name,
+        mode = mode,
+        align = align,
+        requiresUserRange = requiresUserRange
+    }
+end
+local function EscapeCommandString(value)
+    local result = ""
+    do
+        local i = 0
+        while i < #value do
+            local character = __TS__StringCharAt(value, i)
+            if character == "\\" then
+                result = result .. "\\\\"
+            elseif character == "\"" then
+                result = result .. "\\\""
+            else
+                result = result .. character
+            end
+            i = i + 1
+        end
+    end
+    return result
+end
+local function FormatNumber(value)
+    return tostring(math.floor(value * 1000 + 0.5) / 1000)
+end
+--- Build a fixture selection in the same form as the proven manual MA3 test.
+local function BuildFixtureSelection(fixtures)
+    if #fixtures == 0 then
+        return "Fixture"
+    end
+    local contiguous = true
+    do
+        local i = 1
+        while i < #fixtures do
+            if fixtures[i + 1].number ~= fixtures[i].number + 1 then
+                contiguous = false
+                break
+            end
+            i = i + 1
+        end
+    end
+    if contiguous and #fixtures > 1 then
+        return (("Fixture " .. tostring(fixtures[1].number)) .. " Thru ") .. tostring(fixtures[#fixtures].number)
+    end
+    local result = "Fixture "
+    do
+        local i = 0
+        while i < #fixtures do
+            if i > 0 then
+                result = result .. " + "
+            end
+            result = result .. tostring(fixtures[i + 1].number)
+            i = i + 1
+        end
+    end
+    return result
+end
+function ____exports.GetPositionTargets()
+    return {
+        CreateTarget(
+            "DOWN",
+            "DOWN",
+            "ABSOLUTE",
+            "OFF",
+            true
+        ),
+        CreateTarget(
+            "MID",
+            "MID",
+            "ABSOLUTE",
+            "OFF",
+            true
+        ),
+        CreateTarget(
+            "UP",
+            "UP",
+            "ABSOLUTE",
+            "OFF",
+            true
+        ),
+        CreateTarget(
+            "CENTER",
+            "CENTER",
+            "ABSOLUTE",
+            "CENTER",
+            true
+        )
+    }
+end
+function ____exports.BuildPositionPlan(fixture, definitions)
+    return {
+        fixture = fixture,
+        targets = ____exports.GetPositionTargets(),
+        definitions = definitions
+    }
+end
+function ____exports.BuildCalibratedPositionCommand(fixture, position)
+    return {
+        fixtureSelection = "Fixture " .. tostring(fixture.number),
+        valueCommand = (("Attribute \"Pan\" At " .. FormatNumber(position.pan)) .. "; Attribute \"Tilt\" At ") .. FormatNumber(position.tilt),
+        storeCommand = ""
+    }
+end
+function ____exports.BuildPositionPresetCommand(fixture, definition, presetNumber)
+    return {
+        fixtureSelection = "Fixture " .. tostring(fixture.number),
+        valueCommand = "",
+        storeCommand = ((("Store Preset 2." .. tostring(presetNumber)) .. " \"") .. EscapeCommandString(definition.name)) .. "\" /Overwrite /NoConfirmation"
+    }
+end
+function ____exports.BuildPositionCaptureStep(fixture, definition, presetNumber)
+    local command = ____exports.BuildPositionPresetCommand(fixture, definition, presetNumber)
+    return {
+        key = definition.key,
+        name = definition.name,
+        selectionCommand = "ClearAll; Fixture " .. tostring(fixture.number),
+        storeCommand = command.storeCommand,
+        clearCommand = "ClearAll"
+    }
+end
+local function GetTargetZBounds(targets)
+    if #targets == 0 then
+        return nil
+    end
+    local min = targets[1].z
+    local max = targets[1].z
+    do
+        local i = 1
+        while i < #targets do
+            if targets[i + 1].z < min then
+                min = targets[i + 1].z
+            end
+            if targets[i + 1].z > max then
+                max = targets[i + 1].z
+            end
+            i = i + 1
+        end
+    end
+    return {min = min, mid = (min + max) / 2, max = max}
+end
+local function GetFixtureZBounds(fixtures)
+    local min = 0
+    local max = 0
+    local count = 0
+    do
+        local i = 0
+        while i < #fixtures do
+            do
+                local position = fixtures[i + 1].position
+                if not position.available or position.z == nil then
+                    goto __continue32
+                end
+                if count == 0 then
+                    min = position.z
+                    max = position.z
+                else
+                    if position.z < min then
+                        min = position.z
+                    end
+                    if position.z > max then
+                        max = position.z
+                    end
+                end
+                count = count + 1
+            end
+            ::__continue32::
+            i = i + 1
+        end
+    end
+    if count == 0 then
+        return nil
+    end
+    return {min = min, mid = (min + max) / 2, max = max}
+end
+local function GetReferencePresetName(key)
+    if key == "DOWN" then
+        return "ABE_REF_DOWN"
+    end
+    if key == "MID" then
+        return "ABE_REF_MID"
+    end
+    if key == "UP" then
+        return "ABE_REF_UP"
+    end
+    if key == "CENTER" then
+        return "ABE_REF_MID"
+    end
+    return nil
+end
+--- Build a reference-based position preset using exactly the proven MA3 command
+-- sequence: select the complete fixture block, apply the named reference preset,
+-- then store the result. The resolver is intentionally NOT involved here.
+function ____exports.BuildReferencePositionCaptureStep(fixtures, definition, presetNumber, targets)
+    local ____ = targets
+    local referencePreset = GetReferencePresetName(definition.key)
+    local selection = BuildFixtureSelection(fixtures)
+    local ____definition_key_1 = definition.key
+    local ____definition_name_2 = definition.name
+    local ____temp_3 = "ClearAll; " .. selection
+    local ____temp_0
+    if referencePreset == nil then
+        ____temp_0 = nil
+    else
+        ____temp_0 = ("At Preset 2.\"" .. referencePreset) .. "\""
+    end
+    return {
+        key = ____definition_key_1,
+        name = ____definition_name_2,
+        selectionCommand = ____temp_3,
+        valueCommand = ____temp_0,
+        storeCommand = ((("Store Preset 2." .. tostring(presetNumber)) .. " \"") .. EscapeCommandString(definition.name)) .. "\" /Overwrite /NoConfirmation",
+        clearCommand = "ClearAll"
+    }
+end
+function ____exports.BuildAutomaticPositionCaptureStep(fixtures, definition, presetNumber, targets, calibrations)
+    local valueCommand = ""
+    local fixtureValues = {}
+    local bounds = GetFixtureZBounds(fixtures) or GetTargetZBounds(targets)
+    do
+        local i = 0
+        while i < #targets do
+            do
+                local target = targets[i + 1]
+                local calibration
+                do
+                    local c = 0
+                    while c < #calibrations do
+                        if calibrations[c + 1].fixtureNumber == target.fixtureNumber then
+                            calibration = calibrations[c + 1].calibration
+                            break
+                        end
+                        c = c + 1
+                    end
+                end
+                if calibration == nil then
+                    goto __continue47
+                end
+                local ____ResolveCalibratedPosition_9 = ResolveCalibratedPosition
+                local ____temp_7 = {x = target.x, y = target.y, z = target.z}
+                local ____calibration_8 = calibration
+                local ____temp_4
+                if bounds == nil then
+                    ____temp_4 = nil
+                else
+                    ____temp_4 = bounds.min
+                end
+                local ____temp_5
+                if bounds == nil then
+                    ____temp_5 = nil
+                else
+                    ____temp_5 = bounds.mid
+                end
+                local ____temp_6
+                if bounds == nil then
+                    ____temp_6 = nil
+                else
+                    ____temp_6 = bounds.max
+                end
+                local position = ____ResolveCalibratedPosition_9(
+                    ____temp_7,
+                    ____calibration_8,
+                    ____temp_4,
+                    ____temp_5,
+                    ____temp_6
+                )
+                fixtureValues[#fixtureValues + 1] = {fixtureNumber = target.fixtureNumber, pan = position.pan, tilt = position.tilt}
+                if valueCommand ~= "" then
+                    valueCommand = valueCommand .. "; "
+                end
+                valueCommand = valueCommand .. (((("Fixture " .. tostring(target.fixtureNumber)) .. "; Attribute \"Pan\" At ") .. FormatNumber(position.pan)) .. "; Attribute \"Tilt\" At ") .. FormatNumber(position.tilt)
+            end
+            ::__continue47::
+            i = i + 1
+        end
+    end
+    local finalSelection = BuildFixtureSelection(fixtures)
+    return {
+        key = definition.key,
+        name = definition.name,
+        selectionCommand = "ClearAll",
+        fixtureValues = fixtureValues,
+        finalSelectionCommand = finalSelection,
+        valueCommand = valueCommand == "" and finalSelection or (valueCommand .. "; ") .. finalSelection,
+        storeCommand = ((("Store Preset 2." .. tostring(presetNumber)) .. " \"") .. EscapeCommandString(definition.name)) .. "\" /Overwrite /NoConfirmation",
+        clearCommand = "ClearAll"
+    }
+end
+function ____exports.ReportPositionPlan(plan)
+    Echo("[ABE] POSITION ENGINE -> " .. plan.fixture.name)
+    do
+        local i = 0
+        while i < #plan.targets do
+            local target = plan.targets[i + 1]
+            Echo((((((("[ABE]   " .. target.name) .. "  mode=") .. target.mode) .. "  align=") .. target.align) .. "  range=") .. tostring(target.requiresUserRange))
+            i = i + 1
+        end
+    end
+end
+return ____exports
+ end,
+["ABE_Showfile.Presets.Builder"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__StringTrim = ____lualib.__TS__StringTrim
+local __TS__StringSplit = ____lualib.__TS__StringSplit
+local ____exports = {}
+local function ExecuteCommand(command)
+    local trimmed = __TS__StringTrim(command)
+    if trimmed == "" then
+        return true
+    end
+    do
+        local function ____catch(err)
+            Echo("[ABE] PRESET CMD ERROR -> " .. trimmed)
+            return true, false
+        end
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            Cmd(trimmed)
+            Echo("OK:" .. trimmed)
+            return true, true
+        end)
+        if not ____try then
+            ____hasReturned, ____returnValue = ____catch(____hasReturned)
+        end
+        if ____hasReturned then
+            return ____returnValue
+        end
+    end
+end
+local function ExecuteCommandString(commandSequence)
+    local commands = __TS__StringSplit(commandSequence, ";")
+    do
+        local i = 0
+        while i < #commands do
+            if not ExecuteCommand(commands[i + 1]) then
+                return false
+            end
+            i = i + 1
+        end
+    end
+    return true
+end
+local function ExecuteCommandList(commands)
+    do
+        local i = 0
+        while i < #commands do
+            if not ExecuteCommand(commands[i + 1]) then
+                return false
+            end
+            i = i + 1
+        end
+    end
+    return true
+end
+local function ExecuteFixtureValues(values)
+    do
+        local i = 0
+        while i < #values do
+            local value = values[i + 1]
+            do
+                local function ____catch(err)
+                    Echo("[ABE] PRESET FIXTURE VALUE ERROR -> " .. tostring(value.fixtureNumber))
+                    return true, false
+                end
+                local ____try, ____hasReturned, ____returnValue = pcall(function()
+                    Cmd("Fixture " .. tostring(value.fixtureNumber))
+                    Echo("OK:Fixture " .. tostring(value.fixtureNumber))
+                    Cmd("Attribute \"Pan\" At " .. tostring(value.pan))
+                    Echo("OK:Attribute \"Pan\" At " .. tostring(value.pan))
+                    Cmd("Attribute \"Tilt\" At " .. tostring(value.tilt))
+                    Echo("OK:Attribute \"Tilt\" At " .. tostring(value.tilt))
+                end)
+                if not ____try then
+                    ____hasReturned, ____returnValue = ____catch(____hasReturned)
+                end
+                if ____hasReturned then
+                    return ____returnValue
+                end
+            end
+            i = i + 1
+        end
+    end
+    return true
+end
+local function ExecuteCommandSequence(commandSequence)
+    if type(commandSequence) == "string" then
+        return ExecuteCommandString(commandSequence)
+    end
+    return ExecuteCommandList(commandSequence)
+end
+function ____exports.ExecutePresetCapturePlan(steps)
+    local executed = 0
+    local failed = 0
+    do
+        local i = 0
+        while i < #steps do
+            do
+                local step = steps[i + 1]
+                Echo("[ABE] PRESET BUILD -> " .. step.name)
+                if not ExecuteCommandSequence(step.clearCommand) then
+                    failed = failed + 1
+                    goto __continue23
+                end
+                if not ExecuteCommandSequence(step.selectionCommand) then
+                    failed = failed + 1
+                    ExecuteCommandSequence(step.clearCommand)
+                    goto __continue23
+                end
+                if step.fixtureValues ~= nil then
+                    if not ExecuteFixtureValues(step.fixtureValues) then
+                        failed = failed + 1
+                        ExecuteCommandSequence(step.clearCommand)
+                        goto __continue23
+                    end
+                elseif step.valueCommand ~= nil then
+                    if not ExecuteCommandSequence(step.valueCommand) then
+                        failed = failed + 1
+                        ExecuteCommandSequence(step.clearCommand)
+                        goto __continue23
+                    end
+                end
+                if step.finalSelectionCommand ~= nil then
+                    if not ExecuteCommandSequence(step.finalSelectionCommand) then
+                        failed = failed + 1
+                        ExecuteCommandSequence(step.clearCommand)
+                        goto __continue23
+                    end
+                end
+                if not ExecuteCommandSequence(step.storeCommand) then
+                    failed = failed + 1
+                    ExecuteCommandSequence(step.clearCommand)
+                    goto __continue23
+                end
+                ExecuteCommandSequence(step.clearCommand)
+                executed = executed + 1
+            end
+            ::__continue23::
+            i = i + 1
+        end
+    end
+    return {executed = executed, failed = failed}
+end
+return ____exports
+ end,
+["ABE_Showfile.plugin"] = function(...) 
+local ____Discovery = require("ABE_Showfile.Fixtures.Discovery")
+local DiscoverPatch = ____Discovery.DiscoverPatch
+local DebugSubfixtures = ____Discovery.DebugSubfixtures
+local ____ConfigUI = require("ABE_Showfile.Core.ConfigUI")
+local SetupConfigCallbacks = ____ConfigUI.SetupConfigCallbacks
+local ____ConfigUI = require("ABE_Showfile.Groups.ConfigUI")
+local SetupGroupConfigCallbacks = ____ConfigUI.SetupGroupConfigCallbacks
+local ShowGroupConfigUI = ____ConfigUI.ShowGroupConfigUI
+local ____Manager = require("ABE_Showfile.Groups.Manager")
+local BuildGroups = ____Manager.BuildGroups
+local ____Dimmer = require("ABE_Showfile.Presets.Dimmer")
+local BuildDimmerCapturePlan = ____Dimmer.BuildDimmerCapturePlan
+local ____Definitions = require("ABE_Showfile.Presets.Definitions")
+local GetPositionDefinitions = ____Definitions.GetPositionDefinitions
+local ____PositionCalibrationRuntime = require("ABE_Showfile.Presets.PositionCalibrationRuntime")
+local InitializeReferencePresets = ____PositionCalibrationRuntime.InitializeReferencePresets
+local DumpReferencePresetData = ____PositionCalibrationRuntime.DumpReferencePresetData
+local ____PositionResolver = require("ABE_Showfile.Presets.PositionResolver")
+local ResolvePositionPreset = ____PositionResolver.ResolvePositionPreset
+local ____Position = require("ABE_Showfile.Presets.Position")
+local BuildReferencePositionCaptureStep = ____Position.BuildReferencePositionCaptureStep
+local ____Numbers = require("ABE_Showfile.Presets.Numbers")
+local GetZonePresetNumber = ____Numbers.GetZonePresetNumber
+local ____Builder = require("ABE_Showfile.Presets.Builder")
+local ExecutePresetCapturePlan = ____Builder.ExecutePresetCapturePlan
+local function ReportDiscovery(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] DISCOVERY REPORT")
+    Echo("[ABE] =======================================")
+    do
+        local i = 0
+        while i < #discovery.zones do
+            local zone = discovery.zones[i + 1]
+            local cells = 0
+            do
+                local f = 0
+                while f < #zone.fixtures do
+                    cells = cells + zone.fixtures[f + 1].subfixtureCount
+                    f = f + 1
+                end
+            end
+            Echo(((((((("[ABE] " .. discovery.zones[i + 1].zone.key) .. " ") .. discovery.zones[i + 1].zone.name) .. " -> ") .. tostring(#zone.fixtures)) .. " fixtures / ") .. tostring(cells)) .. " cells")
+            i = i + 1
+        end
+    end
+    Echo("[ABE] TOTAL CELLS -> " .. tostring(discovery.totalSubfixtures))
+end
+local function TestDimmerPresetBuild(discovery)
+    Echo("[ABE] ================================")
+    Echo("[ABE] DIMMER PRESET BUILD TEST")
+    Echo("[ABE] ================================")
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local fixtures = discovery.zones[z + 1].fixtures
+                if #fixtures == 0 then
+                    goto __continue9
+                end
+                local steps = BuildDimmerCapturePlan(fixtures[1])
+                do
+                    local i = 0
+                    while i < #steps do
+                        Echo((("[ABE] " .. discovery.zones[z + 1].zone.key) .. " -> ") .. steps[i + 1].name)
+                        Echo("[ABE]   STORE: " .. tostring(steps[i + 1].storeCommand))
+                        i = i + 1
+                    end
+                end
+            end
+            ::__continue9::
+            z = z + 1
+        end
+    end
+end
+local function TestReferencePositionBuild(discovery)
+    Echo("[ABE] ================================")
+    Echo("[ABE] REFERENCE POSITION BUILD TEST")
+    Echo("[ABE] ================================")
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                local fixtures = zone.fixtures
+                if #fixtures == 0 then
+                    goto __continue15
+                end
+                local definitions = GetPositionDefinitions(fixtures[1])
+                do
+                    local d = 0
+                    while d < #definitions do
+                        do
+                            local definition = definitions[d + 1]
+                            if not definition.enabled then
+                                goto __continue18
+                            end
+                            local targets = ResolvePositionPreset(fixtures, definition.key)
+                            local step = BuildReferencePositionCaptureStep(
+                                fixtures,
+                                definition,
+                                GetZonePresetNumber(zone.zone, definition.offset),
+                                targets
+                            )
+                            Echo((("[ABE] " .. zone.zone.key) .. " -> ") .. definition.name)
+                            Echo("[ABE]   VALUE: " .. tostring(step.valueCommand))
+                            Echo("[ABE]   STORE: " .. tostring(step.storeCommand))
+                        end
+                        ::__continue18::
+                        d = d + 1
+                    end
+                end
+            end
+            ::__continue15::
+            z = z + 1
+        end
+    end
+    Cmd("ClearAll")
+end
+local function TestReferencePositionBuildExecute(discovery)
+    Echo("[ABE] ================================")
+    Echo("[ABE] REFERENCE POSITION BUILD EXECUTE")
+    Echo("[ABE] DOWN / MID / UP / CENTER")
+    Echo("[ABE] CODE VERSION: 2026-09-11-POSMA3-1")
+    Echo("[ABE] ================================")
+    local buildKeys = {"DOWN", "MID", "UP", "CENTER"}
+    local totalExecuted = 0
+    local totalFailed = 0
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                local fixtures = zone.fixtures
+                if #fixtures == 0 then
+                    goto __continue22
+                end
+                local definitions = GetPositionDefinitions(fixtures[1])
+                do
+                    local k = 0
+                    while k < #buildKeys do
+                        do
+                            local key = buildKeys[k + 1]
+                            local definition = nil
+                            do
+                                local d = 0
+                                while d < #definitions do
+                                    if definitions[d + 1].key == key then
+                                        definition = definitions[d + 1]
+                                        break
+                                    end
+                                    d = d + 1
+                                end
+                            end
+                            if definition == nil or not definition.enabled then
+                                goto __continue25
+                            end
+                            local targets = ResolvePositionPreset(fixtures, key)
+                            local step = BuildReferencePositionCaptureStep(
+                                fixtures,
+                                definition,
+                                GetZonePresetNumber(zone.zone, definition.offset),
+                                targets
+                            )
+                            Echo((("[ABE] BUILD " .. zone.zone.key) .. " -> ") .. definition.name)
+                            Echo("[ABE]   VALUE: " .. tostring(step.valueCommand))
+                            Echo("[ABE]   VALUE LEN: " .. tostring(step.valueCommand == nil and -1 or #step.valueCommand))
+                            if step.valueCommand ~= nil then
+                                Echo("[ABE]   VALUE RAW: " .. step.valueCommand)
+                            end
+                            Echo("[ABE]   STORE: " .. tostring(step.storeCommand))
+                            local result = ExecutePresetCapturePlan({step})
+                            totalExecuted = totalExecuted + result.executed
+                            totalFailed = totalFailed + result.failed
+                            Echo((("[ABE]   RESULT -> executed=" .. tostring(result.executed)) .. " failed=") .. tostring(result.failed))
+                        end
+                        ::__continue25::
+                        k = k + 1
+                    end
+                end
+            end
+            ::__continue22::
+            z = z + 1
+        end
+    end
+    Cmd("ClearAll")
+    Echo((("[ABE] REFERENCE POSITION BUILD COMPLETE -> executed=" .. tostring(totalExecuted)) .. " failed=") .. tostring(totalFailed))
+end
+local function TestReferencePresetDataDump()
+    Echo("[ABE] ================================")
+    Echo("[ABE] REFERENCE PRESET RAW DUMP TEST")
+    Echo("[ABE] DEBUG 6 CODE VERSION: 2026-09-11-RAWDUMP-4")
+    Echo("[ABE] >>> CURRENT SOURCE MARKER: D6-2026-09-11-4 <<<")
+    Echo("[ABE] ================================")
+    DumpReferencePresetData(1001, "ABE_REF_DOWN")
+    Cmd("ClearAll")
+end
+local function Main(displayHandle, args)
+    local ____ = displayHandle
+    local ____ = args
+    Echo("=====================================")
+    Echo("ABE SHOWFILE")
+    Echo("=====================================")
+    local dbg = GetVar(
+        GlobalVars(),
+        "ABE_Debug"
+    )
+    local discovery = DiscoverPatch()
+    if discovery == nil then
+        Echo("[ABE] Patch discovery failed.")
+        return
+    end
+    ReportDiscovery(discovery)
+    if dbg == "1" then
+        Echo("[ABE] DEBUG subfixture probe ON")
+        DebugSubfixtures()
+        return
+    end
+    if dbg == "2" then
+        TestDimmerPresetBuild(discovery)
+        return
+    end
+    if dbg == "3" then
+        InitializeReferencePresets()
+        return
+    end
+    if dbg == "4" then
+        TestReferencePositionBuild(discovery)
+        return
+    end
+    if dbg == "5" then
+        InitializeReferencePresets()
+        return
+    end
+    if dbg == "6" then
+        TestReferencePresetDataDump()
+        return
+    end
+    if dbg == "7" then
+        TestReferencePositionBuildExecute(discovery)
+        return
+    end
+    Echo("[ABE] UI component context is not available from direct ComponentLua entrypoint.")
+    Echo("[ABE] Group Config UI is temporarily disabled until component context is wired correctly.")
+    local ____ = SetupConfigCallbacks
+    local ____ = SetupGroupConfigCallbacks
+    local ____ = ShowGroupConfigUI
+    local ____ = BuildGroups
+end
+local ____exports = Main
+return ____exports
+ end,
+["ABE_Showfile.Core.Logger"] = function(...) 
+local ____exports = {}
+function ____exports.Log(message)
+    Echo("[ABE] " .. message)
+end
+function ____exports.LogSeparator()
+    Echo("--------------------------------")
+end
+return ____exports
+ end,
+["ABE_Showfile.Core.Numbers"] = function(...) 
 local ____lualib = require("lualib_bundle")
 local __TS__NumberIsInteger = ____lualib.__TS__NumberIsInteger
 local Error = ____lualib.Error
@@ -3592,36 +7114,34 @@ local TypeError = ____lualib.TypeError
 local URIError = ____lualib.URIError
 local __TS__New = ____lualib.__TS__New
 local ____exports = {}
-function ____exports.GetGroupingFixtureNumber(zone)
-    return zone.start
-end
-function ____exports.GetFixtureNumber(zone, offset)
+function ____exports.GetZoneNumber(zone, offset)
     if not __TS__NumberIsInteger(offset) then
         error(
-            __TS__New(Error, "[ABE] Fixture offset must be an integer."),
+            __TS__New(Error, "[ABE] Number offset must be an integer."),
             0
         )
     end
-    if offset < 1 or offset > 999 then
-        error(
-            __TS__New(Error, "[ABE] Fixture offset must be between 1 and 999."),
-            0
-        )
-    end
-    return zone.start + offset
-end
-function ____exports.IsGroupingFixture(zone, number)
-    return number == zone.start
-end
-function ____exports.IsFixture(zone, number)
-    return __TS__NumberIsInteger(number) and number > zone.start and number <= zone["end"]
-end
-function ____exports.GetFixtureOffset(zone, number)
-    if not ____exports.IsFixture(zone, number) then
+    local number = zone.start + offset
+    if number < zone.start or number > zone["end"] then
         error(
             __TS__New(
                 Error,
-                ((("[ABE] Number " .. tostring(number)) .. " is not a fixture in ") .. zone.key) .. "."
+                (((((("[ABE] Number " .. tostring(number)) .. " is outside zone ") .. zone.key) .. " range ") .. tostring(zone.start)) .. "-") .. tostring(zone["end"])
+            ),
+            0
+        )
+    end
+    return number
+end
+function ____exports.IsZoneNumber(zone, number)
+    return __TS__NumberIsInteger(number) and number >= zone.start and number <= zone["end"]
+end
+function ____exports.GetZoneOffset(zone, number)
+    if not ____exports.IsZoneNumber(zone, number) then
+        error(
+            __TS__New(
+                Error,
+                ((("[ABE] Number " .. tostring(number)) .. " does not belong to zone ") .. zone.key) .. "."
             ),
             0
         )
@@ -3646,6 +7166,28 @@ local GetGroupingFixtureNumber = ____Numbers.GetGroupingFixtureNumber
 local GetFixtureNumber = ____Numbers.GetFixtureNumber
 local ____Types = require("ABE_Showfile.Fixtures.Types")
 local CreateEmptyCapabilities = ____Types.CreateEmptyCapabilities
+local function CreateEmptyFixtureProfile()
+    return {
+        multiInstance = false,
+        hierarchical = false,
+        leafCount = 1,
+        maxDepth = 0,
+        domainKeys = {},
+        domains = {},
+        leafAddresses = {}
+    }
+end
+local function CreateEmptyFixturePosition()
+    return {
+        x = nil,
+        y = nil,
+        z = nil,
+        rotX = nil,
+        rotY = nil,
+        rotZ = nil,
+        available = false
+    }
+end
 function ____exports.CreateGroupingFixture(zone)
     return {
         number = GetGroupingFixtureNumber(zone),
@@ -3661,642 +7203,25 @@ function ____exports.CreateFixture(zone, offset, name)
             0
         )
     end
+    local fixtureNumber = GetFixtureNumber(zone, offset)
     return {
-        number = GetFixtureNumber(zone, offset),
+        number = fixtureNumber,
         name = cleanName,
         zone = zone,
         parentNumber = GetGroupingFixtureNumber(zone),
         subfixtures = {{
             cell = 1,
-            parentNumber = GetGroupingFixtureNumber(zone),
-            address = tostring(GetFixtureNumber(zone, offset))
+            parentNumber = fixtureNumber,
+            address = tostring(fixtureNumber),
+            depth = 0,
+            isLeaf = true
         }},
         subfixtureCount = 1,
         capabilities = CreateEmptyCapabilities(),
-        channelCount = 0
+        channelCount = 0,
+        profile = CreateEmptyFixtureProfile(),
+        position = CreateEmptyFixturePosition()
     }
-end
-return ____exports
- end,
-["ABE_Showfile.Fixtures.Capabilities"] = function(...) 
-local ____lualib = require("lualib_bundle")
-local __TS__StringTrim = ____lualib.__TS__StringTrim
-local __TS__ArrayIsArray = ____lualib.__TS__ArrayIsArray
-local ____exports = {}
-local ____Types = require("ABE_Showfile.Fixtures.Types")
-local CreateEmptyCapabilities = ____Types.CreateEmptyCapabilities
-local function ContainsAttribute(source, tokens)
-    local lower = string.lower(source)
-    do
-        local i = 0
-        while i < #tokens do
-            if (string.find(lower, tokens[i + 1], nil, true) or 0) - 1 >= 0 then
-                return true
-            end
-            i = i + 1
-        end
-    end
-    return false
-end
-function ____exports.ApplyAttributeName(caps, name)
-    if ContainsAttribute(name, {"dimmer"}) then
-        caps.dimmer = true
-        return
-    end
-    if ContainsAttribute(name, {"pan"}) then
-        caps.pan = true
-        return
-    end
-    if ContainsAttribute(name, {"tilt"}) then
-        caps.tilt = true
-        return
-    end
-    if ContainsAttribute(name, {"colorrgb", "cto", "color"}) then
-        caps.color = true
-        return
-    end
-    if ContainsAttribute(name, {"zoom"}) then
-        caps.zoom = true
-        return
-    end
-    if ContainsAttribute(name, {"focus"}) then
-        caps.focus = true
-        return
-    end
-    if ContainsAttribute(name, {"gobo1"}) then
-        caps.gobo1 = true
-        return
-    end
-    if ContainsAttribute(name, {"gobo2"}) then
-        caps.gobo2 = true
-        return
-    end
-    if ContainsAttribute(name, {"prism"}) then
-        caps.prism = true
-        return
-    end
-    if ContainsAttribute(name, {"frost"}) then
-        caps.frost = true
-        return
-    end
-    if ContainsAttribute(name, {"shutter", "strobe", "stro"}) then
-        caps.strobe = true
-        return
-    end
-end
-local function GetUIChannelAttributeName(channel)
-    if channel == nil then
-        return nil
-    end
-    do
-        local ____try, ____hasReturned, ____returnValue = pcall(function()
-            local subAttr = channel.SUBATTRIBUTE
-            if type(subAttr) == "string" and #__TS__StringTrim(subAttr) > 0 then
-                return true, __TS__StringTrim(subAttr)
-            end
-        end)
-        if ____try and ____hasReturned then
-            return ____returnValue
-        end
-    end
-    do
-        local ____try, ____hasReturned, ____returnValue = pcall(function()
-            local index = channel.INDEX
-            if type(index) == "number" then
-                local attribute = GetAttributeByUIChannel(index - 1)
-                local attributeName = attribute and attribute.name
-                if type(attributeName) == "string" and #__TS__StringTrim(attributeName) > 0 then
-                    return true, __TS__StringTrim(attributeName)
-                end
-            end
-        end)
-        if ____try and ____hasReturned then
-            return ____returnValue
-        end
-    end
-    return nil
-end
-local function DetectFromChannels(channels, caps)
-    local checked = 0
-    do
-        local i = 0
-        while i < #channels do
-            do
-                local channel = channels[i + 1]
-                local name = GetUIChannelAttributeName(channel)
-                if name == nil then
-                    goto __continue27
-                end
-                checked = checked + 1
-                ____exports.ApplyAttributeName(caps, name)
-            end
-            ::__continue27::
-            i = i + 1
-        end
-    end
-    return checked
-end
-function ____exports.DetectCapabilities(fixture)
-    local caps = CreateEmptyCapabilities()
-    if fixture == nil then
-        return {caps = caps, channels = 0}
-    end
-    local channels = {}
-    do
-        local function ____catch(err)
-            channels = {}
-        end
-        local ____try, ____hasReturned = pcall(function()
-            local returned = GetUIChannels(fixture, true)
-            if __TS__ArrayIsArray(returned) then
-                channels = returned
-            end
-        end)
-        if not ____try then
-            ____catch(____hasReturned)
-        end
-    end
-    local checked = DetectFromChannels(channels, caps)
-    return {caps = caps, channels = checked}
-end
-return ____exports
- end,
-["ABE_Showfile.Fixtures.Validation"] = function(...) 
-local ____lualib = require("lualib_bundle")
-local __TS__StringTrim = ____lualib.__TS__StringTrim
-local ____exports = {}
-local function AddIssue(issues, severity, zone, message)
-    issues[#issues + 1] = {severity = severity, zoneId = zone.zone.id, zoneKey = zone.zone.key, message = message}
-end
-local function ValidateGrouping(zone, issues)
-    local expectedNumber = zone.zone.start
-    if zone.grouping == nil then
-        AddIssue(
-            issues,
-            "ERROR",
-            zone,
-            ("Grouping " .. tostring(expectedNumber)) .. " not found."
-        )
-        return
-    end
-    if zone.grouping.number ~= expectedNumber then
-        AddIssue(
-            issues,
-            "ERROR",
-            zone,
-            ((("Grouping has number " .. tostring(zone.grouping.number)) .. ", expected ") .. tostring(expectedNumber)) .. "."
-        )
-    end
-end
-local function ValidateFixture(zone, fixture, issues)
-    local number = fixture.number
-    if number <= zone.zone.start then
-        AddIssue(
-            issues,
-            "ERROR",
-            zone,
-            ("Fixture " .. tostring(number)) .. " is inside the reserved grouping slot."
-        )
-        return
-    end
-    if number > zone.zone["end"] then
-        AddIssue(
-            issues,
-            "ERROR",
-            zone,
-            ((((("Fixture " .. tostring(number)) .. " is outside zone range ") .. tostring(zone.zone.start)) .. "-") .. tostring(zone.zone["end"])) .. "."
-        )
-        return
-    end
-    if fixture.parentNumber ~= zone.zone.start then
-        AddIssue(
-            issues,
-            "WARNING",
-            zone,
-            ((((("Fixture " .. tostring(number)) .. " has parent ") .. tostring(fixture.parentNumber)) .. ", expected ") .. tostring(zone.zone.start)) .. "."
-        )
-    end
-    if #__TS__StringTrim(fixture.name) == 0 then
-        AddIssue(
-            issues,
-            "WARNING",
-            zone,
-            ("Fixture " .. tostring(number)) .. " has an empty name."
-        )
-    end
-end
-local function ValidateDuplicateNumbers(zone, issues)
-    local numbers = {}
-    do
-        local i = 0
-        while i < #zone.fixtures do
-            local fixture = zone.fixtures[i + 1]
-            local number = fixture.number
-            do
-                local j = 0
-                while j < #numbers do
-                    if numbers[j + 1] == number then
-                        AddIssue(
-                            issues,
-                            "ERROR",
-                            zone,
-                            ("Duplicate fixture number " .. tostring(number)) .. "."
-                        )
-                        break
-                    end
-                    j = j + 1
-                end
-            end
-            numbers[#numbers + 1] = number
-            i = i + 1
-        end
-    end
-end
-local function ValidateZone(zone, issues)
-    ValidateGrouping(zone, issues)
-    do
-        local i = 0
-        while i < #zone.fixtures do
-            ValidateFixture(zone, zone.fixtures[i + 1], issues)
-            i = i + 1
-        end
-    end
-    ValidateDuplicateNumbers(zone, issues)
-end
-function ____exports.ValidateDiscovery(discovery)
-    local issues = {}
-    do
-        local i = 0
-        while i < #discovery.zones do
-            ValidateZone(discovery.zones[i + 1], issues)
-            i = i + 1
-        end
-    end
-    return {valid = #issues == 0, issues = issues}
-end
-function ____exports.DebugValidation(result)
-    Echo("[ABE] ================================")
-    Echo("[ABE] VALIDATION")
-    Echo("[ABE] ================================")
-    if #result.issues == 0 then
-        Echo("[ABE] PATCH VALIDATION: OK")
-        Echo("[ABE] No validation issues found.")
-        Echo("[ABE] ================================")
-        Echo("[ABE] VALIDATION COMPLETE")
-        Echo("[ABE] ================================")
-        return
-    end
-    do
-        local i = 0
-        while i < #result.issues do
-            local issue = result.issues[i + 1]
-            Echo((((("[ABE] " .. issue.severity) .. " ") .. issue.zoneKey) .. ": ") .. issue.message)
-            i = i + 1
-        end
-    end
-    Echo("[ABE] Validation issues: " .. tostring(#result.issues))
-    Echo("[ABE] ================================")
-    Echo("[ABE] VALIDATION COMPLETE")
-    Echo("[ABE] ================================")
-end
-return ____exports
- end,
-["ABE_Showfile.Fixtures.Discovery"] = function(...) 
-local ____lualib = require("lualib_bundle")
-local __TS__NumberIsInteger = ____lualib.__TS__NumberIsInteger
-local ____exports = {}
-local ____Zones = require("ABE_Showfile.Core.Zones")
-local LoadZones = ____Zones.LoadZones
-local ____Capabilities = require("ABE_Showfile.Fixtures.Capabilities")
-local DetectCapabilities = ____Capabilities.DetectCapabilities
-local ____Numbers = require("ABE_Showfile.Fixtures.Numbers")
-local GetGroupingFixtureNumber = ____Numbers.GetGroupingFixtureNumber
-local ____Patch = require("ABE_Showfile.Fixtures.Patch")
-local GetPatchContext = ____Patch.GetPatchContext
-local FindGroupingFixture = ____Patch.FindGroupingFixture
-local GetPatchedFixtureNumber = ____Patch.GetPatchedFixtureNumber
-local GetPatchedFixtureName = ____Patch.GetPatchedFixtureName
-local GetObjectChildren = ____Patch.GetObjectChildren
-local ____Validation = require("ABE_Showfile.Fixtures.Validation")
-local ValidateDiscovery = ____Validation.ValidateDiscovery
-local DebugValidation = ____Validation.DebugValidation
-function ____exports.GetZoneSubfixtureCount(discoveredZone)
-    local total = 0
-    do
-        local i = 0
-        while i < #discoveredZone.fixtures do
-            total = total + discoveredZone.fixtures[i + 1].subfixtureCount
-            i = i + 1
-        end
-    end
-    return total
-end
-local function CreateGroupingModel(zone)
-    return {
-        number = GetGroupingFixtureNumber(zone),
-        name = zone.name,
-        zone = zone
-    }
-end
-function ____exports.DebugSubfixtures()
-    Echo("[ABE] =======================================")
-    Echo("[ABE] >>> CHILDREN TREE TEST <<<")
-    Echo("[ABE] =======================================")
-    local testIndices = {
-        511,
-        512,
-        513,
-        527,
-        528
-    }
-    do
-        local t = 0
-        while t < #testIndices do
-            local index = testIndices[t + 1]
-            local sf = nil
-            do
-                local function ____catch(err)
-                    sf = nil
-                end
-                local ____try, ____hasReturned = pcall(function()
-                    sf = GetSubfixture(index)
-                end)
-                if not ____try then
-                    ____catch(____hasReturned)
-                end
-            end
-            if sf == nil or sf == nil then
-                Echo(("[ABE] INDEX " .. tostring(index)) .. " -> NIL")
-            else
-                Echo("[ABE] =======================================")
-                Echo((((("[ABE] OBJECT index=" .. tostring(index)) .. " no=") .. tostring(sf.no)) .. " name=") .. tostring(sf.name))
-                local children = nil
-                local childrenError = false
-                do
-                    local function ____catch(err)
-                        childrenError = true
-                        Echo("[ABE] GetObjectChildren ERROR")
-                    end
-                    local ____try, ____hasReturned = pcall(function()
-                        children = GetObjectChildren(sf)
-                    end)
-                    if not ____try then
-                        ____catch(____hasReturned)
-                    end
-                end
-                if not childrenError then
-                    if children == nil or children == nil then
-                        Echo("[ABE] children = NIL")
-                    else
-                        local count = 0
-                        for key in pairs(children) do
-                            count = count + 1
-                            local child = nil
-                            do
-                                local function ____catch(err)
-                                    child = nil
-                                end
-                                local ____try, ____hasReturned = pcall(function()
-                                    child = children[key]
-                                end)
-                                if not ____try then
-                                    ____catch(____hasReturned)
-                                end
-                            end
-                            if child == nil or child == nil then
-                                Echo(("[ABE] child key=" .. tostring(key)) .. " = NIL")
-                            else
-                                local childNo = "-"
-                                local childName = "-"
-                                local childFid = "-"
-                                local childIndex = "-"
-                                do
-                                    pcall(function()
-                                        childNo = tostring(child.no)
-                                    end)
-                                end
-                                do
-                                    pcall(function()
-                                        childName = tostring(child.name)
-                                    end)
-                                end
-                                do
-                                    pcall(function()
-                                        childFid = tostring(child.fid)
-                                    end)
-                                end
-                                do
-                                    pcall(function()
-                                        childIndex = tostring(child.index)
-                                    end)
-                                end
-                                Echo((((((((("[ABE] child key=" .. tostring(key)) .. " no=") .. childNo) .. " name=") .. childName) .. " fid=") .. childFid) .. " index=") .. childIndex)
-                            end
-                        end
-                        Echo("[ABE] CHILDREN COUNT=" .. tostring(count))
-                    end
-                end
-            end
-            t = t + 1
-        end
-    end
-    Echo("[ABE] =======================================")
-    Echo("[ABE] >>> CHILDREN TREE TEST END <<<")
-    Echo("[ABE] =======================================")
-end
-local function BuildSubfixtures(fixtureHandle, number)
-    local subfixtures = {}
-    local cell = 0
-    local function WalkChildren(parent, parentAddress)
-        local children = GetObjectChildren(parent)
-        do
-            local i = 0
-            while i < #children do
-                do
-                    local child = children[i + 1]
-                    if child == nil or child == nil then
-                        goto __continue28
-                    end
-                    local childNo = nil
-                    do
-                        local function ____catch(err)
-                            childNo = nil
-                        end
-                        local ____try, ____hasReturned = pcall(function()
-                            local rawNo = child.no
-                            if type(rawNo) == "number" and __TS__NumberIsInteger(rawNo) then
-                                childNo = rawNo
-                            end
-                        end)
-                        if not ____try then
-                            ____catch(____hasReturned)
-                        end
-                    end
-                    if childNo == nil then
-                        goto __continue28
-                    end
-                    local address = (parentAddress .. ".") .. tostring(childNo)
-                    cell = cell + 1
-                    subfixtures[#subfixtures + 1] = {cell = cell, parentNumber = number, address = address}
-                    WalkChildren(child, address)
-                end
-                ::__continue28::
-                i = i + 1
-            end
-        end
-    end
-    WalkChildren(
-        fixtureHandle,
-        tostring(number)
-    )
-    if #subfixtures == 0 then
-        subfixtures[#subfixtures + 1] = {
-            cell = 1,
-            parentNumber = number,
-            address = tostring(number)
-        }
-    end
-    return subfixtures
-end
-local function DiscoverFixture(zone, fixtureHandle)
-    local number = GetPatchedFixtureNumber(fixtureHandle)
-    if number == nil then
-        Echo("[ABE] Fixture without valid number")
-        return nil
-    end
-    if number <= zone.start or number > zone["end"] then
-        return nil
-    end
-    local name = GetPatchedFixtureName(fixtureHandle)
-    if name == nil then
-        Echo(("[ABE] Fixture " .. tostring(number)) .. " has no valid name")
-        return nil
-    end
-    local subfixtures = BuildSubfixtures(fixtureHandle, number)
-    local capability = DetectCapabilities(fixtureHandle)
-    return {
-        number = number,
-        name = name,
-        zone = zone,
-        parentNumber = GetGroupingFixtureNumber(zone),
-        subfixtures = subfixtures,
-        subfixtureCount = #subfixtures,
-        capabilities = capability.caps,
-        channelCount = capability.channels
-    }
-end
-local function DiscoverZone(fixturesHandle, zone)
-    local groupingNumber = GetGroupingFixtureNumber(zone)
-    local groupingHandle = FindGroupingFixture(fixturesHandle, groupingNumber)
-    if groupingHandle == nil then
-        Echo(((((("[ABE] Grouping not found: " .. zone.key) .. " ") .. zone.name) .. " [") .. tostring(groupingNumber)) .. "]")
-        return {zone = zone, grouping = nil, fixtures = {}}
-    end
-    local grouping = CreateGroupingModel(zone)
-    Echo((("[ABE] " .. zone.key) .. " grouping: ") .. tostring(groupingHandle))
-    local children = GetObjectChildren(groupingHandle)
-    local discoveredFixtures = {}
-    local zoneSubfixtures = 0
-    do
-        local i = 0
-        while i < #children do
-            do
-                local fixture = DiscoverFixture(zone, children[i + 1])
-                if fixture == nil then
-                    goto __continue42
-                end
-                discoveredFixtures[#discoveredFixtures + 1] = fixture
-                zoneSubfixtures = zoneSubfixtures + fixture.subfixtureCount
-                Echo(((((((("[ABE] " .. zone.key) .. " fixture: ") .. tostring(fixture.number)) .. " ") .. fixture.name) .. " (") .. tostring(fixture.subfixtureCount)) .. " cells)")
-            end
-            ::__continue42::
-            i = i + 1
-        end
-    end
-    return {zone = zone, grouping = grouping, fixtures = discoveredFixtures}
-end
-function ____exports.DiscoverPatch()
-    Echo("[ABE] ================================")
-    Echo("[ABE] PATCH DISCOVERY")
-    Echo("[ABE] ================================")
-    local context = GetPatchContext()
-    if context == nil then
-        Echo("[ABE] Patch discovery failed.")
-        return nil
-    end
-    Echo("[ABE] Patch: " .. tostring(context.patch))
-    Echo("[ABE] Stage 1: " .. tostring(context.stage))
-    Echo("[ABE] Stage 1.Fixtures OK")
-    local zones = LoadZones()
-    local discoveredZones = {}
-    local totalSubfixtures = 0
-    do
-        local i = 0
-        while i < #zones do
-            local discovered = DiscoverZone(context.fixtures, zones[i + 1])
-            discoveredZones[#discoveredZones + 1] = discovered
-            do
-                local j = 0
-                while j < #discovered.fixtures do
-                    totalSubfixtures = totalSubfixtures + discovered.fixtures[j + 1].subfixtureCount
-                    j = j + 1
-                end
-            end
-            i = i + 1
-        end
-    end
-    Echo("[ABE] ================================")
-    Echo("[ABE] DISCOVERY COMPLETE")
-    Echo("[ABE] ================================")
-    do
-        local i = 0
-        while i < #discoveredZones do
-            local discovered = discoveredZones[i + 1]
-            Echo(((((((("[ABE] " .. discovered.zone.key) .. " ") .. discovered.zone.name) .. " -> ") .. tostring(#discovered.fixtures)) .. " fixtures / ") .. tostring(____exports.GetZoneSubfixtureCount(discovered))) .. " cells")
-            i = i + 1
-        end
-    end
-    local validation = ValidateDiscovery({zones = discoveredZones, totalSubfixtures = totalSubfixtures})
-    DebugValidation(validation)
-    return {zones = discoveredZones, totalSubfixtures = totalSubfixtures}
-end
-function ____exports.GetZone(discovery, zoneId)
-    do
-        local i = 0
-        while i < #discovery.zones do
-            if discovery.zones[i + 1].zone.id == zoneId then
-                return discovery.zones[i + 1]
-            end
-            i = i + 1
-        end
-    end
-    return nil
-end
-function ____exports.GetZoneFixtures(discovery, zoneId)
-    local zone = ____exports.GetZone(discovery, zoneId)
-    if zone == nil then
-        return {}
-    end
-    return zone.fixtures
-end
-function ____exports.GetFixture(discovery, number)
-    do
-        local i = 0
-        while i < #discovery.zones do
-            local fixtures = discovery.zones[i + 1].fixtures
-            do
-                local j = 0
-                while j < #fixtures do
-                    if fixtures[j + 1].number == number then
-                        return fixtures[j + 1]
-                    end
-                    j = j + 1
-                end
-            end
-            i = i + 1
-        end
-    end
-    return nil
 end
 return ____exports
  end,
@@ -4352,46 +7277,17 @@ do
 end
 return ____exports
  end,
-["ABE_Showfile.Groups.Types"] = function(...) 
-local ____exports = {}
-return ____exports
- end,
-["ABE_Showfile.Groups.Numbers"] = function(...) 
-local ____exports = {}
-____exports.GROUP_ROLE_GRID = 0
-____exports.GROUP_ROLE_LINEAR = 1
-____exports.GROUP_ROLE_SYM = 2
-____exports.GROUP_ROLE_ODD = 3
-____exports.GROUP_ROLE_EVEN = 4
-____exports.GROUP_ROLE_SPECIAL_1 = 5
-____exports.GROUP_ROLE_SPECIAL_2 = 6
-____exports.GROUP_PIXEL_START = 10
-____exports.GROUP_RING_START = 100
-function ____exports.GetZoneGroupNumber(zone, roleOffset)
-    return zone.start + roleOffset
-end
-function ____exports.GetPixelGroupNumber(zone, pixelIndex)
-    return zone.start + ____exports.GROUP_PIXEL_START + pixelIndex
-end
-function ____exports.GetRingGroupNumber(zone, ringIndex)
-    return zone.start + ____exports.GROUP_RING_START + ringIndex
-end
-return ____exports
- end,
-["ABE_Showfile.Groups.Manager"] = function(...) 
+["ABE_Showfile.Groups.FixtureOddEven"] = function(...) 
 local ____lualib = require("lualib_bundle")
 local __TS__StringCharAt = ____lualib.__TS__StringCharAt
 local ____exports = {}
 local ____Numbers = require("ABE_Showfile.Groups.Numbers")
-local GROUP_ROLE_GRID = ____Numbers.GROUP_ROLE_GRID
-local GROUP_ROLE_LINEAR = ____Numbers.GROUP_ROLE_LINEAR
-local GROUP_ROLE_SYM = ____Numbers.GROUP_ROLE_SYM
-local GROUP_ROLE_ODD = ____Numbers.GROUP_ROLE_ODD
-local GROUP_ROLE_EVEN = ____Numbers.GROUP_ROLE_EVEN
-local GROUP_ROLE_SPECIAL_1 = ____Numbers.GROUP_ROLE_SPECIAL_1
-local GROUP_ROLE_SPECIAL_2 = ____Numbers.GROUP_ROLE_SPECIAL_2
+local GROUP_ROLE_FIX_ODD = ____Numbers.GROUP_ROLE_FIX_ODD
+local GROUP_ROLE_FIX_EVEN = ____Numbers.GROUP_ROLE_FIX_EVEN
 local GetZoneGroupNumber = ____Numbers.GetZoneGroupNumber
-local GetPixelGroupNumber = ____Numbers.GetPixelGroupNumber
+local ____Config = require("ABE_Showfile.Groups.Config")
+local IsGroupEnabled = ____Config.IsGroupEnabled
+local ResolveGroupName = ____Config.ResolveGroupName
 local function EscapeCommandString(value)
     local result = ""
     do
@@ -4410,232 +7306,89 @@ local function EscapeCommandString(value)
     end
     return result
 end
-local function GetFixtureSelection(fixtures)
-    if #fixtures == 0 then
-        return ""
+local function StoreFixtureGroup(group, selection)
+    if not IsGroupEnabled(group.zone.id, group.role, group.domain) then
+        Echo("[ABE] Group disabled -> " .. group.name)
+        return false
     end
-    local parts = {}
-    do
-        local i = 0
-        while i < #fixtures do
-            parts[#parts + 1] = tostring(fixtures[i + 1].number)
-            i = i + 1
-        end
-    end
-    return table.concat(parts, " + ")
-end
-local function GetCellSelection(fixture, cell)
-    do
-        local i = 0
-        while i < #fixture.subfixtures do
-            local sub = fixture.subfixtures[i + 1]
-            if sub.cell == cell then
-                return sub.address
-            end
-            i = i + 1
-        end
-    end
-    return tostring(fixture.number)
-end
-local function StoreGroup(group, selection)
+    group.name = ResolveGroupName(group.zone.id, group.role, group.name, group.domain)
     if #selection == 0 then
         Echo(((("[ABE] " .. group.zone.key) .. " group ") .. group.name) .. " skipped: empty selection.")
         return false
     end
-    local escapedName = EscapeCommandString(group.name)
     Echo((((("[ABE] Building Group " .. tostring(group.number)) .. " ") .. group.name) .. " -> selection: ") .. selection)
     Cmd("ClearAll")
-    Cmd("Fixture " .. selection)
-    Cmd(((("Store Group " .. tostring(group.number)) .. " \"") .. escapedName) .. "\" /Overwrite")
+    Cmd(selection)
+    Cmd(((("Store Group " .. tostring(group.number)) .. " \"") .. EscapeCommandString(group.name)) .. "\" /Overwrite")
     Cmd("ClearAll")
-    Echo(("[ABE] Group " .. tostring(group.number)) .. " stored.")
     return true
 end
-local function StoreEmptyGroup(group)
-    local escapedName = EscapeCommandString(group.name)
-    Echo(((("[ABE] Creating empty Group " .. tostring(group.number)) .. " ") .. group.name) .. " (placeholder)")
-    Cmd("ClearAll")
-    Cmd(((("Store Group " .. tostring(group.number)) .. " \"") .. escapedName) .. "\" /Overwrite")
-    Cmd("ClearAll")
-    Echo(("[ABE] Empty Group " .. tostring(group.number)) .. " stored.")
-    return true
+local function GetFixtureSelection(fixtures, odd)
+    local numbers = {}
+    do
+        local i = 0
+        while i < #fixtures do
+            if i % 2 == 0 == odd then
+                numbers[#numbers + 1] = tostring(fixtures[i + 1].number)
+            end
+            i = i + 1
+        end
+    end
+    if #numbers == 0 then
+        return ""
+    end
+    return "Fixture " .. table.concat(numbers, " + ")
 end
-local function CreateGroupModel(zone, number, name, fixtures, role, cell, ring)
+local function CreateGroupModel(zone, number, name, fixtures, role)
     return {
         number = number,
         name = name,
         zone = zone,
         fixtures = fixtures,
-        role = role,
-        cell = cell,
-        ring = ring
+        role = role
     }
 end
-local function MakeBaseGroup(zone, role, roleOffset, fixtures, suffix)
-    return CreateGroupModel(
-        zone,
-        GetZoneGroupNumber(zone, roleOffset),
-        (zone.name .. " ") .. suffix,
-        fixtures,
-        role
-    )
-end
-local function BuildZoneBaseGroups(discoveredZone, groups)
-    local zone = discoveredZone.zone
-    local fixtures = discoveredZone.fixtures
-    if #fixtures == 0 then
-        return
-    end
-    local allSelection = GetFixtureSelection(fixtures)
-    local gridGroup = MakeBaseGroup(
-        zone,
-        "GRID",
-        GROUP_ROLE_GRID,
-        fixtures,
-        "GRID"
-    )
-    groups[#groups + 1] = gridGroup
-    StoreGroup(gridGroup, allSelection)
-    local linearGroup = MakeBaseGroup(
-        zone,
-        "LINEAR",
-        GROUP_ROLE_LINEAR,
-        fixtures,
-        "LINEAR"
-    )
-    groups[#groups + 1] = linearGroup
-    StoreGroup(linearGroup, allSelection)
-    local symGroup = MakeBaseGroup(
-        zone,
-        "SYM",
-        GROUP_ROLE_SYM,
-        fixtures,
-        "SYM"
-    )
-    groups[#groups + 1] = symGroup
-    StoreGroup(symGroup, allSelection)
-    local odd = {}
-    local even = {}
-    do
-        local i = 0
-        while i < #fixtures do
-            if i % 2 == 0 then
-                odd[#odd + 1] = fixtures[i + 1]
-            else
-                even[#even + 1] = fixtures[i + 1]
-            end
-            i = i + 1
-        end
-    end
-    local oddGroup = MakeBaseGroup(
-        zone,
-        "ODD",
-        GROUP_ROLE_ODD,
-        odd,
-        "ODD"
-    )
-    groups[#groups + 1] = oddGroup
-    if #odd > 0 then
-        StoreGroup(
-            oddGroup,
-            GetFixtureSelection(odd)
-        )
-    end
-    local evenGroup = MakeBaseGroup(
-        zone,
-        "EVEN",
-        GROUP_ROLE_EVEN,
-        even,
-        "EVEN"
-    )
-    groups[#groups + 1] = evenGroup
-    if #even > 0 then
-        StoreGroup(
-            evenGroup,
-            GetFixtureSelection(even)
-        )
-    end
-    local special1 = MakeBaseGroup(
-        zone,
-        "SPECIAL_1",
-        GROUP_ROLE_SPECIAL_1,
-        {},
-        "SPECJALNE 1"
-    )
-    groups[#groups + 1] = special1
-    StoreEmptyGroup(special1)
-    local special2 = MakeBaseGroup(
-        zone,
-        "SPECIAL_2",
-        GROUP_ROLE_SPECIAL_2,
-        {},
-        "SPECJALNE 2"
-    )
-    groups[#groups + 1] = special2
-    StoreEmptyGroup(special2)
-end
-local function BuildZonePixelGroups(discoveredZone, groups)
-    local zone = discoveredZone.zone
-    local fixtures = discoveredZone.fixtures
-    local pixelIndex = 0
-    do
-        local i = 0
-        while i < #fixtures do
-            do
-                local fixture = fixtures[i + 1]
-                if fixture.subfixtureCount <= 1 then
-                    goto __continue31
-                end
-                do
-                    local cell = 1
-                    while cell <= fixture.subfixtureCount do
-                        do
-                            local number = GetPixelGroupNumber(zone, pixelIndex)
-                            local name = (fixture.name .. " PIX ") .. tostring(cell)
-                            local selection = GetCellSelection(fixture, cell)
-                            if #selection == 0 then
-                                pixelIndex = pixelIndex + 1
-                                goto __continue34
-                            end
-                            local group = CreateGroupModel(
-                                zone,
-                                number,
-                                name,
-                                {fixture},
-                                "PIXEL",
-                                cell
-                            )
-                            groups[#groups + 1] = group
-                            StoreGroup(group, selection)
-                            pixelIndex = pixelIndex + 1
-                        end
-                        ::__continue34::
-                        cell = cell + 1
-                    end
-                end
-            end
-            ::__continue31::
-            i = i + 1
-        end
-    end
-end
-function ____exports.BuildGroups(discovery)
+function ____exports.BuildFixtureOddEvenGroups(discovery)
     local groups = {}
-    Echo("[ABE] ================================")
-    Echo("[ABE] GROUP BUILD")
-    Echo("[ABE] ================================")
     do
         local i = 0
         while i < #discovery.zones do
-            local discoveredZone = discovery.zones[i + 1]
-            BuildZoneBaseGroups(discoveredZone, groups)
-            BuildZonePixelGroups(discoveredZone, groups)
+            do
+                local discoveredZone = discovery.zones[i + 1]
+                local zone = discoveredZone.zone
+                local fixtures = discoveredZone.fixtures
+                if #fixtures == 0 then
+                    goto __continue19
+                end
+                local odd = CreateGroupModel(
+                    zone,
+                    GetZoneGroupNumber(zone, GROUP_ROLE_FIX_ODD),
+                    zone.name .. " FIX ODD",
+                    fixtures,
+                    "FIX_ODD"
+                )
+                groups[#groups + 1] = odd
+                StoreFixtureGroup(
+                    odd,
+                    GetFixtureSelection(fixtures, true)
+                )
+                local even = CreateGroupModel(
+                    zone,
+                    GetZoneGroupNumber(zone, GROUP_ROLE_FIX_EVEN),
+                    zone.name .. " FIX EVEN",
+                    fixtures,
+                    "FIX_EVEN"
+                )
+                groups[#groups + 1] = even
+                StoreFixtureGroup(
+                    even,
+                    GetFixtureSelection(fixtures, false)
+                )
+            end
+            ::__continue19::
             i = i + 1
         end
     end
-    Echo("[ABE] ================================")
-    Echo(("[ABE] GROUP BUILD COMPLETE (" .. tostring(#groups)) .. " groups)")
-    Echo("[ABE] ================================")
     return groups
 end
 return ____exports
@@ -4660,6 +7413,38 @@ do
 end
 do
     local ____export = require("ABE_Showfile.Groups.Numbers")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
+    local ____export = require("ABE_Showfile.Groups.FixtureOddEven")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
+    local ____export = require("ABE_Showfile.Groups.PositionGroups")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
+    local ____export = require("ABE_Showfile.Groups.Config")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
+    local ____export = require("ABE_Showfile.Groups.ConfigUI")
     for ____exportKey, ____exportValue in pairs(____export) do
         if ____exportKey ~= "default" then
             ____exports[____exportKey] = ____exportValue
@@ -4752,144 +7537,332 @@ do
 end
 return ____exports
  end,
-["ABE_Showfile.plugin"] = function(...) 
-local ____Core = require("ABE_Showfile.Core.index")
-local ShowConfigUI = ____Core.ShowConfigUI
-local SetupConfigCallbacks = ____Core.SetupConfigCallbacks
-local ____Discovery = require("ABE_Showfile.Fixtures.Discovery")
-local DiscoverPatch = ____Discovery.DiscoverPatch
-local GetZoneSubfixtureCount = ____Discovery.GetZoneSubfixtureCount
-local DebugSubfixtures = ____Discovery.DebugSubfixtures
-local ____Groups = require("ABE_Showfile.Groups.index")
-local BuildGroups = ____Groups.BuildGroups
-local pluginArgs = {...}
-local pluginName = pluginArgs[1]
-local componentName = pluginArgs[2]
-local signalTable = pluginArgs[3]
-local pluginComponent = pluginArgs[4]
-local CapabilityLabels = {
-    {
-        "DIM",
-        function(c) return c.dimmer end
-    },
-    {
-        "PAN",
-        function(c) return c.pan end
-    },
-    {
-        "TILT",
-        function(c) return c.tilt end
-    },
-    {
-        "COL",
-        function(c) return c.color end
-    },
-    {
-        "ZOO",
-        function(c) return c.zoom end
-    },
-    {
-        "FOC",
-        function(c) return c.focus end
-    },
-    {
-        "G1",
-        function(c) return c.gobo1 end
-    },
-    {
-        "G2",
-        function(c) return c.gobo2 end
-    },
-    {
-        "PRI",
-        function(c) return c.prism end
-    },
-    {
-        "FRO",
-        function(c) return c.frost end
-    },
-    {
-        "STR",
-        function(c) return c.strobe end
-    }
-}
-local function FormatCapabilities(caps)
-    local parts = {}
+["ABE_Showfile.Presets.Manager"] = function(...) 
+local ____exports = {}
+local ____Definitions = require("ABE_Showfile.Presets.Definitions")
+local GetPositionDefinitions = ____Definitions.GetPositionDefinitions
+local ____Numbers = require("ABE_Showfile.Presets.Numbers")
+local GetZonePresetNumber = ____Numbers.GetZonePresetNumber
+local ____Position = require("ABE_Showfile.Presets.Position")
+local BuildPositionCaptureStep = ____Position.BuildPositionCaptureStep
+local BuildReferencePositionCaptureStep = ____Position.BuildReferencePositionCaptureStep
+local ____Dimmer = require("ABE_Showfile.Presets.Dimmer")
+local BuildDimmerCapturePlan = ____Dimmer.BuildDimmerCapturePlan
+local ____Builder = require("ABE_Showfile.Presets.Builder")
+local ExecutePresetCapturePlan = ____Builder.ExecutePresetCapturePlan
+local ____PositionResolver = require("ABE_Showfile.Presets.PositionResolver")
+local ResolvePositionPreset = ____PositionResolver.ResolvePositionPreset
+function ____exports.BuildPresetPlan(fixture)
+    local definitions = GetPositionDefinitions(fixture)
+    return {fixture = fixture, definitions = definitions}
+end
+function ____exports.GetPresetNumber(fixture, definition)
+    return GetZonePresetNumber(fixture.zone, definition.offset)
+end
+function ____exports.PreparePresetBuild(fixture)
+    local plan = ____exports.BuildPresetPlan(fixture)
+    local presetNumbers = {}
     do
         local i = 0
-        while i < #CapabilityLabels do
-            local entry = CapabilityLabels[i + 1]
-            if entry[2](caps) then
-                parts[#parts + 1] = entry[1]
+        while i < #plan.definitions do
+            local definition = plan.definitions[i + 1]
+            if definition.enabled then
+                presetNumbers[#presetNumbers + 1] = ____exports.GetPresetNumber(fixture, definition)
             end
             i = i + 1
         end
     end
-    if #parts == 0 then
-        return "(-)"
-    end
-    return table.concat(parts, " ")
+    return {fixtureNumber = fixture.number, presetNumbers = presetNumbers, created = 0}
 end
-local function ReportDiscovery(discovery)
-    Echo("[ABE] ================================")
-    Echo("[ABE] ABE DISCOVERY REPORT")
-    Echo("[ABE] ================================")
+function ____exports.BuildPositionCapturePlan(fixture)
+    local plan = ____exports.BuildPresetPlan(fixture)
+    local steps = {}
     do
         local i = 0
-        while i < #discovery.zones do
-            local zone = discovery.zones[i + 1]
-            Echo((((((("[ABE] " .. zone.zone.key) .. " ") .. zone.zone.name) .. "  fixtures=") .. tostring(#zone.fixtures)) .. "  cells=") .. tostring(GetZoneSubfixtureCount(zone)))
+        while i < #plan.definitions do
+            local definition = plan.definitions[i + 1]
+            if definition.enabled then
+                steps[#steps + 1] = BuildPositionCaptureStep(
+                    fixture,
+                    definition,
+                    ____exports.GetPresetNumber(fixture, definition)
+                )
+            end
+            i = i + 1
+        end
+    end
+    return steps
+end
+--- Build automatic position presets from the three showfile-wide ABE reference
+-- presets. MA3 itself is used as the position engine: the reference preset is
+-- applied to the resolved fixture selection and that result is stored.
+function ____exports.BuildReferencePositionCapturePlan(fixtures)
+    local steps = {}
+    if #fixtures == 0 then
+        return steps
+    end
+    local definitions = GetPositionDefinitions(fixtures[1])
+    do
+        local d = 0
+        while d < #definitions do
             do
-                local j = 0
-                while j < #zone.fixtures do
-                    local fixture = zone.fixtures[j + 1]
-                    Echo(((((((("[ABE]   " .. tostring(fixture.number)) .. "  ") .. fixture.name) .. "  cells=") .. tostring(fixture.subfixtureCount)) .. "  [") .. FormatCapabilities(fixture.capabilities)) .. "]")
-                    j = j + 1
+                local definition = definitions[d + 1]
+                if not definition.enabled then
+                    goto __continue15
                 end
+                local targets = ResolvePositionPreset(fixtures, definition.key)
+                steps[#steps + 1] = BuildReferencePositionCaptureStep(
+                    fixtures,
+                    definition,
+                    ____exports.GetPresetNumber(fixtures[1], definition),
+                    targets
+                )
             end
-            i = i + 1
+            ::__continue15::
+            d = d + 1
         end
     end
-    Echo("[ABE] Total cells across patch: " .. tostring(discovery.totalSubfixtures))
-    Echo("[ABE] ================================")
+    return steps
 end
-local function ReportGroups(groups)
-    Echo("[ABE] ================================")
-    Echo(("[ABE] GROUPS (" .. tostring(#groups)) .. ")")
-    Echo("[ABE] ================================")
+function ____exports.ExecuteReferencePositionPresetBuild(fixtures)
+    local steps = ____exports.BuildReferencePositionCapturePlan(fixtures)
+    Echo(((("[ABE] EXECUTE REFERENCE POSITION PRESETS -> " .. tostring(#fixtures)) .. " fixtures / ") .. tostring(#steps)) .. " steps")
+    return ExecutePresetCapturePlan(steps)
+end
+function ____exports.ExecutePositionPresetBuild(fixture)
+    local steps = ____exports.BuildPositionCapturePlan(fixture)
+    Echo(((("[ABE] EXECUTE POSITION PRESETS -> " .. fixture.name) .. " / ") .. tostring(#steps)) .. " steps")
+    return ExecutePresetCapturePlan(steps)
+end
+function ____exports.BuildDimmerPresetPlan(fixture)
+    return BuildDimmerCapturePlan(fixture)
+end
+function ____exports.ExecuteDimmerPresetBuild(fixture)
+    local steps = ____exports.BuildDimmerPresetPlan(fixture)
+    Echo(((("[ABE] EXECUTE DIMMER PRESETS -> " .. fixture.name) .. " / ") .. tostring(#steps)) .. " steps")
+    return ExecutePresetCapturePlan(steps)
+end
+function ____exports.ReportPresetPlan(fixture)
+    local plan = ____exports.BuildPresetPlan(fixture)
+    Echo("[ABE] PRESET PLAN -> " .. fixture.name)
     do
         local i = 0
-        while i < #groups do
-            local group = groups[i + 1]
-            Echo(((((("[ABE] " .. tostring(group.number)) .. "  ") .. group.name) .. "  [") .. group.role) .. "]")
+        while i < #plan.definitions do
+            local definition = plan.definitions[i + 1]
+            Echo((((("[ABE]   " .. definition.category) .. " / ") .. definition.name) .. " -> ") .. tostring(____exports.GetPresetNumber(fixture, definition)))
             i = i + 1
         end
     end
 end
-local function Main(displayHandle, args)
-    Echo("=====================================")
-    Echo("ABE SHOWFILE")
-    Echo("=====================================")
-    SetupConfigCallbacks(signalTable, pluginComponent)
-    local dbg = GetVar(
-        GlobalVars(),
-        "ABE_Debug"
-    )
-    if dbg == "1" then
-        Echo("[ABE] DEBUG subfixture probe ON")
-        DebugSubfixtures()
+function ____exports.ReportPositionCapturePlan(fixture)
+    local steps = ____exports.BuildPositionCapturePlan(fixture)
+    Echo("[ABE] POSITION CAPTURE PLAN -> " .. fixture.name)
+    do
+        local i = 0
+        while i < #steps do
+            Echo((("[ABE]   " .. steps[i + 1].name) .. " -> ") .. steps[i + 1].storeCommand)
+            i = i + 1
+        end
     end
-    local discovery = DiscoverPatch()
-    if discovery == nil then
-        Echo("[ABE] Patch discovery failed.")
-        return
-    end
-    ReportDiscovery(discovery)
-    local groups = BuildGroups(discovery)
-    ReportGroups(groups)
-    ShowConfigUI()
 end
-local ____exports = Main
+return ____exports
+ end,
+["ABE_Showfile.Presets.PositionEngine"] = function(...) 
+local ____exports = {}
+local ____PositionResolver = require("ABE_Showfile.Presets.PositionResolver")
+local ResolvePositionPreset = ____PositionResolver.ResolvePositionPreset
+local function IsAutomaticKey(key)
+    return key == "DOWN" or key == "MID" or key == "UP" or key == "FAN_IN" or key == "FAN_OUT" or key == "CENTER" or key == "X" or key == "FAN_3"
+end
+local function ResolveFan3(fixtures)
+    local center = {x = 0, y = 0, z = 0}
+    local count = 0
+    do
+        local i = 0
+        while i < #fixtures do
+            do
+                local p = fixtures[i + 1].position
+                if not p.available or p.x == nil or p.y == nil or p.z == nil then
+                    goto __continue5
+                end
+                center.x = center.x + p.x
+                center.y = center.y + p.y
+                center.z = center.z + p.z
+                count = count + 1
+            end
+            ::__continue5::
+            i = i + 1
+        end
+    end
+    if count == 0 then
+        return {}
+    end
+    center.x = center.x / count
+    center.y = center.y / count
+    center.z = center.z / count
+    local result = {}
+    do
+        local i = 0
+        while i < #fixtures do
+            do
+                local p = fixtures[i + 1].position
+                if not p.available or p.x == nil or p.y == nil or p.z == nil then
+                    goto __continue9
+                end
+                local side = i % 3
+                local targetX = center.x
+                local targetY = center.y
+                if side == 0 then
+                    targetX = center.x - 1
+                elseif side == 2 then
+                    targetX = center.x + 1
+                else
+                    targetY = center.y + 1
+                end
+                result[#result + 1] = {fixtureNumber = fixtures[i + 1].number, key = "FAN_3", point = {x = targetX, y = targetY, z = center.z}}
+            end
+            ::__continue9::
+            i = i + 1
+        end
+    end
+    return result
+end
+--- Build one position definition for a complete fixture set.
+-- FAN_3 intentionally operates on the whole set, not on one fixture.
+function ____exports.BuildPositionEngineResult(fixtures, definition)
+    local resolved = {}
+    if #fixtures == 0 then
+        return {
+            fixtures = fixtures,
+            definition = definition,
+            resolved = resolved,
+            requiresCalibration = false,
+            automatic = IsAutomaticKey(definition.key)
+        }
+    end
+    if definition.key == "FAN_3" then
+        resolved = ResolveFan3(fixtures)
+    elseif definition.key == "SOLO_1" or definition.key == "SOLO_2" then
+        resolved = {}
+    else
+        resolved = ResolvePositionPreset(fixtures, definition.key)
+    end
+    return {
+        fixtures = fixtures,
+        definition = definition,
+        resolved = resolved,
+        requiresCalibration = #resolved > 0,
+        automatic = IsAutomaticKey(definition.key)
+    }
+end
+--- Compatibility helper for callers that operate on one fixture.
+function ____exports.BuildSingleFixturePositionEngineResult(fixture, definition)
+    return ____exports.BuildPositionEngineResult({fixture}, definition)
+end
+function ____exports.ReportPositionEngineResult(result)
+    Echo("[ABE] POSITION ENGINE RESULT -> " .. result.definition.name)
+    Echo((((((("[ABE]   fixtures=" .. tostring(#result.fixtures)) .. " automatic=") .. tostring(result.automatic)) .. " calibration=") .. tostring(result.requiresCalibration)) .. " targets=") .. tostring(#result.resolved))
+end
+return ____exports
+ end,
+["ABE_Showfile.Presets.index"] = function(...) 
+local ____exports = {}
+do
+    local ____export = require("ABE_Showfile.Presets.Types")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
+    local ____export = require("ABE_Showfile.Presets.Numbers")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
+    local ____export = require("ABE_Showfile.Presets.Definitions")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
+    local ____export = require("ABE_Showfile.Presets.Dimmer")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
+    local ____export = require("ABE_Showfile.Presets.Position")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
+    local ____export = require("ABE_Showfile.Presets.PositionGeometry")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
+    local ____export = require("ABE_Showfile.Presets.PositionResolver")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
+    local ____export = require("ABE_Showfile.Presets.PositionCalibration")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
+    local ____export = require("ABE_Showfile.Presets.PositionCalibrationRuntime")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
+    local ____export = require("ABE_Showfile.Presets.PositionEngine")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
+    local ____export = require("ABE_Showfile.Presets.Builder")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
+    local ____export = require("ABE_Showfile.Presets.Manager")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
 return ____exports
  end,
 }
