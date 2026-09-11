@@ -141,8 +141,12 @@ export function DumpReferencePresetData(fixtureNumber: number, presetName: strin
                 const fieldValue: any = channelData[field];
                 Echo("[ABE]       channelData[" + field + "] = " + String(fieldValue));
                 Echo("[ABE]       channelData[" + field + "] TYPE=" + String(typeof fieldValue));
+                Echo("[ABE]       channelData FIELD KEY TYPE=" + String(typeof field) + " NUM=" + String(Number(field)));
 
-                if (field === "1") {
+                // MA3 prints this key as [1], but the runtime representation of the
+                // key may not compare equal to the literal string "1". Match by
+                // numeric value so we can inspect the actual stored value node.
+                if (Number(field) === 1) {
                     Echo("[ABE]       >>> EXPANDING STORED VALUE NODE channelData[1]");
                     DumpValueNode(fieldValue, "channelData[1]", 0);
                 }
