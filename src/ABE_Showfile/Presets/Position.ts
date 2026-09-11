@@ -20,13 +20,7 @@ export function GetPositionTargets(): ABEPositionTarget[] { return [
     CreateTarget("DOWN", "DOWN", "ABSOLUTE", "OFF", true),
     CreateTarget("MID", "MID", "ABSOLUTE", "OFF", true),
     CreateTarget("UP", "UP", "ABSOLUTE", "OFF", true),
-    CreateTarget("FAN_IN", "FAN IN", "ALIGN", "INNER", true),
-    CreateTarget("FAN_OUT", "FAN OUT", "ALIGN", "OUTER", true),
-    CreateTarget("CENTER", "CENTER", "ALIGN", "CENTER", true),
-    CreateTarget("X", "X", "ALIGN", "OUTER", true),
-    CreateTarget("FAN_3", "3 FAN", "MAGIC", "CENTER", true),
-    CreateTarget("SOLO_1", "SOLO 1", "MANUAL", "OFF", true),
-    CreateTarget("SOLO_2", "SOLO 2", "MANUAL", "OFF", true),
+    CreateTarget("CENTER", "CENTER", "ABSOLUTE", "CENTER", true),
 ]; }
 export function BuildPositionPlan(fixture: ABEFixture, definitions: ABEPresetDefinition[]): ABEPositionPlan { return { fixture, targets: GetPositionTargets(), definitions }; }
 
@@ -61,6 +55,7 @@ export function BuildReferencePositionCaptureStep(fixtures: ABEFixture[], defini
         if (definition.key === "DOWN") position = calibration.down;
         else if (definition.key === "MID") position = calibration.mid;
         else if (definition.key === "UP") position = calibration.up;
+        else if (definition.key === "CENTER") position = calibration.mid;
         else {
             if (bounds === null) continue;
             position = ResolveReferencePosition(target.point.z, bounds.min, bounds.mid, bounds.max, calibration);
