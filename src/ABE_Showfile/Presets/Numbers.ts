@@ -33,6 +33,10 @@ export const PRESET_DIMMER_80 = 18;
 export const PRESET_DIMMER_90 = 19;
 export const PRESET_DIMMER_100 = 20;
 
+/* Reserved scratch slots used only while the native Position Macro runs. */
+export const PRESET_POSITION_TEMP_START = 900;
+export const PRESET_POSITION_TEMP_END = 903;
+
 
 export function GetZonePresetNumber(
     zone: ABEZone,
