@@ -176,30 +176,13 @@ function TestReferencePresetDataDump(): void {
     Cmd("ClearAll");
 }
 
-function Main(...pluginArgs: any[]): void {
-    const pluginName = pluginArgs[0];
-    const componentName = pluginArgs[1];
-    const signalTable = pluginArgs[2];
-    const pluginComponent = pluginArgs[3];
-
-    void pluginName;
-    void componentName;
+function Main(displayHandle: any, args: any): void {
+    void displayHandle;
+    void args;
 
     Echo("=====================================");
     Echo("ABE SHOWFILE");
     Echo("=====================================");
-
-    if (signalTable === undefined || pluginComponent === undefined) {
-        Echo("[ABE] ERROR: plugin runtime arguments missing");
-        Echo("[ABE] pluginName=" + String(pluginName));
-        Echo("[ABE] componentName=" + String(componentName));
-        Echo("[ABE] signalTable=" + String(signalTable));
-        Echo("[ABE] pluginComponent=" + String(pluginComponent));
-        return;
-    }
-
-    SetupConfigCallbacks(signalTable, pluginComponent);
-    SetupGroupConfigCallbacks(signalTable, pluginComponent);
 
     const dbg: string | undefined = GetVar(GlobalVars(), "ABE_Debug");
     const discovery = DiscoverPatch();
@@ -244,11 +227,13 @@ function Main(...pluginArgs: any[]): void {
         return;
     }
 
-    ShowGroupConfigUI(discovery, (config, zoneId) => {
-        void config;
-        BuildGroups(discovery);
-        Echo("[ABE] GROUP BUILD REQUESTED FOR ZONE " + String(zoneId));
-    });
+    Echo("[ABE] UI component context is not available from direct ComponentLua entrypoint.");
+    Echo("[ABE] Group Config UI is temporarily disabled until component context is wired correctly.");
+
+    void SetupConfigCallbacks;
+    void SetupGroupConfigCallbacks;
+    void ShowGroupConfigUI;
+    void BuildGroups;
 }
 
 export = Main;
