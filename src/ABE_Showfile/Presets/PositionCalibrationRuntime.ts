@@ -2,6 +2,11 @@ import {
     ABEPositionReference,
     ABEPositionReferenceCalibration,
 } from "./PositionCalibration";
+import {
+    PRESET_POSITION_REFERENCE_DOWN,
+    PRESET_POSITION_REFERENCE_MID,
+    PRESET_POSITION_REFERENCE_UP,
+} from "./Numbers";
 
 export type ABECalibrationKey = "DOWN" | "MID" | "UP";
 
@@ -20,6 +25,12 @@ function ReferencePresetName(key: ABECalibrationKey): string {
     return ABE_REFERENCE_PRESET_UP;
 }
 
+function ReferencePresetNumber(key: ABECalibrationKey): number {
+    if (key === "DOWN") return PRESET_POSITION_REFERENCE_DOWN;
+    if (key === "MID") return PRESET_POSITION_REFERENCE_MID;
+    return PRESET_POSITION_REFERENCE_UP;
+}
+
 function IsTableLike(value: any): boolean {
     const valueType: any = typeof value;
     return valueType === "object" || valueType === "table" || valueType === "userdata";
@@ -27,17 +38,16 @@ function IsTableLike(value: any): boolean {
 
 export function InitializeReferencePresets(): void {
     Echo("[ABE] REFERENCE PRESET INITIALIZATION");
-    Echo("[ABE] Creating ABE_REF_DOWN / ABE_REF_MID / ABE_REF_UP if needed");
+    Echo("[ABE] 500=DOWN / 501=MID / 502=UP");
 
     Cmd("ClearAll");
-    Cmd("Store Preset 2.\"" + ABE_REFERENCE_PRESET_DOWN + "\" /NoConfirmation");
-    Cmd("Store Preset 2.\"" + ABE_REFERENCE_PRESET_MID + "\" /NoConfirmation");
-    Cmd("Store Preset 2.\"" + ABE_REFERENCE_PRESET_UP + "\" /NoConfirmation");
+    Cmd("Store Preset 2." + String(PRESET_POSITION_REFERENCE_DOWN) + ' "' + ABE_REFERENCE_PRESET_DOWN + '" /Overwrite /NoConfirmation');
+    Cmd("Store Preset 2." + String(PRESET_POSITION_REFERENCE_MID) + ' "' + ABE_REFERENCE_PRESET_MID + '" /Overwrite /NoConfirmation');
+    Cmd("Store Preset 2." + String(PRESET_POSITION_REFERENCE_UP) + ' "' + ABE_REFERENCE_PRESET_UP + '" /Overwrite /NoConfirmation');
     Cmd("ClearAll");
 
-    Echo("[ABE] Reference preset initialization commands sent.");
-    Echo("[ABE] IMPORTANT: no overwrite was requested.");
-    Echo("[ABE] Next: select fixtures, set straight DOWN/MID/UP, then Store each reference preset.");
+    Echo("[ABE] Reference presets created at 500 / 501 / 502.");
+    Echo("[ABE] Store only the straight fixture-type calibration in these three presets.");
 }
 
 function ReadPresetData(presetName: string): any {
@@ -63,22 +73,10 @@ function ReadPresetData(presetName: string): any {
 }
 
 function DumpValueNode(value: any, path: string, depth: number): void {
-    if (value === null || value === undefined) {
-        Echo("[ABE]       " + path + " = <nil>");
-        return;
-    }
-
+    if (value === null || value === undefined) { Echo("[ABE]       " + path + " = <nil>"); return; }
     Echo("[ABE]       " + path + " TYPE=" + String(typeof value));
-
-    if (!IsTableLike(value)) {
-        Echo("[ABE]       " + path + " = " + String(value));
-        return;
-    }
-
-    if (depth > 5) {
-        Echo("[ABE]       " + path + " = <max depth>");
-        return;
-    }
+    if (!IsTableLike(value)) { Echo("[ABE]       " + path + " = " + String(value)); return; }
+    if (depth > 5) { Echo("[ABE]       " + path + " = <max depth>"); return; }
 
     let found = false;
     for (const key in value) {
@@ -91,7 +89,6 @@ function DumpValueNode(value: any, path: string, depth: number): void {
             Echo("[ABE]       " + path + "[" + key + "] = " + String(field));
         }
     }
-
     if (!found) Echo("[ABE]       " + path + " = <empty table>");
 }
 
@@ -105,44 +102,31 @@ export function DumpReferencePresetData(fixtureNumber: number, presetName: strin
     if (data === null || data === undefined) return;
 
     Echo("[ABE] TOP-LEVEL KEYS:");
-    for (const key in data) {
-        Echo("[ABE]   data[" + key + "] = " + String(data[key]));
-    }
+    for (const key in data) Echo("[ABE]   data[" + key + "] = " + String(data[key]));
 
     const byFixtures: any = data.by_fixtures;
-    if (byFixtures === null || byFixtures === undefined) {
-        Echo("[ABE] by_fixtures = <nil>");
-        return;
-    }
+    if (byFixtures === null || byFixtures === undefined) { Echo("[ABE] by_fixtures = <nil>"); return; }
 
     Echo("[ABE] BY_FIXTURES KEYS:");
     let fixtureFound = false;
     for (const key in byFixtures) {
         const numericKey = Number(key);
         Echo("[ABE]   fixture key=" + key + " numeric=" + String(numericKey));
-
         if (numericKey !== fixtureNumber) continue;
         fixtureFound = true;
-
         const fixtureData: any = byFixtures[key];
         Echo("[ABE]   >>> MATCH FIXTURE " + String(fixtureNumber));
-        if (fixtureData === null || fixtureData === undefined) {
-            Echo("[ABE]   fixtureData=<nil>");
-            continue;
-        }
-
+        if (fixtureData === null || fixtureData === undefined) { Echo("[ABE]   fixtureData=<nil>"); continue; }
         Echo("[ABE]   FIXTURE DATA KEYS:");
         for (const channelKey in fixtureData) {
             const channelData: any = fixtureData[channelKey];
             Echo("[ABE]     channel key=" + channelKey + " value=" + String(channelData));
             if (channelData === null || channelData === undefined) continue;
-
             for (const field in channelData) {
                 const fieldValue: any = channelData[field];
                 Echo("[ABE]       channelData[" + field + "] = " + String(fieldValue));
                 Echo("[ABE]       channelData[" + field + "] TYPE=" + String(typeof fieldValue));
                 Echo("[ABE]       channelData FIELD KEY TYPE=" + String(typeof field) + " NUM=" + String(Number(field)));
-
                 if (Number(field) === 1) {
                     Echo("[ABE]       >>> EXPANDING STORED VALUE NODE channelData[1]");
                     DumpValueNode(fieldValue, "channelData[1]", 0);
@@ -151,10 +135,7 @@ export function DumpReferencePresetData(fixtureNumber: number, presetName: strin
         }
     }
 
-    if (!fixtureFound) {
-        Echo("[ABE] >>> NO EXACT FIXTURE KEY " + String(fixtureNumber));
-    }
-
+    if (!fixtureFound) Echo("[ABE] >>> NO EXACT FIXTURE KEY " + String(fixtureNumber));
     Echo("[ABE] ================================================");
 }
 
@@ -162,102 +143,63 @@ function FindAbsoluteValue(value: any, depth: number): number | null {
     if (value === null || value === undefined) return null;
     if (depth > 8) return null;
     if (!IsTableLike(value)) return null;
-
-    // For calibration we want MA3's normalized absolute value (0-100),
-    // not absolute_value, which is MA3's internal numeric representation.
     for (const key in value) {
         const field: any = value[key];
         if (key === "absolute" && typeof field === "number") return field;
     }
-
     for (const key in value) {
         const field: any = value[key];
-        if (field === null || field === undefined) continue;
-        if (!IsTableLike(field)) continue;
-
+        if (field === null || field === undefined || !IsTableLike(field)) continue;
         const nested = FindAbsoluteValue(field, depth + 1);
         if (nested !== null) return nested;
     }
-
     return null;
 }
 
 function ReadStoredChannelValue(channelData: any): number | null {
     if (channelData === null || channelData === undefined) return null;
-
-    // GetPresetData() stores the actual channel value in numeric node [1].
     const storedNode = channelData[1];
     if (storedNode === null || storedNode === undefined) return null;
-
     return FindAbsoluteValue(storedNode, 0);
 }
 
-function ReadPresetAttributeValue(
-    fixtureNumber: number,
-    presetName: string,
-    attributeName: string,
-): number | null {
+function ReadPresetAttributeValue(fixtureNumber: number, presetName: string, attributeName: string): number | null {
     const data = ReadPresetData(presetName);
     if (data === null || data === undefined) return null;
-
     const byFixtures: any = data.by_fixtures;
-    if (byFixtures === null || byFixtures === undefined) {
-        Echo("[ABE] Preset has no by_fixtures data: " + presetName);
-        return null;
-    }
+    if (byFixtures === null || byFixtures === undefined) { Echo("[ABE] Preset has no by_fixtures data: " + presetName); return null; }
 
     let fixtureData: any = null;
-    for (const key in byFixtures) {
-        if (Number(key) !== fixtureNumber) continue;
-        fixtureData = byFixtures[key];
-        break;
-    }
-
+    for (const key in byFixtures) { if (Number(key) === fixtureNumber) { fixtureData = byFixtures[key]; break; } }
     if (fixtureData === null || fixtureData === undefined) return null;
 
     const wanted = attributeName.toUpperCase();
-
     for (const key in fixtureData) {
         if (key.toUpperCase() !== wanted) continue;
-
-        const channelData: any = fixtureData[key];
-        return ReadStoredChannelValue(channelData);
+        return ReadStoredChannelValue(fixtureData[key]);
     }
-
     return null;
 }
 
-export function ReadPositionReferenceFromPreset(
-    fixtureNumber: number,
-    key: ABECalibrationKey,
-): ABECapturedPositionReference | null {
+export function ReadPositionReferenceFromPreset(fixtureNumber: number, key: ABECalibrationKey): ABECapturedPositionReference | null {
     const presetName = ReferencePresetName(key);
     const pan = ReadPresetAttributeValue(fixtureNumber, presetName, "Pan");
     const tilt = ReadPresetAttributeValue(fixtureNumber, presetName, "Tilt");
 
-    if (pan === null || tilt === null) return null;
+    // Pan is optional. The current ABE reference workflow intentionally stores
+    // straight Tilt only; callers must not require Pan to be present.
+    if (tilt === null) return null;
 
-    return {
-        fixtureNumber,
-        key,
-        pan,
-        tilt,
-    };
+    return { fixtureNumber, key, pan: pan === null ? 0 : pan, tilt };
 }
 
-export function ReadPositionReferenceCalibrationFromPresets(
-    fixtureNumber: number,
-): ABEPositionReferenceCalibration | null {
+export function ReadPositionReferenceCalibrationFromPresets(fixtureNumber: number): ABEPositionReferenceCalibration | null {
     const down = ReadPositionReferenceFromPreset(fixtureNumber, "DOWN");
     const mid = ReadPositionReferenceFromPreset(fixtureNumber, "MID");
     const up = ReadPositionReferenceFromPreset(fixtureNumber, "UP");
 
     if (down === null || mid === null || up === null) {
-        Echo(
-            "[ABE] CALIBRATION INCOMPLETE -> fixture " +
-            String(fixtureNumber) +
-            " (missing data in one of ABE_REF_DOWN/MID/UP)",
-        );
+        Echo("[ABE] CALIBRATION INCOMPLETE -> fixture " + String(fixtureNumber) + " (missing Tilt in ABE_REF_DOWN/MID/UP)");
         return null;
     }
 
@@ -268,40 +210,22 @@ export function ReadPositionReferenceCalibrationFromPresets(
     };
 }
 
-export function ReportPositionReferenceCalibrationFromPresets(
-    fixtureNumber: number,
-): boolean {
+export function ReportPositionReferenceCalibrationFromPresets(fixtureNumber: number): boolean {
     const calibration = ReadPositionReferenceCalibrationFromPresets(fixtureNumber);
     if (calibration === null) return false;
-
     Echo("[ABE] ================================");
     Echo("[ABE] POSITION REFERENCE " + String(fixtureNumber));
-    Echo("[ABE] DOWN -> PAN=" + String(calibration.down.pan) + " TILT=" + String(calibration.down.tilt));
-    Echo("[ABE] MID  -> PAN=" + String(calibration.mid.pan) + " TILT=" + String(calibration.mid.tilt));
-    Echo("[ABE] UP   -> PAN=" + String(calibration.up.pan) + " TILT=" + String(calibration.up.tilt));
+    Echo("[ABE] DOWN -> TILT=" + String(calibration.down.tilt) + " PAN=" + String(calibration.down.pan));
+    Echo("[ABE] MID  -> TILT=" + String(calibration.mid.tilt) + " PAN=" + String(calibration.mid.pan));
+    Echo("[ABE] UP   -> TILT=" + String(calibration.up.tilt) + " PAN=" + String(calibration.up.pan));
     Echo("[ABE] ================================");
     return true;
 }
 
-export function ReadPositionReferenceCalibration(
-    fixtureNumber: number,
-): ABEPositionReferenceCalibration | null {
-    return ReadPositionReferenceCalibrationFromPresets(fixtureNumber);
-}
+export function ReadPositionReferenceCalibration(fixtureNumber: number): ABEPositionReferenceCalibration | null { return ReadPositionReferenceCalibrationFromPresets(fixtureNumber); }
+export function ReportPositionReferenceCalibration(fixtureNumber: number): boolean { return ReportPositionReferenceCalibrationFromPresets(fixtureNumber); }
 
-export function ReportPositionReferenceCalibration(
-    fixtureNumber: number,
-): boolean {
-    return ReportPositionReferenceCalibrationFromPresets(fixtureNumber);
-}
-
-export function CapturePositionReference(
-    fixtureNumber: number,
-    key: ABECalibrationKey,
-): ABECapturedPositionReference | null {
-    Echo(
-        "[ABE] CALIBRATION -> manual GlobalVar capture removed. " +
-        "Use selective preset \"" + ReferencePresetName(key) + "\".",
-    );
-    return null;
+export function CapturePositionReference(fixtureNumber: number, key: ABECalibrationKey): ABECapturedPositionReference | null {
+    Echo("[ABE] CALIBRATION -> reference preset #" + String(ReferencePresetNumber(key)) + " \"" + ReferencePresetName(key) + "\" for fixture " + String(fixtureNumber));
+    return ReadPositionReferenceFromPreset(fixtureNumber, key);
 }
