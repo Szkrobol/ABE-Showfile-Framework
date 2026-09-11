@@ -42,7 +42,7 @@ function TestDimmerPresetBuild(discovery: ABEDiscoveredPatch): void {
 function TestReferencePositionBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] ================================");
     Echo("[ABE] GLOBAL POSITION BUILD TEST");
-    Echo("[ABE] PRESETS 1..8 / REFERENCES 500..502");
+    Echo("[ABE] PRESETS 1..22 / REFERENCES 500..502");
     Echo("[ABE] ================================");
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
@@ -65,12 +65,11 @@ function TestReferencePositionBuild(discovery: ABEDiscoveredPatch): void {
 function TestReferencePositionBuildExecute(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] ================================");
     Echo("[ABE] GLOBAL POSITION BUILD EXECUTE");
-    Echo("[ABE] STRAIGHT LOW / MID / UP / FAN IN / FAN OUT / CENTER / X / 3 FAN");
-    Echo("[ABE] CODE VERSION: 2026-09-11-GLOBALPOS-1");
+    Echo("[ABE] 22 GLOBAL POSITIONS / REFERENCES 500..502");
     Echo("[ABE] ================================");
 
     Cmd("ClearAll");
-    Cmd("Delete Preset 2.1 Thru 2.8");
+    Cmd("Delete Preset 2.1 Thru 2.22");
     let totalExecuted = 0;
     let totalFailed = 0;
 
@@ -101,12 +100,12 @@ function TestPositionMacroBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] ================================");
     Echo("[ABE] GLOBAL POSITION MACRO BUILD");
     Echo("[ABE] NATIVE MA3 POSITION WIZARD ENGINE");
-    Echo("[ABE] PRESETS 1..8 / REFERENCES 500..502");
+    Echo("[ABE] PRESETS 1..22 / REFERENCES 500..502");
     Echo("[ABE] ================================");
     const created = BuildAndCreatePositionMacro(discovery);
     Cmd("ClearAll");
     Echo("[ABE] GLOBAL POSITION MACRO BUILD COMPLETE -> created=" + String(created));
-    Echo("[ABE] Run Macro 1000 to build the global position presets.");
+    Echo("[ABE] Run Macro 1000 to build the 22 global position presets.");
 }
 
 function TestReferencePresetDataDump(): void {
