@@ -12,6 +12,8 @@ import {
     PRESET_POSITION_UP,
     PRESET_POSITION_FAN_IN,
     PRESET_POSITION_FAN_OUT,
+    PRESET_POSITION_TEMP_START,
+    PRESET_POSITION_TEMP_END,
     GetZonePresetNumber,
 } from "./Numbers";
 
@@ -27,7 +29,6 @@ export interface ABEPositionMacroPlan {
     lines: ABEPositionMacroLine[];
 }
 
-const TEMP_POSITION_OFFSET = 900;
 const MACRO_WAIT = 0.05;
 
 function EscapeCommandString(value: string): string {
@@ -67,10 +68,10 @@ function StoreTemporaryPan(lines: ABEPositionMacroLine[], number: number): void 
 
 function BuildPositionMacroLines(zone: ABEZone): ABEPositionMacroLine[] {
     const lines: ABEPositionMacroLine[] = [];
-    const tempLowPan = zone.start + TEMP_POSITION_OFFSET;
+    const tempLowPan = zone.start + PRESET_POSITION_TEMP_START;
     const tempFanOutPan = tempLowPan + 1;
     const tempFanInPan = tempLowPan + 2;
-    const tempXPan = tempLowPan + 3;
+    const tempXPan = zone.start + PRESET_POSITION_TEMP_END;
 
     const down = GetZonePresetNumber(zone, PRESET_POSITION_DOWN);
     const mid = GetZonePresetNumber(zone, PRESET_POSITION_MID);
