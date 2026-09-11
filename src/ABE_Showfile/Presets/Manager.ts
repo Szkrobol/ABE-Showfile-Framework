@@ -5,7 +5,6 @@ import { GetZonePresetNumber } from "./Numbers";
 import { ABEPositionCaptureStep, BuildPositionCaptureStep, BuildReferencePositionCaptureStep } from "./Position";
 import { BuildDimmerCapturePlan } from "./Dimmer";
 import { ABEPresetExecutionResult, ExecutePresetCapturePlan } from "./Builder";
-import { ReadPositionReferenceCalibrationFromPresets } from "./PositionCalibrationRuntime";
 import { ResolvePositionPreset } from "./PositionResolver";
 
 export function BuildPresetPlan(fixture: ABEFixture): ABEPresetPlan {
@@ -39,20 +38,12 @@ export function BuildPositionCapturePlan(fixture: ABEFixture): ABEPositionCaptur
 
 /**
  * Build automatic position presets from the three showfile-wide ABE reference
- * presets. Missing calibration is skipped rather than replaced by invented
- * PAN/TILT values.
+ * presets. MA3 itself is used as the position engine: the reference preset is
+ * applied to the resolved fixture selection and that result is stored.
  */
 export function BuildReferencePositionCapturePlan(fixtures: ABEFixture[]): ABEPositionCaptureStep[] {
     const steps: ABEPositionCaptureStep[] = [];
     if (fixtures.length === 0) return steps;
-
-    const references: { fixtureNumber: number; calibration: ReturnType<typeof ReadPositionReferenceCalibrationFromPresets> & {} }[] = [];
-    for (let i = 0; i < fixtures.length; i++) {
-        const calibration = ReadPositionReferenceCalibrationFromPresets(fixtures[i].number);
-        if (calibration !== null) references.push({ fixtureNumber: fixtures[i].number, calibration });
-    }
-
-    if (references.length === 0) return steps;
 
     const definitions = GetPositionDefinitions(fixtures[0]);
     for (let d = 0; d < definitions.length; d++) {
@@ -66,7 +57,6 @@ export function BuildReferencePositionCapturePlan(fixtures: ABEFixture[]): ABEPo
                 definition,
                 GetPresetNumber(fixtures[0], definition),
                 targets,
-                references,
             ),
         );
     }
