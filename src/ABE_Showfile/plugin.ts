@@ -157,7 +157,8 @@ function TestReferencePositionBuildExecute(discovery: ABEDiscoveredPatch): void 
 function TestReferencePresetDataDump(): void {
     Echo("[ABE] ================================");
     Echo("[ABE] REFERENCE PRESET RAW DUMP TEST");
-    Echo("[ABE] DEBUG 6 CODE VERSION: 2026-09-11-RAWDUMP-2");
+    Echo("[ABE] DEBUG 6 CODE VERSION: 2026-09-11-RAWDUMP-3");
+    Echo("[ABE] >>> CURRENT SOURCE MARKER: D6-2026-09-11-3 <<<");
     Echo("[ABE] ================================");
     DumpReferencePresetData(1001, "ABE_REF_DOWN");
     Cmd("ClearAll");
