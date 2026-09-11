@@ -4,7 +4,7 @@ import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI"
 import { BuildGroups } from "./Groups/Manager";
 import { BuildDimmerCapturePlan } from "./Presets/Dimmer";
 import { GetPositionDefinitions } from "./Presets/Definitions";
-import { InitializeReferencePresets, DumpReferencePresetData, ReadPositionReferenceCalibrationFromPresets } from "./Presets/PositionCalibrationRuntime";
+import { InitializeReferencePresets, DumpReferencePresetData } from "./Presets/PositionCalibrationRuntime";
 import { ResolvePositionPreset } from "./Presets/PositionResolver";
 import { BuildReferencePositionCaptureStep } from "./Presets/Position";
 import { GetZonePresetNumber } from "./Presets/Numbers";
@@ -59,13 +59,6 @@ function TestReferencePositionBuild(discovery: ABEDiscoveredPatch): void {
         const fixtures = zone.fixtures;
         if (fixtures.length === 0) continue;
 
-        const references: { fixtureNumber: number; calibration: NonNullable<ReturnType<typeof ReadPositionReferenceCalibrationFromPresets>> }[] = [];
-        for (let i = 0; i < fixtures.length; i++) {
-            const calibration = ReadPositionReferenceCalibrationFromPresets(fixtures[i].number);
-            if (calibration !== null) references.push({ fixtureNumber: fixtures[i].number, calibration });
-        }
-        if (references.length === 0) continue;
-
         const definitions = GetPositionDefinitions(fixtures[0]);
         for (let d = 0; d < definitions.length; d++) {
             const definition = definitions[d];
@@ -77,7 +70,6 @@ function TestReferencePositionBuild(discovery: ABEDiscoveredPatch): void {
                 definition,
                 GetZonePresetNumber(zone.zone, definition.offset),
                 targets,
-                references,
             );
 
             Echo("[ABE] " + zone.zone.key + " -> " + definition.name);
@@ -93,7 +85,7 @@ function TestReferencePositionBuildExecute(discovery: ABEDiscoveredPatch): void 
     Echo("[ABE] ================================");
     Echo("[ABE] REFERENCE POSITION BUILD EXECUTE");
     Echo("[ABE] DOWN / MID / UP / CENTER");
-    Echo("[ABE] CODE VERSION: 2026-09-11-POSREF-1");
+    Echo("[ABE] CODE VERSION: 2026-09-11-POSMA3-1");
     Echo("[ABE] ================================");
 
     const buildKeys = ["DOWN", "MID", "UP", "CENTER"];
@@ -104,17 +96,6 @@ function TestReferencePositionBuildExecute(discovery: ABEDiscoveredPatch): void 
         const zone = discovery.zones[z];
         const fixtures = zone.fixtures;
         if (fixtures.length === 0) continue;
-
-        const references: { fixtureNumber: number; calibration: NonNullable<ReturnType<typeof ReadPositionReferenceCalibrationFromPresets>> }[] = [];
-        for (let i = 0; i < fixtures.length; i++) {
-            const calibration = ReadPositionReferenceCalibrationFromPresets(fixtures[i].number);
-            if (calibration !== null) references.push({ fixtureNumber: fixtures[i].number, calibration });
-        }
-
-        if (references.length !== fixtures.length) {
-            Echo("[ABE] " + zone.zone.key + " -> skipped: not every fixture has DOWN/MID/UP calibration");
-            continue;
-        }
 
         const definitions = GetPositionDefinitions(fixtures[0]);
         for (let k = 0; k < buildKeys.length; k++) {
@@ -134,7 +115,6 @@ function TestReferencePositionBuildExecute(discovery: ABEDiscoveredPatch): void 
                 definition,
                 GetZonePresetNumber(zone.zone, definition.offset),
                 targets,
-                references,
             );
 
             Echo("[ABE] BUILD " + zone.zone.key + " -> " + definition.name);
@@ -157,8 +137,8 @@ function TestReferencePositionBuildExecute(discovery: ABEDiscoveredPatch): void 
 function TestReferencePresetDataDump(): void {
     Echo("[ABE] ================================");
     Echo("[ABE] REFERENCE PRESET RAW DUMP TEST");
-    Echo("[ABE] DEBUG 6 CODE VERSION: 2026-09-11-RAWDUMP-3");
-    Echo("[ABE] >>> CURRENT SOURCE MARKER: D6-2026-09-11-3 <<<");
+    Echo("[ABE] DEBUG 6 CODE VERSION: 2026-09-11-RAWDUMP-4");
+    Echo("[ABE] >>> CURRENT SOURCE MARKER: D6-2026-09-11-4 <<<");
     Echo("[ABE] ================================");
     DumpReferencePresetData(1001, "ABE_REF_DOWN");
     Cmd("ClearAll");
