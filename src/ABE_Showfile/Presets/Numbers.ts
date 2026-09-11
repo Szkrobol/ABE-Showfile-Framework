@@ -5,7 +5,7 @@ import {
 /*
  * Position presets are GLOBAL in the Preset pool.
  *
- * 1..8 are semantic position slots shared by the whole showfile.
+ * 1..22 are semantic position slots shared by the whole showfile.
  * 500..502 are the three ABE reference presets used as fixture-type
  * calibration/source data.
  *
@@ -15,11 +15,25 @@ import {
 export const PRESET_POSITION_STRAIGHT_LOW = 1;
 export const PRESET_POSITION_STRAIGHT_MID = 2;
 export const PRESET_POSITION_STRAIGHT_UP = 3;
-export const PRESET_POSITION_FAN_IN = 4;
-export const PRESET_POSITION_FAN_OUT = 5;
-export const PRESET_POSITION_CENTER = 6;
-export const PRESET_POSITION_X = 7;
-export const PRESET_POSITION_FAN_3 = 8;
+export const PRESET_POSITION_FAN_IN_LOW = 4;
+export const PRESET_POSITION_FAN_IN_MID = 5;
+export const PRESET_POSITION_FAN_IN_HIGH = 6;
+export const PRESET_POSITION_FAN_OUT_LOW = 7;
+export const PRESET_POSITION_FAN_OUT_MID = 8;
+export const PRESET_POSITION_FAN_OUT_HIGH = 9;
+export const PRESET_POSITION_CENTER_LOW = 10;
+export const PRESET_POSITION_CENTER_MID = 11;
+export const PRESET_POSITION_CENTER_HIGH = 12;
+export const PRESET_POSITION_X_LOW = 13;
+export const PRESET_POSITION_X_MID = 14;
+export const PRESET_POSITION_X_HIGH = 15;
+export const PRESET_POSITION_FAN_3_LOW = 16;
+export const PRESET_POSITION_FAN_3_MID = 17;
+export const PRESET_POSITION_FAN_3_HIGH = 18;
+export const PRESET_POSITION_BACKLIGHT = 19;
+export const PRESET_POSITION_BACKLIGHT_2 = 20;
+export const PRESET_POSITION_SPECIAL_1 = 21;
+export const PRESET_POSITION_SPECIAL_2 = 22;
 
 export const PRESET_POSITION_REFERENCE_DOWN = 500;
 export const PRESET_POSITION_REFERENCE_MID = 501;
