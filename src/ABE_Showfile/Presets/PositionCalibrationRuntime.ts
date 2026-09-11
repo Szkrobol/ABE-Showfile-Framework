@@ -21,7 +21,7 @@ function ReferencePresetName(key: ABECalibrationKey): string {
 }
 
 function IsTableLike(value: any): boolean {
-    const valueType = typeof value;
+    const valueType: any = typeof value;
     return valueType === "object" || valueType === "table";
 }
 
@@ -139,8 +139,6 @@ export function DumpReferencePresetData(fixtureNumber: number, presetName: strin
                 const fieldValue: any = channelData[field];
                 Echo("[ABE]       channelData[" + field + "] = " + String(fieldValue));
 
-                // MA3 exposes this node as a Lua table. TypeScriptToLua's typeof
-                // therefore reports "table", not JavaScript "object".
                 if (field === "1" && IsTableLike(fieldValue)) {
                     Echo("[ABE]       >>> EXPANDING STORED VALUE NODE channelData[1]");
                     DumpValueNode(fieldValue, "channelData[1]", 0);
@@ -156,11 +154,6 @@ export function DumpReferencePresetData(fixtureNumber: number, presetName: strin
     Echo("[ABE] ================================================");
 }
 
-/**
- * Search recursively for an absolute value inside a value node.
- * The caller deliberately passes only the stored-value node, never the whole
- * channel table, so metadata cannot be mistaken for the preset value.
- */
 function FindAbsoluteValue(value: any, depth: number): number | null {
     if (value === null || value === undefined) return null;
     if (depth > 8) return null;
@@ -187,16 +180,12 @@ function FindAbsoluteValue(value: any, depth: number): number | null {
 function ReadStoredChannelValue(channelData: any): number | null {
     if (channelData === null || channelData === undefined) return null;
 
-    // MA3 GetPresetData() exposes channel metadata together with the stored
-    // value. The stored value is in numeric entry [1]. Do NOT scan the whole
-    // channel table: metadata may also contain an absolute_value such as 50.
     const storedNode = channelData["1"];
     if (storedNode !== null && storedNode !== undefined) {
         const storedValue = FindAbsoluteValue(storedNode, 0);
         if (storedValue !== null) return storedValue;
     }
 
-    // Fallback for numeric entries if MA3 exposes a different numeric key.
     for (const key in channelData) {
         if (key === "1") continue;
         if (String(Number(key)) !== key) continue;
