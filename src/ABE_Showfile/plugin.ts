@@ -10,9 +10,6 @@ import { BuildReferencePositionCaptureStep } from "./Presets/Position";
 import { GetZonePresetNumber } from "./Presets/Numbers";
 import { ExecutePresetCapturePlan } from "./Presets/Builder";
 
-declare const signalTable: any;
-declare const pluginComponent: any;
-
 function ReportDiscovery(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] DISCOVERY REPORT");
@@ -179,10 +176,27 @@ function TestReferencePresetDataDump(): void {
     Cmd("ClearAll");
 }
 
-function Main(displayHandle: number, args: unknown): void {
+function Main(...pluginArgs: any[]): void {
+    const pluginName = pluginArgs[0];
+    const componentName = pluginArgs[1];
+    const signalTable = pluginArgs[2];
+    const pluginComponent = pluginArgs[3];
+
+    void pluginName;
+    void componentName;
+
     Echo("=====================================");
     Echo("ABE SHOWFILE");
     Echo("=====================================");
+
+    if (signalTable === undefined || pluginComponent === undefined) {
+        Echo("[ABE] ERROR: plugin runtime arguments missing");
+        Echo("[ABE] pluginName=" + String(pluginName));
+        Echo("[ABE] componentName=" + String(componentName));
+        Echo("[ABE] signalTable=" + String(signalTable));
+        Echo("[ABE] pluginComponent=" + String(pluginComponent));
+        return;
+    }
 
     SetupConfigCallbacks(signalTable, pluginComponent);
     SetupGroupConfigCallbacks(signalTable, pluginComponent);
