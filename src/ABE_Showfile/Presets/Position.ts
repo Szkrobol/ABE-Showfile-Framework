@@ -41,14 +41,28 @@ function BuildFixtureSelection(fixtures: ABEFixture[]): string {
 }
 
 export function GetPositionTargets(): ABEPositionTarget[] { return [
-    { key: "DOWN", name: "STRAIGHT LOW", mode: "ABSOLUTE", align: "OFF", requiresUserRange: true },
-    { key: "MID", name: "STRAIGHT MID", mode: "ABSOLUTE", align: "OFF", requiresUserRange: true },
-    { key: "UP", name: "STRAIGHT UP", mode: "ABSOLUTE", align: "OFF", requiresUserRange: true },
-    { key: "FAN_IN", name: "FAN IN", mode: "ALIGN", align: "INNER", requiresUserRange: true },
-    { key: "FAN_OUT", name: "FAN OUT", mode: "ALIGN", align: "OUTER", requiresUserRange: true },
-    { key: "CENTER", name: "CENTER", mode: "ABSOLUTE", align: "CENTER", requiresUserRange: true },
-    { key: "X", name: "X", mode: "ALIGN", align: "OFF", requiresUserRange: true },
-    { key: "FAN_3", name: "3 FAN", mode: "MAGIC", align: "OFF", requiresUserRange: true },
+    { key: "STRAIGHT_LOW", name: "STRAIGHT LOW", mode: "ABSOLUTE", align: "OFF", requiresUserRange: true },
+    { key: "STRAIGHT_MID", name: "STRAIGHT MID", mode: "ABSOLUTE", align: "OFF", requiresUserRange: true },
+    { key: "STRAIGHT_HIGH", name: "STRAIGHT HIGH", mode: "ABSOLUTE", align: "OFF", requiresUserRange: true },
+    { key: "FAN_IN_LOW", name: "FAN IN LOW", mode: "ALIGN", align: "INNER", requiresUserRange: true },
+    { key: "FAN_IN_MID", name: "FAN IN MID", mode: "ALIGN", align: "INNER", requiresUserRange: true },
+    { key: "FAN_IN_HIGH", name: "FAN IN HIGH", mode: "ALIGN", align: "INNER", requiresUserRange: true },
+    { key: "FAN_OUT_LOW", name: "FAN OUT LOW", mode: "ALIGN", align: "OUTER", requiresUserRange: true },
+    { key: "FAN_OUT_MID", name: "FAN OUT MID", mode: "ALIGN", align: "OUTER", requiresUserRange: true },
+    { key: "FAN_OUT_HIGH", name: "FAN OUT HIGH", mode: "ALIGN", align: "OUTER", requiresUserRange: true },
+    { key: "CENTER_LOW", name: "CENTER LOW", mode: "ABSOLUTE", align: "CENTER", requiresUserRange: true },
+    { key: "CENTER_MID", name: "CENTER MID", mode: "ABSOLUTE", align: "CENTER", requiresUserRange: true },
+    { key: "CENTER_HIGH", name: "CENTER HIGH", mode: "ABSOLUTE", align: "CENTER", requiresUserRange: true },
+    { key: "X_LOW", name: "X LOW", mode: "ALIGN", align: "OFF", requiresUserRange: true },
+    { key: "X_MID", name: "X MID", mode: "ALIGN", align: "OFF", requiresUserRange: true },
+    { key: "X_HIGH", name: "X HIGH", mode: "ALIGN", align: "OFF", requiresUserRange: true },
+    { key: "FAN_3_LOW", name: "3 FAN LOW", mode: "MAGIC", align: "OFF", requiresUserRange: true },
+    { key: "FAN_3_MID", name: "3 FAN MID", mode: "MAGIC", align: "OFF", requiresUserRange: true },
+    { key: "FAN_3_HIGH", name: "3 FAN HIGH", mode: "MAGIC", align: "OFF", requiresUserRange: true },
+    { key: "BACKLIGHT", name: "BACKLIGHT", mode: "MANUAL", align: "OFF", requiresUserRange: false },
+    { key: "BACKLIGHT_2", name: "BACKLIGHT 2", mode: "MANUAL", align: "OFF", requiresUserRange: false },
+    { key: "SPECIAL_1", name: "SPECIAL 1", mode: "MANUAL", align: "OFF", requiresUserRange: false },
+    { key: "SPECIAL_2", name: "SPECIAL 2", mode: "MANUAL", align: "OFF", requiresUserRange: false },
 ]; }
 
 export function BuildPositionPlan(fixture: ABEFixture, definitions: ABEPresetDefinition[]): ABEPositionPlan { return { fixture, targets: GetPositionTargets(), definitions }; }
@@ -67,8 +81,8 @@ export function BuildPositionCaptureStep(fixture: ABEFixture, definition: ABEPre
 }
 
 function GetReferencePresetName(key: string): string {
-    if (key === "DOWN") return ABE_REFERENCE_PRESET_DOWN;
-    if (key === "UP") return ABE_REFERENCE_PRESET_UP;
+    if (key.indexOf("_LOW") >= 0) return ABE_REFERENCE_PRESET_DOWN;
+    if (key.indexOf("_HIGH") >= 0) return ABE_REFERENCE_PRESET_UP;
     return ABE_REFERENCE_PRESET_MID;
 }
 
@@ -79,23 +93,27 @@ export function BuildReferencePositionCaptureStep(fixtures: ABEFixture[], defini
     const referencePreset = GetReferencePresetName(definition.key);
     let valueCommand = 'At Preset 2."' + referencePreset + '"';
 
-    if (definition.key === "CENTER") {
+    if (definition.key.indexOf("CENTER_") === 0) {
         valueCommand += '; Attribute "Pan" At Absolute Physical 0';
     }
-    else if (definition.key === "X") {
+    else if (definition.key.indexOf("X_") === 0) {
         valueCommand += '; Attribute "Pan" At Absolute Physical (Max Pan) Thru (Min Pan)';
     }
-    else if (definition.key === "FAN_OUT") {
+    else if (definition.key.indexOf("FAN_OUT_") === 0) {
         valueCommand += '; Attribute "Pan" At Absolute Physical (Max Pan) Thru (Min Pan)';
     }
-    else if (definition.key === "FAN_IN") {
+    else if (definition.key.indexOf("FAN_IN_") === 0) {
         valueCommand += '; Attribute "Pan" At Absolute Physical (Min Pan) Thru (Max Pan)';
     }
-    else if (definition.key === "FAN_3") {
+    else if (definition.key.indexOf("FAN_3_") === 0) {
         valueCommand += '; Attribute "Pan" At Absolute Physical (Min Pan) Thru (Max Pan); Grid "Rotate" "Right"; Attribute "Tilt" At Absolute Physical (High Tilt) Thru (Mid Tilt)';
     }
-    else {
+    else if (definition.key.indexOf("STRAIGHT_") === 0) {
         valueCommand += '; Attribute "Pan" At Absolute Physical 0';
+    }
+    else {
+        /* BACKLIGHT/SPECIAL slots are intentionally empty extension presets. */
+        valueCommand = "";
     }
 
     return { key: definition.key, name: definition.name, selectionCommand: "ClearAll; " + selection, valueCommand, storeCommand: "Store Preset 2." + String(presetNumber) + ' "' + EscapeCommandString(definition.name) + '" /Merge /NoConfirmation', clearCommand: "ClearAll" };
