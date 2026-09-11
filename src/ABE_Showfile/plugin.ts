@@ -1,5 +1,4 @@
 import { DiscoverPatch, DebugSubfixtures, ABEDiscoveredPatch } from "./Fixtures/Discovery";
-import { Cmd, Echo, GetVar, GlobalVars } from "grandma3-types";
 import { SetupConfigCallbacks } from "./Core/ConfigUI";
 import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI";
 import { BuildGroups } from "./Groups/Manager";
@@ -172,6 +171,14 @@ function TestReferencePositionDirectCmd(): void {
     Echo("[ABE] DIRECT CMD TEST COMPLETE");
 }
 
+function TestReferencePresetDataDump(): void {
+    Echo("[ABE] ================================");
+    Echo("[ABE] REFERENCE PRESET RAW DUMP TEST");
+    Echo("[ABE] ================================");
+    DumpReferencePresetData(1001, "ABE_REF_DOWN");
+    Cmd("ClearAll");
+}
+
 function Main(displayHandle: number, args: unknown): void {
     Echo("=====================================");
     Echo("ABE SHOWFILE");
@@ -228,14 +235,6 @@ function Main(displayHandle: number, args: unknown): void {
         BuildGroups(discovery);
         Echo("[ABE] GROUP BUILD REQUESTED FOR ZONE " + String(zoneId));
     });
-}
-
-function TestReferencePresetDataDump(): void {
-    Echo("[ABE] ================================");
-    Echo("[ABE] REFERENCE PRESET RAW DUMP TEST");
-    Echo("[ABE] ================================");
-    DumpReferencePresetData(1001, "ABE_REF_DOWN");
-    Cmd("ClearAll");
 }
 
 export = Main;
