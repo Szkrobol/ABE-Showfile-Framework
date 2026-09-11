@@ -6,7 +6,7 @@ import { BuildDimmerCapturePlan } from "./Presets/Dimmer";
 import { GetPositionDefinitions } from "./Presets/Definitions";
 import { InitializeReferencePresets, DumpReferencePresetData } from "./Presets/PositionCalibrationRuntime";
 import { ResolvePositionPreset } from "./Presets/PositionResolver";
-import { BuildReferencePositionCaptureStep } from "./Presets/Position";
+import { BuildReferencePositionCaptureStep, BuildNativePositionCaptureStep } from "./Presets/Position";
 import { GetZonePresetNumber } from "./Presets/Numbers";
 import { ExecutePresetCapturePlan } from "./Presets/Builder";
 
@@ -18,12 +18,10 @@ function ReportDiscovery(discovery: ABEDiscoveredPatch): void {
     for (let i = 0; i < discovery.zones.length; i++) {
         const zone = discovery.zones[i];
         let cells = 0;
-        for (let f = 0; f < zone.fixtures.length; f++) {
-            cells += zone.fixtures[f].subfixtureCount;
-        }
+        for (let f = 0; f < zone.fixtures.length; f++) cells += zone.fixtures[f].subfixtureCount;
 
         Echo(
-            "[ABE] " + discovery.zones[i].zone.key + " " + discovery.zones[i].zone.name +
+            "[ABE] " + zone.zone.key + " " + zone.zone.name +
             " -> " + String(zone.fixtures.length) +
             " fixtures / " + String(cells) + " cells",
         );
@@ -134,6 +132,56 @@ function TestReferencePositionBuildExecute(discovery: ABEDiscoveredPatch): void 
     Echo("[ABE] REFERENCE POSITION BUILD COMPLETE -> executed=" + String(totalExecuted) + " failed=" + String(totalFailed));
 }
 
+function TestNativeFanPositionBuildExecute(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] ================================");
+    Echo("[ABE] NATIVE FAN POSITION BUILD EXECUTE");
+    Echo("[ABE] FAN IN / FAN OUT");
+    Echo("[ABE] CODE VERSION: 2026-09-11-POSFAN-1");
+    Echo("[ABE] ================================");
+
+    const buildKeys = ["FAN_IN", "FAN_OUT"];
+    let totalExecuted = 0;
+    let totalFailed = 0;
+
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        const fixtures = zone.fixtures;
+        if (fixtures.length === 0) continue;
+
+        const definitions = GetPositionDefinitions(fixtures[0]);
+        for (let k = 0; k < buildKeys.length; k++) {
+            const key = buildKeys[k];
+            let definition = undefined;
+            for (let d = 0; d < definitions.length; d++) {
+                if (definitions[d].key === key) {
+                    definition = definitions[d];
+                    break;
+                }
+            }
+            if (definition === undefined || !definition.enabled) continue;
+
+            const step = BuildNativePositionCaptureStep(
+                fixtures,
+                definition,
+                GetZonePresetNumber(zone.zone, definition.offset),
+            );
+
+            Echo("[ABE] BUILD " + zone.zone.key + " -> " + definition.name);
+            Echo("[ABE]   SELECTION: " + step.selectionCommand);
+            Echo("[ABE]   VALUE: " + String(step.valueCommand));
+            Echo("[ABE]   STORE: " + String(step.storeCommand));
+
+            const result = ExecutePresetCapturePlan([step]);
+            totalExecuted += result.executed;
+            totalFailed += result.failed;
+            Echo("[ABE]   RESULT -> executed=" + String(result.executed) + " failed=" + String(result.failed));
+        }
+    }
+
+    Cmd("ClearAll");
+    Echo("[ABE] NATIVE FAN BUILD COMPLETE -> executed=" + String(totalExecuted) + " failed=" + String(totalFailed));
+}
+
 function TestReferencePresetDataDump(): void {
     Echo("[ABE] ================================");
     Echo("[ABE] REFERENCE PRESET RAW DUMP TEST");
@@ -188,6 +236,10 @@ function Main(displayHandle: any, args: any): void {
     }
     if (dbg === "7") {
         TestReferencePositionBuildExecute(discovery);
+        return;
+    }
+    if (dbg === "8") {
+        TestNativeFanPositionBuildExecute(discovery);
         return;
     }
 
