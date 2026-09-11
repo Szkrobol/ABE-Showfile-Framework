@@ -69,6 +69,14 @@ function GetReferencePresetName(key: string): string | null {
     return null;
 }
 
+function GetGeneratedPositionReference(key: string): string {
+    if (key === "FAN_IN") return "ABE_REF_MID";
+    if (key === "FAN_OUT") return "ABE_REF_MID";
+    if (key === "X") return "ABE_REF_MID";
+    if (key === "FAN_3") return "ABE_REF_MID";
+    return "ABE_REF_MID";
+}
+
 /**
  * Build a reference-based position preset using exactly the proven MA3 command
  * sequence: select the complete fixture block, apply the named reference preset,
@@ -85,6 +93,44 @@ export function BuildReferencePositionCaptureStep(fixtures: ABEFixture[], defini
         name: definition.name,
         selectionCommand: "ClearAll; " + selection,
         valueCommand: referencePreset === null ? undefined : 'At Preset 2."' + referencePreset + '"',
+        storeCommand: "Store Preset 2." + String(presetNumber) + ' "' + EscapeCommandString(definition.name) + '" /Overwrite /NoConfirmation',
+        clearCommand: "ClearAll",
+    };
+}
+
+/**
+ * Build a generated position with MA3 doing the Pan distribution. This deliberately
+ * uses native MA3 range semantics instead of calculating Pan/Tilt values in ABE.
+ *
+ * FAN OUT: Mid reference, then Pan Max -> Min across the selection.
+ * FAN IN:  Mid reference, then Pan Min -> Max across the selection.
+ *
+ * The expressions (Max Pan) and (Min Pan) are evaluated by MA3 for the selected
+ * fixture type, just like the proven Position Wizard macro.
+ */
+export function BuildNativePositionCaptureStep(fixtures: ABEFixture[], definition: ABEPresetDefinition, presetNumber: number): ABEPositionCaptureStep {
+    const selection = BuildFixtureSelection(fixtures);
+    const reference = GetGeneratedPositionReference(definition.key);
+    let valueCommand = 'At Preset 2."' + reference + '"';
+
+    if (definition.key === "FAN_OUT") {
+        valueCommand += '; Attribute "Pan" At Absolute Physical (Max Pan) Thru (Min Pan)';
+    }
+    else if (definition.key === "FAN_IN") {
+        valueCommand += '; Attribute "Pan" At Absolute Physical (Min Pan) Thru (Max Pan)';
+    }
+    else if (definition.key === "X") {
+        valueCommand += '; Attribute "Pan" At Absolute Physical (Max Pan) Thru (Min Pan)';
+    }
+    else if (definition.key === "FAN_3") {
+        valueCommand += '; Attribute "Pan" At Absolute Physical (Max Pan) Thru (Min Pan)';
+    }
+
+    return {
+        key: definition.key,
+        name: definition.name,
+        selectionCommand: "ClearAll; " + selection,
+        valueCommand,
         storeCommand: "Store Preset 2." + String(presetNumber) + ' "' + EscapeCommandString(definition.name) + '" /Overwrite /NoConfirmation',
         clearCommand: "ClearAll",
     };
