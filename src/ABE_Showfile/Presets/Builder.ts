@@ -115,6 +115,14 @@ export function ExecutePresetCapturePlan(
             }
         }
 
+        if (step.finalSelectionCommand !== undefined) {
+            if (!ExecuteCommandSequence(step.finalSelectionCommand)) {
+                failed++;
+                ExecuteCommandSequence(step.clearCommand);
+                continue;
+            }
+        }
+
         if (!ExecuteCommandSequence(step.storeCommand)) {
             failed++;
             ExecuteCommandSequence(step.clearCommand);
