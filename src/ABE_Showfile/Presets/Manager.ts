@@ -1,7 +1,7 @@
 import { ABEFixture } from "../Fixtures/Types";
 import { ABEPresetBuildResult, ABEPresetDefinition, ABEPresetPlan, ABEDimmerCaptureStep } from "./Types";
 import { GetPositionDefinitions } from "./Definitions";
-import { GetZonePresetNumber } from "./Numbers";
+import { GetGlobalPositionPresetNumber, GetZonePresetNumber } from "./Numbers";
 import { ABEPositionCaptureStep, BuildPositionCaptureStep, BuildReferencePositionCaptureStep } from "./Position";
 import { BuildDimmerCapturePlan } from "./Dimmer";
 import { ABEPresetExecutionResult, ExecutePresetCapturePlan } from "./Builder";
@@ -13,6 +13,7 @@ export function BuildPresetPlan(fixture: ABEFixture): ABEPresetPlan {
 }
 
 export function GetPresetNumber(fixture: ABEFixture, definition: ABEPresetDefinition): number {
+    if (definition.category === "POSITION") return GetGlobalPositionPresetNumber(definition.offset);
     return GetZonePresetNumber(fixture.zone, definition.offset);
 }
 
@@ -37,9 +38,9 @@ export function BuildPositionCapturePlan(fixture: ABEFixture): ABEPositionCaptur
 }
 
 /**
- * Build automatic position presets from the three showfile-wide ABE reference
- * presets. MA3 itself is used as the position engine: the reference preset is
- * applied to the resolved fixture selection and that result is stored.
+ * Build automatic global position presets from the three showfile-wide
+ * reference presets. Each zone contributes its fixture-specific values to the
+ * same global preset number.
  */
 export function BuildReferencePositionCapturePlan(fixtures: ABEFixture[]): ABEPositionCaptureStep[] {
     const steps: ABEPositionCaptureStep[] = [];
@@ -55,7 +56,7 @@ export function BuildReferencePositionCapturePlan(fixtures: ABEFixture[]): ABEPo
             BuildReferencePositionCaptureStep(
                 fixtures,
                 definition,
-                GetPresetNumber(fixtures[0], definition),
+                GetGlobalPositionPresetNumber(definition.offset),
                 targets,
             ),
         );
@@ -66,7 +67,7 @@ export function BuildReferencePositionCapturePlan(fixtures: ABEFixture[]): ABEPo
 
 export function ExecuteReferencePositionPresetBuild(fixtures: ABEFixture[]): ABEPresetExecutionResult {
     const steps = BuildReferencePositionCapturePlan(fixtures);
-    Echo("[ABE] EXECUTE REFERENCE POSITION PRESETS -> " + String(fixtures.length) + " fixtures / " + String(steps.length) + " steps");
+    Echo("[ABE] EXECUTE GLOBAL POSITION PRESETS -> " + String(fixtures.length) + " fixtures / " + String(steps.length) + " steps");
     return ExecutePresetCapturePlan(steps);
 }
 
