@@ -57,11 +57,6 @@ function ReadPresetData(presetName: string): any {
     return data;
 }
 
-/**
- * Debug-only raw dump of the stored preset data.
- * This intentionally does not interpret PAN/TILT. The goal is to learn the
- * exact MA3 GetPresetData() table structure before implementing the reader.
- */
 export function DumpReferencePresetData(fixtureNumber: number, presetName: string): void {
     Echo("[ABE] ================================================");
     Echo("[ABE] RAW PRESET DATA DUMP");
@@ -118,31 +113,18 @@ export function DumpReferencePresetData(fixtureNumber: number, presetName: strin
 }
 
 /**
- * The Debug 6 dump showed the real MA3 structure for a stored fixture:
- *
- *   by_fixtures[1001].Pan
- *   by_fixtures[1001].Tilt
- *
- * The channel table contains metadata plus a nested numeric entry (currently
- * [1]) holding the actual stored value. We therefore use the channel name
- * directly instead of trying to resolve it again through UI-channel APIs.
- *
- * Search recursively for absolute_value / absolute so this remains tolerant
- * of small changes in the nested preset-data structure.
+ * Search recursively for an absolute value inside a value node.
+ * The caller deliberately passes only the stored-value node, never the whole
+ * channel table, so metadata cannot be mistaken for the preset value.
  */
 function FindAbsoluteValue(value: any, depth: number): number | null {
     if (value === null || value === undefined) return null;
-    if (depth > 6) return null;
+    if (depth > 8) return null;
 
     for (const key in value) {
         const field: any = value[key];
-
-        if (key === "absolute_value" && typeof field === "number") {
-            return field;
-        }
-        if (key === "absolute" && typeof field === "number") {
-            return field;
-        }
+        if (key === "absolute_value" && typeof field === "number") return field;
+        if (key === "absolute" && typeof field === "number") return field;
     }
 
     for (const key in value) {
@@ -152,6 +134,33 @@ function FindAbsoluteValue(value: any, depth: number): number | null {
 
         const nested = FindAbsoluteValue(field, depth + 1);
         if (nested !== null) return nested;
+    }
+
+    return null;
+}
+
+function ReadStoredChannelValue(channelData: any): number | null {
+    if (channelData === null || channelData === undefined) return null;
+
+    // MA3 GetPresetData() exposes channel metadata together with the stored
+    // value. The stored value is in numeric entry [1]. Do NOT scan the whole
+    // channel table: metadata may also contain an absolute_value such as 50.
+    const storedNode = channelData["1"];
+    if (storedNode !== null && storedNode !== undefined) {
+        const storedValue = FindAbsoluteValue(storedNode, 0);
+        if (storedValue !== null) return storedValue;
+    }
+
+    // Fallback for numeric entries if MA3 exposes a different numeric key.
+    for (const key in channelData) {
+        if (key === "1") continue;
+        if (String(Number(key)) !== key) continue;
+
+        const numericNode = channelData[key];
+        if (numericNode === null || numericNode === undefined) continue;
+
+        const numericValue = FindAbsoluteValue(numericNode, 0);
+        if (numericValue !== null) return numericValue;
     }
 
     return null;
@@ -186,9 +195,7 @@ function ReadPresetAttributeValue(
         if (key.toUpperCase() !== wanted) continue;
 
         const channelData: any = fixtureData[key];
-        if (channelData === null || channelData === undefined) return null;
-
-        return FindAbsoluteValue(channelData, 0);
+        return ReadStoredChannelValue(channelData);
     }
 
     return null;
