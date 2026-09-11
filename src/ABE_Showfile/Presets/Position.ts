@@ -1,5 +1,5 @@
 import { ABEFixture } from "../Fixtures/Types";
-import { ABEPresetDefinition, ABEFixtureValueCommand } from "./Types";
+import { ABEPresetDefinition, ABEFixtureValueCommand, ABEPresetCaptureStep } from "./Types";
 import { ABECalibratedPosition, ABEPositionCalibration, ABEPositionReferenceCalibration, ResolveCalibratedPosition, ResolveReferencePosition } from "./PositionCalibration";
 import { ABEResolvedPosition } from "./PositionResolver";
 
@@ -9,7 +9,7 @@ export type ABEPositionAlign = "OFF" | "LEFT" | "RIGHT" | "CENTER" | "OUTER" | "
 export interface ABEPositionTarget { key: string; name: string; mode: ABEPositionMode; align: ABEPositionAlign; requiresUserRange: boolean; }
 export interface ABEPositionPlan { fixture: ABEFixture; targets: ABEPositionTarget[]; definitions: ABEPresetDefinition[]; }
 export interface ABEPositionPresetCommand { fixtureSelection: string; valueCommand: string; storeCommand: string; }
-export interface ABEPositionCaptureStep { key: string; name: string; selectionCommand: string; valueCommand?: string; storeCommand: string; clearCommand: string; }
+export interface ABEPositionCaptureStep extends ABEPresetCaptureStep { key: string; name: string; selectionCommand: string; valueCommand?: string; storeCommand: string; clearCommand: string; }
 
 function CreateTarget(key: string, name: string, mode: ABEPositionMode, align: ABEPositionAlign, requiresUserRange: boolean): ABEPositionTarget { return { key, name, mode, align, requiresUserRange }; }
 function EscapeCommandString(value: string): string { let result = ""; for (let i = 0; i < value.length; i++) { const character = value.charAt(i); if (character === "\\") result += "\\\\"; else if (character === '"') result += '\\"'; else result += character; } return result; }
@@ -46,10 +46,11 @@ function GetResolvedTargetZBounds(targets: ABEResolvedPosition[]): { min: number
 function GetFixtureZBounds(fixtures: ABEFixture[]): { min: number; mid: number; max: number } | null { let min = 0; let max = 0; let count = 0; for (let i = 0; i < fixtures.length; i++) { const position = fixtures[i].position; if (!position.available || position.z === null) continue; if (count === 0) { min = position.z; max = position.z; } else { if (position.z < min) min = position.z; if (position.z > max) max = position.z; } count++; } if (count === 0) return null; return { min, mid: (min + max) / 2, max }; }
 function FindReference(references: { fixtureNumber: number; calibration: ABEPositionReferenceCalibration }[], fixtureNumber: number): ABEPositionReferenceCalibration | null { for (let i = 0; i < references.length; i++) if (references[i].fixtureNumber === fixtureNumber) return references[i].calibration; return null; }
 
-/** Build one position preset from primitive MA3 command strings, then store once for the complete fixture set. */
+/** Build one position preset. Values are kept as structured fixture commands so the executor can issue the same individual Cmd() calls proven by the direct MA3 test. */
 export function BuildReferencePositionCaptureStep(fixtures: ABEFixture[], definition: ABEPresetDefinition, presetNumber: number, targets: ABEResolvedPosition[], references: { fixtureNumber: number; calibration: ABEPositionReferenceCalibration }[]): ABEPositionCaptureStep {
     const bounds = GetFixtureZBounds(fixtures) ?? GetResolvedTargetZBounds(targets);
     let valueCommand = "";
+    const fixtureValues: ABEFixtureValueCommand[] = [];
 
     for (let i = 0; i < targets.length; i++) {
         const target = targets[i];
@@ -65,6 +66,12 @@ export function BuildReferencePositionCaptureStep(fixtures: ABEFixture[], defini
             position = ResolveReferencePosition(target.point.z, bounds.min, bounds.mid, bounds.max, calibration);
         }
 
+        fixtureValues.push({
+            fixtureNumber: target.fixtureNumber,
+            pan: position.pan,
+            tilt: position.tilt,
+        });
+
         if (valueCommand !== "") valueCommand += "; ";
         valueCommand += "Fixture " + String(target.fixtureNumber);
         valueCommand += "; Attribute \"Pan\" At " + FormatNumber(position.pan);
@@ -79,6 +86,8 @@ export function BuildReferencePositionCaptureStep(fixtures: ABEFixture[], defini
         key: definition.key,
         name: definition.name,
         selectionCommand: "ClearAll",
+        fixtureValues,
+        finalSelectionCommand: finalSelection,
         valueCommand,
         storeCommand: "Store Preset 2." + String(presetNumber) + ' "' + EscapeCommandString(definition.name) + '" /Overwrite /NoConfirmation',
         clearCommand: "ClearAll",
@@ -87,10 +96,11 @@ export function BuildReferencePositionCaptureStep(fixtures: ABEFixture[], defini
 
 export function BuildAutomaticPositionCaptureStep(fixtures: ABEFixture[], definition: ABEPresetDefinition, presetNumber: number, targets: { fixtureNumber: number; x: number; y: number; z: number }[], calibrations: { fixtureNumber: number; calibration: ABEPositionCalibration }[]): ABEPositionCaptureStep {
     let valueCommand = "";
+    const fixtureValues: ABEFixtureValueCommand[] = [];
     const bounds = GetFixtureZBounds(fixtures) ?? GetTargetZBounds(targets);
-    for (let i = 0; i < targets.length; i++) { const target = targets[i]; let calibration: ABEPositionCalibration | undefined; for (let c = 0; c < calibrations.length; c++) { if (calibrations[c].fixtureNumber === target.fixtureNumber) { calibration = calibrations[c].calibration; break; } } if (calibration === undefined) continue; const position = ResolveCalibratedPosition({ x: target.x, y: target.y, z: target.z }, calibration, bounds === null ? undefined : bounds.min, bounds === null ? undefined : bounds.mid, bounds === null ? undefined : bounds.max); if (valueCommand !== "") valueCommand += "; "; valueCommand += "Fixture " + String(target.fixtureNumber) + "; Attribute \"Pan\" At " + FormatNumber(position.pan) + "; Attribute \"Tilt\" At " + FormatNumber(position.tilt); }
+    for (let i = 0; i < targets.length; i++) { const target = targets[i]; let calibration: ABEPositionCalibration | undefined; for (let c = 0; c < calibrations.length; c++) { if (calibrations[c].fixtureNumber === target.fixtureNumber) { calibration = calibrations[c].calibration; break; } } if (calibration === undefined) continue; const position = ResolveCalibratedPosition({ x: target.x, y: target.y, z: target.z }, calibration, bounds === null ? undefined : bounds.min, bounds === null ? undefined : bounds.mid, bounds === null ? undefined : bounds.max); fixtureValues.push({ fixtureNumber: target.fixtureNumber, pan: position.pan, tilt: position.tilt }); if (valueCommand !== "") valueCommand += "; "; valueCommand += "Fixture " + String(target.fixtureNumber) + "; Attribute \"Pan\" At " + FormatNumber(position.pan) + "; Attribute \"Tilt\" At " + FormatNumber(position.tilt); }
     const finalSelection = BuildFixtureSelection(targets);
-    return { key: definition.key, name: definition.name, selectionCommand: "ClearAll", valueCommand: valueCommand === "" ? finalSelection : valueCommand + "; " + finalSelection, storeCommand: "Store Preset 2." + String(presetNumber) + ' "' + EscapeCommandString(definition.name) + '" /Overwrite /NoConfirmation', clearCommand: "ClearAll" };
+    return { key: definition.key, name: definition.name, selectionCommand: "ClearAll", fixtureValues, finalSelectionCommand: finalSelection, valueCommand: valueCommand === "" ? finalSelection : valueCommand + "; " + finalSelection, storeCommand: "Store Preset 2." + String(presetNumber) + ' "' + EscapeCommandString(definition.name) + '" /Overwrite /NoConfirmation', clearCommand: "ClearAll" };
 }
 
 export function ReportPositionPlan(plan: ABEPositionPlan): void { Echo("[ABE] POSITION ENGINE -> " + plan.fixture.name); for (let i = 0; i < plan.targets.length; i++) { const target = plan.targets[i]; Echo("[ABE]   " + target.name + "  mode=" + target.mode + "  align=" + target.align + "  range=" + String(target.requiresUserRange)); } }
