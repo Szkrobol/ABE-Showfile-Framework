@@ -35,8 +35,6 @@ function AddForAll(
     const result: ABEResolvedPosition[] = [];
 
     for (let i = 0; i < fixtures.length; i++) {
-        if (!fixtures[i].position.available) continue;
-
         result.push(
             CreateResult(
                 fixtures[i].number,
@@ -151,21 +149,27 @@ export function ResolvePositionPreset(
     fixtures: ABEFixture[],
     key: string,
 ): ABEResolvedPosition[] {
+    // Reference positions DOWN/MID/UP are calibrated from manual
+    // Pan/Tilt reference presets. They must not depend on 3D geometry
+    // or on fixture.position.available.
+    if (key === "DOWN" ||
+        key === "MID" ||
+        key === "UP") {
+        return AddForAll(
+            fixtures,
+            key,
+            {
+                x: 0,
+                y: 0,
+                z: 0,
+            },
+        );
+    }
+
+    // Derived positions below genuinely require 3D geometry.
     const geometry = AnalyzePositionGeometry(fixtures);
 
     if (geometry === null) return [];
-
-    if (key === "DOWN") {
-        return AddForAll(fixtures, key, geometry.down);
-    }
-
-    if (key === "MID") {
-        return AddForAll(fixtures, key, geometry.mid);
-    }
-
-    if (key === "UP") {
-        return AddForAll(fixtures, key, geometry.up);
-    }
 
     if (key === "CENTER") {
         return AddForAll(fixtures, key, geometry.center);
