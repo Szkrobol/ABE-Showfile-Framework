@@ -57,6 +57,37 @@ function ReadPresetData(presetName: string): any {
     return data;
 }
 
+function DumpValueNode(value: any, path: string, depth: number): void {
+    if (value === null || value === undefined) {
+        Echo("[ABE]       " + path + " = <nil>");
+        return;
+    }
+
+    if (typeof value !== "object") {
+        Echo("[ABE]       " + path + " = " + String(value));
+        return;
+    }
+
+    if (depth > 5) {
+        Echo("[ABE]       " + path + " = <max depth>");
+        return;
+    }
+
+    let found = false;
+    for (const key in value) {
+        found = true;
+        const field: any = value[key];
+        if (field !== null && typeof field === "object") {
+            Echo("[ABE]       " + path + "[" + key + "] = table");
+            DumpValueNode(field, path + "[" + key + "]", depth + 1);
+        } else {
+            Echo("[ABE]       " + path + "[" + key + "] = " + String(field));
+        }
+    }
+
+    if (!found) Echo("[ABE]       " + path + " = <empty table>");
+}
+
 export function DumpReferencePresetData(fixtureNumber: number, presetName: string): void {
     Echo("[ABE] ================================================");
     Echo("[ABE] RAW PRESET DATA DUMP");
@@ -100,7 +131,15 @@ export function DumpReferencePresetData(fixtureNumber: number, presetName: strin
             if (channelData === null || channelData === undefined) continue;
 
             for (const field in channelData) {
-                Echo("[ABE]       channelData[" + field + "] = " + String(channelData[field]));
+                const fieldValue: any = channelData[field];
+                Echo("[ABE]       channelData[" + field + "] = " + String(fieldValue));
+
+                // The interesting part: expand the actual stored-value node.
+                // This is what the runtime reader uses instead of scanning metadata.
+                if (field === "1" && fieldValue !== null && typeof fieldValue === "object") {
+                    Echo("[ABE]       >>> EXPANDING STORED VALUE NODE channelData[1]");
+                    DumpValueNode(fieldValue, "channelData[1]", 0);
+                }
             }
         }
     }
