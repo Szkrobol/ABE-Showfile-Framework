@@ -16,25 +16,25 @@ function EscapeCommandString(value: string): string { let result = ""; for (let 
 function FormatNumber(value: number): string { return String(Math.round(value * 1000) / 1000); }
 
 /** Build a fixture selection in the same form as the proven manual MA3 test. */
-function BuildFixtureSelection(fixtures: { fixtureNumber: number }[]): string {
+function BuildFixtureSelection(fixtures: ABEFixture[]): string {
     if (fixtures.length === 0) return "Fixture";
 
     let contiguous = true;
     for (let i = 1; i < fixtures.length; i++) {
-        if (fixtures[i].fixtureNumber !== fixtures[i - 1].fixtureNumber + 1) {
+        if (fixtures[i].number !== fixtures[i - 1].number + 1) {
             contiguous = false;
             break;
         }
     }
 
     if (contiguous && fixtures.length > 1) {
-        return "Fixture " + String(fixtures[0].fixtureNumber) + " Thru " + String(fixtures[fixtures.length - 1].fixtureNumber);
+        return "Fixture " + String(fixtures[0].number) + " Thru " + String(fixtures[fixtures.length - 1].number);
     }
 
     let result = "Fixture ";
     for (let i = 0; i < fixtures.length; i++) {
         if (i > 0) result += " + ";
-        result += String(fixtures[i].fixtureNumber);
+        result += String(fixtures[i].number);
     }
     return result;
 }
@@ -95,7 +95,7 @@ export function BuildAutomaticPositionCaptureStep(fixtures: ABEFixture[], defini
     const fixtureValues: ABEFixtureValueCommand[] = [];
     const bounds = GetFixtureZBounds(fixtures) ?? GetTargetZBounds(targets);
     for (let i = 0; i < targets.length; i++) { const target = targets[i]; let calibration: ABEPositionCalibration | undefined; for (let c = 0; c < calibrations.length; c++) { if (calibrations[c].fixtureNumber === target.fixtureNumber) { calibration = calibrations[c].calibration; break; } } if (calibration === undefined) continue; const position = ResolveCalibratedPosition({ x: target.x, y: target.y, z: target.z }, calibration, bounds === null ? undefined : bounds.min, bounds === null ? undefined : bounds.mid, bounds === null ? undefined : bounds.max); fixtureValues.push({ fixtureNumber: target.fixtureNumber, pan: position.pan, tilt: position.tilt }); if (valueCommand !== "") valueCommand += "; "; valueCommand += "Fixture " + String(target.fixtureNumber) + "; Attribute \"Pan\" At " + FormatNumber(position.pan) + "; Attribute \"Tilt\" At " + FormatNumber(position.tilt); }
-    const finalSelection = BuildFixtureSelection(targets);
+    const finalSelection = BuildFixtureSelection(fixtures);
     return { key: definition.key, name: definition.name, selectionCommand: "ClearAll", fixtureValues, finalSelectionCommand: finalSelection, valueCommand: valueCommand === "" ? finalSelection : valueCommand + "; " + finalSelection, storeCommand: "Store Preset 2." + String(presetNumber) + ' "' + EscapeCommandString(definition.name) + '" /Overwrite /NoConfirmation', clearCommand: "ClearAll" };
 }
 
