@@ -15,11 +15,7 @@ function CreateTarget(key: string, name: string, mode: ABEPositionMode, align: A
 function EscapeCommandString(value: string): string { let result = ""; for (let i = 0; i < value.length; i++) { const character = value.charAt(i); if (character === "\\") result += "\\\\"; else if (character === '"') result += '\\"'; else result += character; } return result; }
 function FormatNumber(value: number): string { return String(Math.round(value * 1000) / 1000); }
 
-/**
- * Build a fixture selection in the same form as the proven manual MA3 test.
- * Using Thru for a contiguous fixture block avoids relying on the parser's
- * handling of a long chain of '+' selection expressions.
- */
+/** Build a fixture selection in the same form as the proven manual MA3 test. */
 function BuildFixtureSelection(fixtures: { fixtureNumber: number }[]): string {
     if (fixtures.length === 0) return "Fixture";
 
@@ -63,7 +59,6 @@ export function BuildPositionCaptureStep(fixture: ABEFixture, definition: ABEPre
 }
 
 function GetTargetZBounds(targets: { fixtureNumber: number; x: number; y: number; z: number }[]): { min: number; mid: number; max: number } | null { if (targets.length === 0) return null; let min = targets[0].z; let max = targets[0].z; for (let i = 1; i < targets.length; i++) { if (targets[i].z < min) min = targets[i].z; if (targets[i].z > max) max = targets[i].z; } return { min, mid: (min + max) / 2, max }; }
-function GetResolvedTargetZBounds(targets: ABEResolvedPosition[]): { min: number; mid: number; max: number } | null { if (targets.length === 0) return null; let min = targets[0].point.z; let max = targets[0].point.z; for (let i = 1; i < targets.length; i++) { if (targets[i].point.z < min) min = targets[i].point.z; if (targets[i].point.z > max) max = targets[i].point.z; } return { min, mid: (min + max) / 2, max }; }
 function GetFixtureZBounds(fixtures: ABEFixture[]): { min: number; mid: number; max: number } | null { let min = 0; let max = 0; let count = 0; for (let i = 0; i < fixtures.length; i++) { const position = fixtures[i].position; if (!position.available || position.z === null) continue; if (count === 0) { min = position.z; max = position.z; } else { if (position.z < min) min = position.z; if (position.z > max) max = position.z; } count++; } if (count === 0) return null; return { min, mid: (min + max) / 2, max }; }
 
 function GetReferencePresetName(key: string): string | null {
@@ -75,24 +70,21 @@ function GetReferencePresetName(key: string): string | null {
 }
 
 /**
- * Build a reference-based position preset using MA3 itself as the position engine.
- * The reference preset is applied to the complete fixture selection and is then
- * stored. No PAN/TILT values are calculated or decoded here.
+ * Build a reference-based position preset using exactly the proven MA3 command
+ * sequence: select the complete fixture block, apply the named reference preset,
+ * then store the result. The resolver is intentionally NOT involved here.
  */
-export function BuildReferencePositionCaptureStep(fixtures: ABEFixture[], definition: ABEPresetDefinition, presetNumber: number, targets: ABEResolvedPosition[]): ABEPositionCaptureStep {
-    const referencePreset = GetReferencePresetName(definition.key);
-    const selection = BuildFixtureSelection(targets);
+export function BuildReferencePositionCaptureStep(fixtures: ABEFixture[], definition: ABEPresetDefinition, presetNumber: number, targets?: ABEResolvedPosition[]): ABEPositionCaptureStep {
+    void targets;
 
-    let valueCommand = selection;
-    if (referencePreset !== null) {
-        valueCommand += '; At Preset 2."' + referencePreset + '"';
-    }
+    const referencePreset = GetReferencePresetName(definition.key);
+    const selection = BuildFixtureSelection(fixtures);
 
     return {
         key: definition.key,
         name: definition.name,
-        selectionCommand: "ClearAll",
-        valueCommand,
+        selectionCommand: "ClearAll; " + selection,
+        valueCommand: referencePreset === null ? undefined : 'At Preset 2."' + referencePreset + '"',
         storeCommand: "Store Preset 2." + String(presetNumber) + ' "' + EscapeCommandString(definition.name) + '" /Overwrite /NoConfirmation',
         clearCommand: "ClearAll",
     };
