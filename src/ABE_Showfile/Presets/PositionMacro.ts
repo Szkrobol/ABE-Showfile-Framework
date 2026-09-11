@@ -66,16 +66,12 @@ function BuildZoneContribution(lines: ABEPositionMacroLine[], zone: ABEZone): vo
     const odd = GetZoneGroupNumber(zone, GROUP_ROLE_ODD);
 
     AddLine(lines, "ClearAll");
-
-    // Build the exact native MA3 pan states used by Position Wizard.
     AddLine(lines, "Group " + String(linear));
     AddLine(lines, "Group " + String(grid));
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPanBase");
     StoreTemporaryPreset(lines, tempLowPan);
-
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan Thru $ABE_Pos_MinPan");
     StoreTemporaryPreset(lines, tempFanOutPan);
-
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan Thru $ABE_Pos_MaxPan");
     StoreTemporaryPreset(lines, tempFanInPan);
 
@@ -85,54 +81,48 @@ function BuildZoneContribution(lines: ABEPositionMacroLine[], zone: ABEZone): vo
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan");
     StoreTemporaryPreset(lines, tempXPan);
 
-    // STRAIGHT LOW
     SelectGroupPair(lines, zone);
     AddLine(lines, "At Preset 2.\"" + ABE_REFERENCE_PRESET_DOWN + "\"");
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(tempLowPan));
     StorePreset(lines, GetGlobalPositionPresetNumber(PRESET_POSITION_STRAIGHT_LOW), "STRAIGHT LOW");
 
-    // STRAIGHT MID
     SelectGroupPair(lines, zone);
     AddLine(lines, "At Preset 2.\"" + ABE_REFERENCE_PRESET_MID + "\"");
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(tempLowPan));
     StorePreset(lines, GetGlobalPositionPresetNumber(PRESET_POSITION_STRAIGHT_MID), "STRAIGHT MID");
 
-    // STRAIGHT UP
     SelectGroupPair(lines, zone);
     AddLine(lines, "At Preset 2.\"" + ABE_REFERENCE_PRESET_UP + "\"");
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(tempLowPan));
     StorePreset(lines, GetGlobalPositionPresetNumber(PRESET_POSITION_STRAIGHT_UP), "STRAIGHT UP");
 
-    // FAN OUT
     SelectGroupPair(lines, zone);
     AddLine(lines, "At Preset 2.\"" + ABE_REFERENCE_PRESET_MID + "\"");
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(tempFanOutPan));
     StorePreset(lines, GetGlobalPositionPresetNumber(PRESET_POSITION_FAN_OUT), "FAN OUT");
 
-    // FAN IN
     SelectGroupPair(lines, zone);
     AddLine(lines, "At Preset 2.\"" + ABE_REFERENCE_PRESET_MID + "\"");
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(tempFanInPan));
     StorePreset(lines, GetGlobalPositionPresetNumber(PRESET_POSITION_FAN_IN), "FAN IN");
 
-    // CENTER
     SelectGroupPair(lines, zone);
     AddLine(lines, "At Preset 2.\"" + ABE_REFERENCE_PRESET_MID + "\"");
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical 0");
     StorePreset(lines, GetGlobalPositionPresetNumber(PRESET_POSITION_CENTER), "CENTER");
 
-    // X: the Position Wizard's alternating EVEN / ODD pan state.
     SelectGroupPair(lines, zone);
     AddLine(lines, "At Preset 2.\"" + ABE_REFERENCE_PRESET_MID + "\"");
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(tempXPan));
     StorePreset(lines, GetGlobalPositionPresetNumber(PRESET_POSITION_X), "X");
 
-    // 3 FAN: same native construction as the final Position Wizard step.
+    // Exact native 3 FAN pattern from the Position Wizard:
+    // start from the IN/fan state, rotate the Grid, then sweep Tilt High -> Mid.
     SelectGroupPair(lines, zone);
     AddLine(lines, "At Preset 2.\"" + ABE_REFERENCE_PRESET_MID + "\"");
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(tempFanInPan));
     AddLine(lines, "Grid \"Rotate\" \"Right\"");
-    AddLine(lines, "Attribute \"Tilt\" At Absolute Physical (High Tilt) Thru (Mid Tilt)");
+    AddLine(lines, "Attribute \"Tilt\" At Absolute Physical $ABE_Pos_HighTilt Thru $ABE_Pos_MidTilt");
     StorePreset(lines, GetGlobalPositionPresetNumber(PRESET_POSITION_FAN_3), "3 FAN");
 
     AddLine(lines, "Delete Preset 2." + String(tempLowPan) + " Thru " + String(tempXPan));
@@ -141,34 +131,23 @@ function BuildZoneContribution(lines: ABEPositionMacroLine[], zone: ABEZone): vo
 
 function BuildPositionMacroLines(discovery: ABEDiscoveredPatch): ABEPositionMacroLine[] {
     const lines: ABEPositionMacroLine[] = [];
-
     AddLine(lines, "ClearAll");
     AddLine(lines, "Delete Preset 2.1 Thru 2.8");
     AddLine(lines, "SetUserVariable ABE_Pos_MinPanBase 0");
     AddLine(lines, "SetUserVariable ABE_Pos_MaxPan (Max Pan)");
     AddLine(lines, "SetUserVariable ABE_Pos_MinPan -$ABE_Pos_MaxPan$ABE_Pos_MinPanBase");
-
-    // The reference presets provide the straight Tilt calibration. MA3 evaluates
-    // High Tilt / Mid Tilt for the currently selected fixture type when 3 FAN runs.
     AddLine(lines, "SetUserVariable ABE_Pos_HighTilt -(High Tilt)");
     AddLine(lines, "SetUserVariable ABE_Pos_MidTilt -(Mid Tilt)");
     AddLine(lines, "SetUserVariable ABE_Pos_LowTilt -(Low Tilt)");
 
-    for (let z = 0; z < discovery.zones.length; z++) {
-        BuildZoneContribution(lines, discovery.zones[z].zone);
-    }
+    for (let z = 0; z < discovery.zones.length; z++) BuildZoneContribution(lines, discovery.zones[z].zone);
 
     AddLine(lines, "ClearAll");
     return lines;
 }
 
 export function BuildPositionMacroPlan(discovery: ABEDiscoveredPatch): ABEPositionMacroPlan {
-    return {
-        discovery,
-        macroNumber: POSITION_MACRO_NUMBER,
-        name: "ABE BUILD GLOBAL POSITIONS",
-        lines: BuildPositionMacroLines(discovery),
-    };
+    return { discovery, macroNumber: POSITION_MACRO_NUMBER, name: "ABE BUILD GLOBAL POSITIONS", lines: BuildPositionMacroLines(discovery) };
 }
 
 function QuoteMacroCommand(command: string): string {
@@ -181,31 +160,21 @@ export function BuildPositionMacroCreationCommands(plan: ABEPositionMacroPlan): 
     const commands: string[] = [];
     commands.push("Store Macro " + String(plan.macroNumber) + " /Overwrite");
     commands.push("Label Macro " + String(plan.macroNumber) + ' "' + EscapeCommandString(plan.name) + '"');
-
     for (let i = 0; i < plan.lines.length; i++) {
         const lineNumber = i + 1;
         commands.push("Store Macro " + String(plan.macroNumber) + "." + String(lineNumber));
         commands.push("Set Macro " + String(plan.macroNumber) + "." + String(lineNumber) + ' Property "Command" ' + QuoteMacroCommand(plan.lines[i].command));
-        if (plan.lines[i].wait !== undefined) {
-            commands.push("Set Macro " + String(plan.macroNumber) + "." + String(lineNumber) + ' Property "Wait" ' + String(plan.lines[i].wait));
-        }
+        if (plan.lines[i].wait !== undefined) commands.push("Set Macro " + String(plan.macroNumber) + "." + String(lineNumber) + ' Property "Wait" ' + String(plan.lines[i].wait));
     }
-
     return commands;
 }
 
 export function CreatePositionMacro(plan: ABEPositionMacroPlan): boolean {
     const commands = BuildPositionMacroCreationCommands(plan);
     Echo("[ABE] MACRO BUILD -> " + plan.name + " (#" + String(plan.macroNumber) + ")");
-
     for (let i = 0; i < commands.length; i++) {
-        try {
-            Cmd(commands[i]);
-            Echo("[ABE] MACRO OK -> " + commands[i]);
-        } catch (err) {
-            Echo("[ABE] MACRO ERROR -> " + commands[i]);
-            return false;
-        }
+        try { Cmd(commands[i]); Echo("[ABE] MACRO OK -> " + commands[i]); }
+        catch (err) { Echo("[ABE] MACRO ERROR -> " + commands[i]); return false; }
     }
     return true;
 }
