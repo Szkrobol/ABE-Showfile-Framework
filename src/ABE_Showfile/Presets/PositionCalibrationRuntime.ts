@@ -22,7 +22,7 @@ function ReferencePresetName(key: ABECalibrationKey): string {
 
 function IsTableLike(value: any): boolean {
     const valueType: any = typeof value;
-    return valueType === "object" || valueType === "table";
+    return valueType === "object" || valueType === "table" || valueType === "userdata";
 }
 
 export function InitializeReferencePresets(): void {
@@ -67,6 +67,8 @@ function DumpValueNode(value: any, path: string, depth: number): void {
         Echo("[ABE]       " + path + " = <nil>");
         return;
     }
+
+    Echo("[ABE]       " + path + " TYPE=" + String(typeof value));
 
     if (!IsTableLike(value)) {
         Echo("[ABE]       " + path + " = " + String(value));
@@ -138,8 +140,9 @@ export function DumpReferencePresetData(fixtureNumber: number, presetName: strin
             for (const field in channelData) {
                 const fieldValue: any = channelData[field];
                 Echo("[ABE]       channelData[" + field + "] = " + String(fieldValue));
+                Echo("[ABE]       channelData[" + field + "] TYPE=" + String(typeof fieldValue));
 
-                if (field === "1" && IsTableLike(fieldValue)) {
+                if (field === "1") {
                     Echo("[ABE]       >>> EXPANDING STORED VALUE NODE channelData[1]");
                     DumpValueNode(fieldValue, "channelData[1]", 0);
                 }
