@@ -155,7 +155,14 @@ export function BuildPositionMacroPlan(zone: ABEZone): ABEPositionMacroPlan {
 }
 
 function QuoteMacroCommand(command: string): string {
-    return "'" + command.replace(/'/g, "''") + "'";
+    let result = "'";
+    for (let i = 0; i < command.length; i++) {
+        const character = command.charAt(i);
+        if (character === "'") result += "''";
+        else result += character;
+    }
+    result += "'";
+    return result;
 }
 
 export function BuildPositionMacroCreationCommands(plan: ABEPositionMacroPlan): string[] {
