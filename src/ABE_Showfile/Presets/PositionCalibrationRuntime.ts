@@ -143,9 +143,6 @@ export function DumpReferencePresetData(fixtureNumber: number, presetName: strin
                 Echo("[ABE]       channelData[" + field + "] TYPE=" + String(typeof fieldValue));
                 Echo("[ABE]       channelData FIELD KEY TYPE=" + String(typeof field) + " NUM=" + String(Number(field)));
 
-                // MA3 prints this key as [1], but the runtime representation of the
-                // key may not compare equal to the literal string "1". Match by
-                // numeric value so we can inspect the actual stored value node.
                 if (Number(field) === 1) {
                     Echo("[ABE]       >>> EXPANDING STORED VALUE NODE channelData[1]");
                     DumpValueNode(fieldValue, "channelData[1]", 0);
@@ -166,9 +163,10 @@ function FindAbsoluteValue(value: any, depth: number): number | null {
     if (depth > 8) return null;
     if (!IsTableLike(value)) return null;
 
+    // For calibration we want MA3's normalized absolute value (0-100),
+    // not absolute_value, which is MA3's internal numeric representation.
     for (const key in value) {
         const field: any = value[key];
-        if (key === "absolute_value" && typeof field === "number") return field;
         if (key === "absolute" && typeof field === "number") return field;
     }
 
@@ -187,24 +185,11 @@ function FindAbsoluteValue(value: any, depth: number): number | null {
 function ReadStoredChannelValue(channelData: any): number | null {
     if (channelData === null || channelData === undefined) return null;
 
-    const storedNode = channelData["1"];
-    if (storedNode !== null && storedNode !== undefined) {
-        const storedValue = FindAbsoluteValue(storedNode, 0);
-        if (storedValue !== null) return storedValue;
-    }
+    // GetPresetData() stores the actual channel value in numeric node [1].
+    const storedNode = channelData[1];
+    if (storedNode === null || storedNode === undefined) return null;
 
-    for (const key in channelData) {
-        if (key === "1") continue;
-        if (String(Number(key)) !== key) continue;
-
-        const numericNode = channelData[key];
-        if (numericNode === null || numericNode === undefined) continue;
-
-        const numericValue = FindAbsoluteValue(numericNode, 0);
-        if (numericValue !== null) return numericValue;
-    }
-
-    return null;
+    return FindAbsoluteValue(storedNode, 0);
 }
 
 function ReadPresetAttributeValue(
