@@ -2,7 +2,12 @@ import { ABEFixture } from "../Fixtures/Types";
 import { ABEPresetDefinition, ABEFixtureValueCommand, ABEPresetCaptureStep } from "./Types";
 import { ABECalibratedPosition, ABEPositionCalibration, ResolveCalibratedPosition } from "./PositionCalibration";
 import { ABEResolvedPosition } from "./PositionResolver";
-import { ABE_REFERENCE_PRESET_DOWN, ABE_REFERENCE_PRESET_MID, ABE_REFERENCE_PRESET_UP } from "./PositionCalibrationRuntime";
+import {
+    PRESET_POSITION_STRAIGHT_LOW,
+    PRESET_POSITION_STRAIGHT_MID,
+    PRESET_POSITION_STRAIGHT_UP,
+    PRESET_POSITION_CENTER_MID,
+} from "./Numbers";
 
 export type ABEPositionMode = "ABSOLUTE" | "ALIGN" | "MAGIC" | "MANUAL";
 export type ABEPositionAlign = "OFF" | "LEFT" | "RIGHT" | "CENTER" | "OUTER" | "INNER";
@@ -80,50 +85,95 @@ export function BuildPositionCaptureStep(fixture: ABEFixture, definition: ABEPre
     return { key: definition.key, name: definition.name, selectionCommand: "ClearAll; Fixture " + String(fixture.number), storeCommand: command.storeCommand, clearCommand: "ClearAll" };
 }
 
-function GetReferencePresetName(key: string): string {
-    if (key.indexOf("_LOW") >= 0) return ABE_REFERENCE_PRESET_DOWN;
-    if (key.indexOf("_HIGH") >= 0) return ABE_REFERENCE_PRESET_UP;
-    return ABE_REFERENCE_PRESET_MID;
+function GetStraightPresetNumber(key: string): number {
+    if (key.indexOf("_LOW") >= 0) return PRESET_POSITION_STRAIGHT_LOW;
+    if (key.indexOf("_HIGH") >= 0) return PRESET_POSITION_STRAIGHT_UP;
+    return PRESET_POSITION_STRAIGHT_MID;
 }
 
-/** Build one zone's contribution to a GLOBAL position preset. */
-export function BuildReferencePositionCaptureStep(fixtures: ABEFixture[], definition: ABEPresetDefinition, presetNumber: number, targets?: ABEResolvedPosition[]): ABEPositionCaptureStep {
+/**
+ * Build a position from the four direct calibration presets.
+ *
+ * STRAIGHT LOW/MID/HIGH and CENTER MID are user-maintained presets. The
+ * position engine never recreates or overwrites those calibration slots.
+ * Derived positions start from the corresponding STRAIGHT preset so its
+ * calibrated Pan/Tilt (including fixture offsets stored in the patch) is kept.
+ */
+export function BuildReferencePositionCaptureStep(
+    fixtures: ABEFixture[],
+    definition: ABEPresetDefinition,
+    presetNumber: number,
+    targets?: ABEResolvedPosition[],
+): ABEPositionCaptureStep {
     void targets;
-    const selection = BuildFixtureSelection(fixtures);
-    const referencePreset = GetReferencePresetName(definition.key);
-    let valueCommand = 'At Preset 2."' + referencePreset + '"';
 
-    if (definition.key.indexOf("CENTER_") === 0) {
-        valueCommand += '; Attribute "Pan" At Absolute Physical 0';
+    const selection = BuildFixtureSelection(fixtures);
+    const straightPreset = GetStraightPresetNumber(definition.key);
+    let valueCommand = "";
+
+    if (definition.key === "STRAIGHT_LOW" ||
+        definition.key === "STRAIGHT_MID" ||
+        definition.key === "STRAIGHT_HIGH") {
+        // Calibration presets are already the final user-facing presets.
+        valueCommand = "At Preset 2." + String(straightPreset);
+    }
+    else if (definition.key === "CENTER_MID") {
+        valueCommand = "At Preset 2." + String(PRESET_POSITION_CENTER_MID);
+    }
+    else if (definition.key.indexOf("CENTER_") === 0) {
+        valueCommand =
+            "At Preset 2." + String(straightPreset) +
+            "; Attribute \"Pan\" At Preset 2." + String(PRESET_POSITION_CENTER_MID) +
+            "; Attribute \"Tilt\" At Preset 2." + String(straightPreset);
     }
     else if (definition.key.indexOf("X_") === 0) {
-        valueCommand += '; Attribute "Pan" At Absolute Physical (Max Pan) Thru (Min Pan)';
+        valueCommand =
+            "At Preset 2." + String(straightPreset) +
+            "; Attribute \"Pan\" At Absolute Physical (Max Pan) Thru (Min Pan)";
     }
     else if (definition.key.indexOf("FAN_OUT_") === 0) {
-        valueCommand += '; Attribute "Pan" At Absolute Physical (Max Pan) Thru (Min Pan)';
+        valueCommand =
+            "At Preset 2." + String(straightPreset) +
+            "; Attribute \"Pan\" At Absolute Physical (Min Pan) Thru (Max Pan)";
     }
     else if (definition.key.indexOf("FAN_IN_") === 0) {
-        valueCommand += '; Attribute "Pan" At Absolute Physical (Min Pan) Thru (Max Pan)';
+        valueCommand =
+            "At Preset 2." + String(straightPreset) +
+            "; Attribute \"Pan\" At Absolute Physical (Max Pan) Thru (Min Pan)";
     }
     else if (definition.key.indexOf("FAN_3_") === 0) {
-        valueCommand += '; Attribute "Pan" At Absolute Physical (Min Pan) Thru (Max Pan); Grid "Rotate" "Right"; Attribute "Tilt" At Absolute Physical (High Tilt) Thru (Mid Tilt)';
-    }
-    else if (definition.key.indexOf("STRAIGHT_") === 0) {
-        valueCommand += '; Attribute "Pan" At Absolute Physical 0';
+        valueCommand =
+            "At Preset 2." + String(straightPreset) +
+            "; Attribute \"Pan\" At Absolute Physical (Max Pan) Thru (Min Pan)" +
+            "; Grid \"Rotate\" \"Right\"" +
+            "; Attribute \"Tilt\" At Preset 2." + String(straightPreset);
     }
     else {
-        /* BACKLIGHT/SPECIAL slots are intentionally empty extension presets. */
+        // BACKLIGHT/SPECIAL slots are intentionally empty extension presets.
         valueCommand = "";
     }
 
-    return { key: definition.key, name: definition.name, selectionCommand: "ClearAll; " + selection, valueCommand, storeCommand: "Store Preset 2." + String(presetNumber) + ' "' + EscapeCommandString(definition.name) + '" /Merge /NoConfirmation', clearCommand: "ClearAll" };
+    return {
+        key: definition.key,
+        name: definition.name,
+        selectionCommand: "ClearAll; " + selection,
+        valueCommand,
+        storeCommand: "Store Preset 2." + String(presetNumber) + ' "' + EscapeCommandString(definition.name) + '" /Merge /NoConfirmation',
+        clearCommand: "ClearAll",
+    };
 }
 
 export function BuildNativePositionCaptureStep(fixtures: ABEFixture[], definition: ABEPresetDefinition, presetNumber: number): ABEPositionCaptureStep {
     return BuildReferencePositionCaptureStep(fixtures, definition, presetNumber);
 }
 
-export function BuildAutomaticPositionCaptureStep(fixtures: ABEFixture[], definition: ABEPresetDefinition, presetNumber: number, targets: { fixtureNumber: number; x: number; y: number; z: number }[], calibrations: { fixtureNumber: number; calibration: ABEPositionCalibration }[]): ABEPositionCaptureStep {
+export function BuildAutomaticPositionCaptureStep(
+    fixtures: ABEFixture[],
+    definition: ABEPresetDefinition,
+    presetNumber: number,
+    targets: { fixtureNumber: number; x: number; y: number; z: number }[],
+    calibrations: { fixtureNumber: number; calibration: ABEPositionCalibration }[],
+): ABEPositionCaptureStep {
     let valueCommand = "";
     const fixtureValues: ABEFixtureValueCommand[] = [];
     let minZ = 0;
