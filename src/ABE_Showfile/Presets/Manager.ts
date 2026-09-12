@@ -1,11 +1,25 @@
 import { ABEFixture } from "../Fixtures/Types";
 import { ABEPresetBuildResult, ABEPresetDefinition, ABEPresetPlan, ABEDimmerCaptureStep } from "./Types";
 import { GetPositionDefinitions } from "./Definitions";
-import { GetGlobalPositionPresetNumber, GetZonePresetNumber } from "./Numbers";
+import {
+    GetGlobalPositionPresetNumber,
+    GetZonePresetNumber,
+    PRESET_POSITION_STRAIGHT_LOW,
+    PRESET_POSITION_STRAIGHT_MID,
+    PRESET_POSITION_STRAIGHT_UP,
+    PRESET_POSITION_CENTER_MID,
+} from "./Numbers";
 import { ABEPositionCaptureStep, BuildPositionCaptureStep, BuildReferencePositionCaptureStep } from "./Position";
 import { BuildDimmerCapturePlan } from "./Dimmer";
 import { ABEPresetExecutionResult, ExecutePresetCapturePlan } from "./Builder";
 import { ResolvePositionPreset } from "./PositionResolver";
+
+function IsPositionCalibrationPreset(number: number): boolean {
+    return number === PRESET_POSITION_STRAIGHT_LOW ||
+        number === PRESET_POSITION_STRAIGHT_MID ||
+        number === PRESET_POSITION_STRAIGHT_UP ||
+        number === PRESET_POSITION_CENTER_MID;
+}
 
 export function BuildPresetPlan(fixture: ABEFixture): ABEPresetPlan {
     const definitions: ABEPresetDefinition[] = GetPositionDefinitions(fixture);
@@ -32,15 +46,20 @@ export function BuildPositionCapturePlan(fixture: ABEFixture): ABEPositionCaptur
     const steps: ABEPositionCaptureStep[] = [];
     for (let i = 0; i < plan.definitions.length; i++) {
         const definition = plan.definitions[i];
-        if (definition.enabled) steps.push(BuildPositionCaptureStep(fixture, definition, GetPresetNumber(fixture, definition)));
+        if (!definition.enabled) continue;
+        const presetNumber = GetPresetNumber(fixture, definition);
+        if (IsPositionCalibrationPreset(presetNumber)) continue;
+        steps.push(BuildPositionCaptureStep(fixture, definition, presetNumber));
     }
     return steps;
 }
 
 /**
- * Build automatic global position presets from the three showfile-wide
- * reference presets. Each zone contributes its fixture-specific values to the
- * same global preset number.
+ * Build derived GLOBAL position presets from the four direct calibration
+ * presets: STRAIGHT LOW/MID/HIGH and CENTER MID.
+ *
+ * The calibration presets themselves are user-maintained per Zone Master Group
+ * with /Merge and are never recreated here.
  */
 export function BuildReferencePositionCapturePlan(fixtures: ABEFixture[]): ABEPositionCaptureStep[] {
     const steps: ABEPositionCaptureStep[] = [];
@@ -51,12 +70,15 @@ export function BuildReferencePositionCapturePlan(fixtures: ABEFixture[]): ABEPo
         const definition = definitions[d];
         if (!definition.enabled) continue;
 
+        const presetNumber = GetGlobalPositionPresetNumber(definition.offset);
+        if (IsPositionCalibrationPreset(presetNumber)) continue;
+
         const targets = ResolvePositionPreset(fixtures, definition.key);
         steps.push(
             BuildReferencePositionCaptureStep(
                 fixtures,
                 definition,
-                GetGlobalPositionPresetNumber(definition.offset),
+                presetNumber,
                 targets,
             ),
         );
@@ -67,13 +89,13 @@ export function BuildReferencePositionCapturePlan(fixtures: ABEFixture[]): ABEPo
 
 export function ExecuteReferencePositionPresetBuild(fixtures: ABEFixture[]): ABEPresetExecutionResult {
     const steps = BuildReferencePositionCapturePlan(fixtures);
-    Echo("[ABE] EXECUTE GLOBAL POSITION PRESETS -> " + String(fixtures.length) + " fixtures / " + String(steps.length) + " steps");
+    Echo("[ABE] EXECUTE DERIVED GLOBAL POSITION PRESETS -> " + String(fixtures.length) + " fixtures / " + String(steps.length) + " steps");
     return ExecutePresetCapturePlan(steps);
 }
 
 export function ExecutePositionPresetBuild(fixture: ABEFixture): ABEPresetExecutionResult {
     const steps = BuildPositionCapturePlan(fixture);
-    Echo("[ABE] EXECUTE POSITION PRESETS -> " + fixture.name + " / " + String(steps.length) + " steps");
+    Echo("[ABE] EXECUTE POSITION PRESETS -> " + fixture.name + " / " + String(steps.length) + " derived steps");
     return ExecutePresetCapturePlan(steps);
 }
 
