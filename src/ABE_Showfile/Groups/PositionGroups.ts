@@ -8,7 +8,6 @@ import {
 
 import {
     ABEDiscoveredPatch,
-    ABEDiscoveredZone,
 } from "../Fixtures/Discovery";
 
 import {
@@ -42,19 +41,34 @@ function EscapeCommandString(value: string): string {
 }
 
 
-function GetFixtureNumbersFromZone(
-    zone: ABEDiscoveredZone,
+function GetMasterGroupForZone(
+    groups: ABEGroup[],
+    zoneId: number,
+): ABEGroup | null {
+    for (let i = 0; i < groups.length; i++) {
+        if (groups[i].zone.id === zoneId && groups[i].role === "MASTER") {
+            return groups[i];
+        }
+    }
+    return null;
+}
+
+
+function GetMasterFixtures(
+    master: ABEGroup,
     requested: number[],
 ): ABEFixture[] {
     const result: ABEFixture[] = [];
+
     for (let i = 0; i < requested.length; i++) {
-        for (let f = 0; f < zone.fixtures.length; f++) {
-            if (zone.fixtures[f].number === requested[i]) {
-                result.push(zone.fixtures[f]);
+        for (let f = 0; f < master.fixtures.length; f++) {
+            if (master.fixtures[f].number === requested[i]) {
+                result.push(master.fixtures[f]);
                 break;
             }
         }
     }
+
     return result;
 }
 
@@ -109,35 +123,37 @@ function StorePositionGroup(
 export function BuildPositionGroups(
     discovery: ABEDiscoveredPatch,
     entries: ABEPositionGroupConfigEntry[],
+    groups: ABEGroup[],
 ): ABEGroup[] {
-    const groups: ABEGroup[] = [];
+    const result: ABEGroup[] = [];
 
     for (let z = 0; z < discovery.zones.length; z++) {
         const discoveredZone = discovery.zones[z];
-        const zoneEntries: ABEPositionGroupConfigEntry[] = [];
+        const master = GetMasterGroupForZone(groups, discoveredZone.zone.id);
 
-        for (let i = 0; i < entries.length; i++) {
-            if (entries[i].zoneId === discoveredZone.zone.id) {
-                zoneEntries.push(entries[i]);
-            }
+        if (master === null) {
+            Echo(
+                "[ABE] POSITION GROUPS -> missing MASTER for " +
+                discoveredZone.zone.key,
+            );
+            continue;
         }
 
-        for (let i = 0; i < zoneEntries.length; i++) {
-            const entry = zoneEntries[i];
-            const fixtures = GetFixtureNumbersFromZone(
-                discoveredZone,
-                entry.fixtureNumbers,
-            );
+        for (let i = 0; i < entries.length; i++) {
+            const entry = entries[i];
+            if (entry.zoneId !== discoveredZone.zone.id) continue;
+
+            const fixtures = GetMasterFixtures(master, entry.fixtureNumbers);
             const group = StorePositionGroup(
                 discoveredZone.zone,
                 entry,
                 fixtures,
             );
-            if (group !== null) groups.push(group);
+            if (group !== null) result.push(group);
         }
     }
 
-    return groups;
+    return result;
 }
 
 
