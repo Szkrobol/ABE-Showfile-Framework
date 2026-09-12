@@ -4,8 +4,6 @@ import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI"
 import { BuildGroups } from "./Groups/Manager";
 import { BuildDimmerCapturePlan } from "./Presets/Dimmer";
 import { GetPositionDefinitions } from "./Presets/Definitions";
-import { InitializeReferencePresets, DumpReferencePresetData } from "./Presets/PositionCalibrationRuntime";
-import { ResolvePositionPreset } from "./Presets/PositionResolver";
 import { BuildReferencePositionCaptureStep } from "./Presets/Position";
 import { GetGlobalPositionPresetNumber } from "./Presets/Numbers";
 import { ExecutePresetCapturePlan } from "./Presets/Builder";
@@ -39,53 +37,62 @@ function TestDimmerPresetBuild(discovery: ABEDiscoveredPatch): void {
     }
 }
 
-function TestReferencePositionBuild(discovery: ABEDiscoveredPatch): void {
-    Echo("[ABE] ================================");
-    Echo("[ABE] GLOBAL POSITION BUILD TEST");
-    Echo("[ABE] PRESETS 1..22 / REFERENCES 500..502");
-    Echo("[ABE] ================================");
+function TestGlobalPositionBuildPlan(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] GLOBAL POSITION BUILD PLAN");
+    Echo("[ABE] CALIBRATION: 1 STRAIGHT LOW / 2 STRAIGHT MID / 3 STRAIGHT HIGH / 11 CENTER MID");
+    Echo("[ABE] =======================================");
+
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
         const fixtures = zone.fixtures;
         if (fixtures.length === 0) continue;
+
         const definitions = GetPositionDefinitions(fixtures[0]);
         for (let d = 0; d < definitions.length; d++) {
             const definition = definitions[d];
             if (!definition.enabled) continue;
-            const targets = ResolvePositionPreset(fixtures, definition.key);
-            const step = BuildReferencePositionCaptureStep(fixtures, definition, GetGlobalPositionPresetNumber(definition.offset), targets);
+
+            const presetNumber = GetGlobalPositionPresetNumber(definition.offset);
+            if (presetNumber === 1 || presetNumber === 2 || presetNumber === 3 || presetNumber === 11) {
+                Echo("[ABE] " + zone.zone.key + " -> " + definition.name + " = USER CALIBRATION / PRESERVE");
+                continue;
+            }
+
+            const step = BuildReferencePositionCaptureStep(fixtures, definition, presetNumber);
             Echo("[ABE] " + zone.zone.key + " -> " + definition.name);
             Echo("[ABE]   VALUE: " + String(step.valueCommand));
             Echo("[ABE]   STORE: " + String(step.storeCommand));
         }
     }
+
     Cmd("ClearAll");
 }
 
-function TestReferencePositionBuildExecute(discovery: ABEDiscoveredPatch): void {
-    Echo("[ABE] ================================");
-    Echo("[ABE] GLOBAL POSITION BUILD EXECUTE");
-    Echo("[ABE] 22 GLOBAL POSITIONS / REFERENCES 500..502");
-    Echo("[ABE] ================================");
+function TestDerivedGlobalPositionBuildExecute(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] DERIVED GLOBAL POSITION BUILD EXECUTE");
+    Echo("[ABE] KEEPING CALIBRATION PRESETS 1 / 2 / 3 / 11");
+    Echo("[ABE] =======================================");
 
     Cmd("ClearAll");
-    Cmd("Delete Preset 2.1 Thru 2.22");
     let totalExecuted = 0;
     let totalFailed = 0;
 
     for (let z = 0; z < discovery.zones.length; z++) {
-        const zone = discovery.zones[z];
-        const fixtures = zone.fixtures;
+        const fixtures = discovery.zones[z].fixtures;
         if (fixtures.length === 0) continue;
+
         const definitions = GetPositionDefinitions(fixtures[0]);
         for (let d = 0; d < definitions.length; d++) {
             const definition = definitions[d];
             if (!definition.enabled) continue;
-            const targets = ResolvePositionPreset(fixtures, definition.key);
-            const step = BuildReferencePositionCaptureStep(fixtures, definition, GetGlobalPositionPresetNumber(definition.offset), targets);
-            Echo("[ABE] BUILD " + zone.zone.key + " -> " + definition.name + " (#" + String(GetGlobalPositionPresetNumber(definition.offset)) + ")");
-            Echo("[ABE]   VALUE: " + String(step.valueCommand));
-            Echo("[ABE]   STORE: " + String(step.storeCommand));
+
+            const presetNumber = GetGlobalPositionPresetNumber(definition.offset);
+            if (presetNumber === 1 || presetNumber === 2 || presetNumber === 3 || presetNumber === 11) continue;
+
+            const step = BuildReferencePositionCaptureStep(fixtures, definition, presetNumber);
+            Echo("[ABE] BUILD " + discovery.zones[z].zone.key + " -> " + definition.name + " (#" + String(presetNumber) + ")");
             const result = ExecutePresetCapturePlan([step]);
             totalExecuted += result.executed;
             totalFailed += result.failed;
@@ -93,29 +100,21 @@ function TestReferencePositionBuildExecute(discovery: ABEDiscoveredPatch): void 
     }
 
     Cmd("ClearAll");
-    Echo("[ABE] GLOBAL POSITION BUILD COMPLETE -> executed=" + String(totalExecuted) + " failed=" + String(totalFailed));
+    Echo("[ABE] DERIVED POSITION BUILD COMPLETE -> executed=" + String(totalExecuted) + " failed=" + String(totalFailed));
 }
 
 function TestPositionMacroBuild(discovery: ABEDiscoveredPatch): void {
-    Echo("[ABE] ================================");
+    Echo("[ABE] =======================================");
     Echo("[ABE] GLOBAL POSITION MACRO BUILD");
-    Echo("[ABE] NATIVE MA3 POSITION WIZARD ENGINE");
-    Echo("[ABE] PRESETS 1..22 / REFERENCES 500..502");
-    Echo("[ABE] ================================");
+    Echo("[ABE] CALIBRATION: 1 / 2 / 3 / 11");
+    Echo("[ABE] =======================================");
+
     const created = BuildAndCreatePositionMacro(discovery);
     Cmd("ClearAll");
     Echo("[ABE] GLOBAL POSITION MACRO BUILD COMPLETE -> created=" + String(created));
-    Echo("[ABE] Run Macro 1000 to build the 22 global position presets.");
-}
-
-function TestReferencePresetDataDump(): void {
-    Echo("[ABE] ================================");
-    Echo("[ABE] REFERENCE PRESET RAW DUMP TEST");
-    Echo("[ABE] DEBUG 6 CODE VERSION: 2026-09-11-RAWDUMP-5");
-    Echo("[ABE] >>> REFERENCES ARE 500 / 501 / 502 <<<");
-    Echo("[ABE] ================================");
-    DumpReferencePresetData(1001, "ABE_REF_DOWN");
-    Cmd("ClearAll");
+    Echo("[ABE] Run Macro 1000 to build the derived global position presets.");
+    Echo("[ABE] STRAIGHT LOW/MID/HIGH and CENTER MID are preserved for manual calibration.");
+    Echo("[ABE] After manual Pan/Tilt correction, use Store Offset to save fixture-specific mounting offsets in the patch.");
 }
 
 function Main(displayHandle: any, args: any): void {
@@ -135,13 +134,10 @@ function Main(displayHandle: any, args: any): void {
 
     if (dbg === "1") { Echo("[ABE] DEBUG subfixture probe ON"); DebugSubfixtures(); return; }
     if (dbg === "2") { TestDimmerPresetBuild(discovery); return; }
-    if (dbg === "3") { InitializeReferencePresets(); return; }
-    if (dbg === "4") { TestReferencePositionBuild(discovery); return; }
-    if (dbg === "5") { InitializeReferencePresets(); return; }
-    if (dbg === "6") { TestReferencePresetDataDump(); return; }
-    if (dbg === "7") { TestReferencePositionBuildExecute(discovery); return; }
-    if (dbg === "8") { TestReferencePositionBuildExecute(discovery); return; }
-    if (dbg === "9") { TestPositionMacroBuild(discovery); return; }
+    if (dbg === "3") { TestGlobalPositionBuildPlan(discovery); return; }
+    if (dbg === "4") { TestDerivedGlobalPositionBuildExecute(discovery); return; }
+    if (dbg === "5") { TestPositionMacroBuild(discovery); return; }
+    if (dbg === "6") { TestPositionMacroBuild(discovery); return; }
 
     Echo("[ABE] UI component context is not available from direct ComponentLua entrypoint.");
     Echo("[ABE] Group Config UI is temporarily disabled until component context is wired correctly.");
