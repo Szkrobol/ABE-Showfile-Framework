@@ -20,15 +20,17 @@ export const POSITION_MACRO_NUMBER = 1000;
 
 function EscapeCommandString(value: string): string { let result = ""; for (let i = 0; i < value.length; i++) { const c = value.charAt(i); if (c === "\\") result += "\\\\"; else if (c === '"') result += '\\"'; else result += c; } return result; }
 function AddLine(lines: ABEPositionMacroLine[], command: string): void { lines.push({ command, wait: MACRO_WAIT }); }
-function StorePreset(lines: ABEPositionMacroLine[], number: number, name: string): void { AddLine(lines, "Store Preset 2." + String(number) + ' "' + EscapeCommandString(name) + '" /Merge /NoConfirmation'); }
+function StorePreset(lines: ABEPositionMacroLine[], number: number, name: string, overwrite: boolean = false): void { AddLine(lines, "Store Preset 2." + String(number) + ' "' + EscapeCommandString(name) + '" ' + (overwrite ? "/Overwrite" : "/Merge") + " /NoConfirmation"); }
 function StoreTemporaryPreset(lines: ABEPositionMacroLine[], number: number): void { AddLine(lines, "Store Preset 2." + String(number) + " /Merge /NoConfirmation"); }
-function StoreEmptyPreset(lines: ABEPositionMacroLine[], number: number, name: string): void { AddLine(lines, "ClearAll"); StorePreset(lines, number, name); }
+function StoreEmptyPreset(lines: ABEPositionMacroLine[], number: number, name: string): void { AddLine(lines, "ClearAll"); StorePreset(lines, number, name, true); }
 function SelectGroupPair(lines: ABEPositionMacroLine[], zone: ABEZone): void { AddLine(lines, "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_LINEAR))); AddLine(lines, "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_GRID))); }
 
 function BuildHeightPosition(lines: ABEPositionMacroLine[], zone: ABEZone, referencePreset: string, panPreset: number, globalPreset: number, name: string): void {
     SelectGroupPair(lines, zone);
     AddLine(lines, "At Preset 2.\"" + referencePreset + "\"");
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(panPreset));
+    // Pan modification must not remove the calibrated Tilt from the reference preset.
+    AddLine(lines, "Attribute \"Tilt\" At Preset 2.\"" + referencePreset + "\"");
     StorePreset(lines, globalPreset, name);
 }
 function BuildFan(lines: ABEPositionMacroLine[], zone: ABEZone, referencePreset: string, panPreset: number, globalPreset: number, name: string): void { BuildHeightPosition(lines, zone, referencePreset, panPreset, globalPreset, name); }
@@ -36,24 +38,21 @@ function BuildCenter(lines: ABEPositionMacroLine[], zone: ABEZone, referencePres
     SelectGroupPair(lines, zone);
     AddLine(lines, "At Preset 2.\"" + referencePreset + "\"");
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical 0");
+    // Keep the calibrated Tilt explicitly in the stored position.
+    AddLine(lines, "Attribute \"Tilt\" At Preset 2.\"" + referencePreset + "\"");
     StorePreset(lines, globalPreset, name);
 }
 function BuildX(lines: ABEPositionMacroLine[], zone: ABEZone, referencePreset: string, panPreset: number, globalPreset: number, name: string): void { BuildHeightPosition(lines, zone, referencePreset, panPreset, globalPreset, name); }
 
 /**
- * 3 FAN uses the three user-calibrated reference presets as its Tilt source.
- * We deliberately do not use Low/Mid/High Tilt variables here: those values
- * belong to the old Position Wizard workflow and would bypass ABE calibration.
+ * 3 FAN uses the calibrated reference presets as its Tilt source.
+ * We deliberately do not use the old Position Wizard Tilt variables.
  */
 function BuildThreeFan(lines: ABEPositionMacroLine[], zone: ABEZone, referencePreset: string, globalPreset: number, name: string): void {
     SelectGroupPair(lines, zone);
     AddLine(lines, "At Preset 2.\"" + referencePreset + "\"");
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(zone.start + PRESET_POSITION_TEMP_START + 2));
     AddLine(lines, "Grid \"Rotate\" \"Right\"");
-
-    // Apply the calibrated reference Tilt again after the Grid operation so
-    // the preset's Tilt remains the reference value and is never replaced by
-    // Wizard-derived Low/Mid/High Tilt variables.
     AddLine(lines, "Attribute \"Tilt\" At Preset 2.\"" + referencePreset + "\"");
     StorePreset(lines, globalPreset, name);
 }
@@ -86,6 +85,8 @@ function BuildZoneContribution(lines: ABEPositionMacroLine[], discoveredZone: AB
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan");
     StoreTemporaryPreset(lines, tempXPan);
 
+    // Global positions 1-3 are copied once from the calibrated reference presets.
+    // They are intentionally NOT rebuilt/merged per zone.
     BuildHeightPosition(lines, zone, ABE_REFERENCE_PRESET_DOWN, tempLowPan, PRESET_POSITION_STRAIGHT_LOW, "STRAIGHT LOW");
     BuildHeightPosition(lines, zone, ABE_REFERENCE_PRESET_MID, tempLowPan, PRESET_POSITION_STRAIGHT_MID, "STRAIGHT MID");
     BuildHeightPosition(lines, zone, ABE_REFERENCE_PRESET_UP, tempLowPan, PRESET_POSITION_STRAIGHT_UP, "STRAIGHT HIGH");
@@ -105,11 +106,6 @@ function BuildZoneContribution(lines: ABEPositionMacroLine[], discoveredZone: AB
     BuildThreeFan(lines, zone, ABE_REFERENCE_PRESET_MID, PRESET_POSITION_FAN_3_MID, "3 FAN MID");
     BuildThreeFan(lines, zone, ABE_REFERENCE_PRESET_UP, PRESET_POSITION_FAN_3_HIGH, "3 FAN HIGH");
 
-    /* These four are extension slots and intentionally start empty. */
-    StoreEmptyPreset(lines, PRESET_POSITION_BACKLIGHT, "BACKLIGHT");
-    StoreEmptyPreset(lines, PRESET_POSITION_BACKLIGHT_2, "BACKLIGHT 2");
-    StoreEmptyPreset(lines, PRESET_POSITION_SPECIAL_1, "SPECIAL 1");
-    StoreEmptyPreset(lines, PRESET_POSITION_SPECIAL_2, "SPECIAL 2");
     AddLine(lines, "Delete Preset 2." + String(tempLowPan) + " Thru " + String(tempXPan));
     AddLine(lines, "ClearAll");
 }
@@ -118,10 +114,30 @@ function BuildPositionMacroLines(discovery: ABEDiscoveredPatch): ABEPositionMacr
     const lines: ABEPositionMacroLine[] = [];
     AddLine(lines, "ClearAll");
     AddLine(lines, "Delete Preset 2.1 Thru 2.22");
+
+    // ABE global STRAIGHT positions are literal copies of the three calibration presets.
+    AddLine(lines, "At Preset 2.\"" + ABE_REFERENCE_PRESET_DOWN + "\"");
+    StorePreset(lines, PRESET_POSITION_STRAIGHT_LOW, "STRAIGHT LOW", true);
+    AddLine(lines, "ClearAll");
+    AddLine(lines, "At Preset 2.\"" + ABE_REFERENCE_PRESET_MID + "\"");
+    StorePreset(lines, PRESET_POSITION_STRAIGHT_MID, "STRAIGHT MID", true);
+    AddLine(lines, "ClearAll");
+    AddLine(lines, "At Preset 2.\"" + ABE_REFERENCE_PRESET_UP + "\"");
+    StorePreset(lines, PRESET_POSITION_STRAIGHT_UP, "STRAIGHT HIGH", true);
+    AddLine(lines, "ClearAll");
+
     AddLine(lines, "SetUserVariable ABE_Pos_MinPanBase 0");
     AddLine(lines, "SetUserVariable ABE_Pos_MaxPan (Max Pan)");
     AddLine(lines, "SetUserVariable ABE_Pos_MinPan -$ABE_Pos_MaxPan$ABE_Pos_MinPanBase");
+
     for (let z = 0; z < discovery.zones.length; z++) BuildZoneContribution(lines, discovery.zones[z]);
+
+    // Extension slots are global and must be created once, not once per zone.
+    StoreEmptyPreset(lines, PRESET_POSITION_BACKLIGHT, "BACKLIGHT");
+    StoreEmptyPreset(lines, PRESET_POSITION_BACKLIGHT_2, "BACKLIGHT 2");
+    StoreEmptyPreset(lines, PRESET_POSITION_SPECIAL_1, "SPECIAL 1");
+    StoreEmptyPreset(lines, PRESET_POSITION_SPECIAL_2, "SPECIAL 2");
+
     AddLine(lines, "ClearAll");
     return lines;
 }
