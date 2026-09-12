@@ -1,8 +1,6 @@
 import { ABEDiscoveredPatch, ABEDiscoveredZone } from "../Fixtures/Discovery";
 import { ABEZone } from "../Core/Zones";
 import {
-    GROUP_ROLE_GRID,
-    GROUP_ROLE_LINEAR,
     GROUP_ROLE_MASTER,
     GROUP_ROLE_EVEN,
     GROUP_ROLE_ODD,
@@ -73,14 +71,14 @@ function StoreEmptyPreset(lines: ABEPositionMacroLine[], number: number, name: s
     StorePreset(lines, number, name, true);
 }
 
-function SelectZoneMaster(lines: ABEPositionMacroLine[], zone: ABEZone): void {
+/**
+ * Position programming always uses the zone MASTER group.
+ * MASTER contains only the physical fixture heads that own Pan/Tilt.
+ * GRID/LINEAR are not used as the position-programming selection because
+ * they may contain pixel instances or helper selections.
+ */
+function SelectPositionMaster(lines: ABEPositionMacroLine[], zone: ABEZone): void {
     AddLine(lines, "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_MASTER)));
-}
-
-function SelectPositionProgrammingGroups(lines: ABEPositionMacroLine[], zone: ABEZone): void {
-    // Keep the native Wizard selection model for fan/X programming.
-    AddLine(lines, "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_LINEAR)));
-    AddLine(lines, "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_GRID)));
 }
 
 function BuildFan(
@@ -91,7 +89,7 @@ function BuildFan(
     globalPreset: number,
     name: string,
 ): void {
-    SelectPositionProgrammingGroups(lines, zone);
+    SelectPositionMaster(lines, zone);
     AddLine(lines, "At Preset 2." + String(straightPreset));
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(panPreset));
     StorePreset(lines, globalPreset, name);
@@ -104,7 +102,7 @@ function BuildCenter(
     globalPreset: number,
     name: string,
 ): void {
-    SelectZoneMaster(lines, zone);
+    SelectPositionMaster(lines, zone);
 
     // CENTER MID is the manually calibrated center Pan/Tilt preset. For LOW/HIGH
     // take only its calibrated PAN and keep TILT from the straight calibration.
@@ -122,7 +120,7 @@ function BuildX(
     globalPreset: number,
     name: string,
 ): void {
-    SelectPositionProgrammingGroups(lines, zone);
+    SelectPositionMaster(lines, zone);
     AddLine(lines, "At Preset 2." + String(straightPreset));
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(panPreset));
     StorePreset(lines, globalPreset, name);
@@ -136,7 +134,7 @@ function BuildThreeFan(
     globalPreset: number,
     name: string,
 ): void {
-    SelectPositionProgrammingGroups(lines, zone);
+    SelectPositionMaster(lines, zone);
     AddLine(lines, "At Preset 2." + String(straightPreset));
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(panPreset));
     AddLine(lines, "Grid \"Rotate\" \"Right\"");
@@ -153,23 +151,29 @@ function BuildZoneContribution(lines: ABEPositionMacroLine[], discoveredZone: AB
     const tempFanOutPan = tempLowPan + 2;
     const tempXPan = zone.start + PRESET_POSITION_TEMP_END;
 
-    const linear = GetZoneGroupNumber(zone, GROUP_ROLE_LINEAR);
-    const grid = GetZoneGroupNumber(zone, GROUP_ROLE_GRID);
+    const master = GetZoneGroupNumber(zone, GROUP_ROLE_MASTER);
     const even = GetZoneGroupNumber(zone, GROUP_ROLE_EVEN);
     const odd = GetZoneGroupNumber(zone, GROUP_ROLE_ODD);
 
     AddLine(lines, "ClearAll");
-    AddLine(lines, "Group " + String(linear));
-    AddLine(lines, "Group " + String(grid));
+
+    // All normal position source data is generated from MASTER.
+    AddLine(lines, "Group " + String(master));
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPanBase");
     StoreTemporaryPreset(lines, tempLowPan);
 
     // Native Wizard semantics: Max -> Min = FAN IN, Min -> Max = FAN OUT.
+    AddLine(lines, "Group " + String(master));
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan Thru $ABE_Pos_MinPan");
     StoreTemporaryPreset(lines, tempFanInPan);
+
+    AddLine(lines, "Group " + String(master));
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan Thru $ABE_Pos_MaxPan");
     StoreTemporaryPreset(lines, tempFanOutPan);
 
+    // X is the one pattern that intentionally uses the fixture ODD/EVEN helper
+    // groups to establish alternating pan values. The resulting preset is then
+    // applied to MASTER, so only real fixture heads are programmed/stored.
     AddLine(lines, "Group " + String(even));
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan");
     AddLine(lines, "Group " + String(odd));
