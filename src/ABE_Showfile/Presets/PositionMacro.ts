@@ -69,10 +69,13 @@ function BuildZoneContribution(lines: ABEPositionMacroLine[], discoveredZone: AB
     AddLine(lines, "Group " + String(grid));
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPanBase");
     StoreTemporaryPreset(lines, tempLowPan);
+
+    // MA3/Wizard semantics: Max -> Min is FAN IN, Min -> Max is FAN OUT.
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan Thru $ABE_Pos_MinPan");
-    StoreTemporaryPreset(lines, tempFanOutPan);
-    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan Thru $ABE_Pos_MaxPan");
     StoreTemporaryPreset(lines, tempFanInPan);
+    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan Thru $ABE_Pos_MaxPan");
+    StoreTemporaryPreset(lines, tempFanOutPan);
+
     AddLine(lines, "Group " + String(even));
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan");
     AddLine(lines, "Group " + String(odd));
