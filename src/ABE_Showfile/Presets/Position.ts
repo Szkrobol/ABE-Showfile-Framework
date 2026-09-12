@@ -1,4 +1,6 @@
 import { ABEFixture } from "../Fixtures/Types";
+import { ABEZone } from "../Core/Zones";
+import { GROUP_ROLE_MASTER, GetZoneGroupNumber } from "../Groups/Numbers";
 import { ABEPresetDefinition, ABEFixtureValueCommand, ABEPresetCaptureStep } from "./Types";
 import { ABECalibratedPosition, ABEPositionCalibration, ResolveCalibratedPosition } from "./PositionCalibration";
 import { ABEResolvedPosition } from "./PositionResolver";
@@ -43,6 +45,10 @@ function BuildFixtureSelection(fixtures: ABEFixture[]): string {
         result += String(fixtures[i].number);
     }
     return result;
+}
+
+function GetMasterSelection(zone: ABEZone): string {
+    return "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_MASTER));
 }
 
 export function GetPositionTargets(): ABEPositionTarget[] { return [
@@ -92,12 +98,9 @@ function GetStraightPresetNumber(key: string): number {
 }
 
 /**
- * Build a position from the four direct calibration presets.
- *
- * STRAIGHT LOW/MID/HIGH and CENTER MID are user-maintained presets. The
- * position engine never recreates or overwrites those calibration slots.
- * Derived positions start from the corresponding STRAIGHT preset so its
- * calibrated Pan/Tilt (including fixture offsets stored in the patch) is kept.
+ * Build a position from the existing zone MASTER group.
+ * MASTER is the fixture-level source of truth and contains only physical
+ * fixture heads, so position capture never selects pixel/subfixture addresses.
  */
 export function BuildReferencePositionCaptureStep(
     fixtures: ABEFixture[],
@@ -107,14 +110,24 @@ export function BuildReferencePositionCaptureStep(
 ): ABEPositionCaptureStep {
     void targets;
 
-    const selection = BuildFixtureSelection(fixtures);
+    if (fixtures.length === 0) {
+        return {
+            key: definition.key,
+            name: definition.name,
+            selectionCommand: "ClearAll",
+            valueCommand: "",
+            storeCommand: "",
+            clearCommand: "ClearAll",
+        };
+    }
+
+    const selection = GetMasterSelection(fixtures[0].zone);
     const straightPreset = GetStraightPresetNumber(definition.key);
     let valueCommand = "";
 
     if (definition.key === "STRAIGHT_LOW" ||
         definition.key === "STRAIGHT_MID" ||
         definition.key === "STRAIGHT_HIGH") {
-        // Calibration presets are already the final user-facing presets.
         valueCommand = "At Preset 2." + String(straightPreset);
     }
     else if (definition.key === "CENTER_MID") {
@@ -149,7 +162,6 @@ export function BuildReferencePositionCaptureStep(
             "; Attribute \"Tilt\" At Preset 2." + String(straightPreset);
     }
     else {
-        // BACKLIGHT/SPECIAL slots are intentionally empty extension presets.
         valueCommand = "";
     }
 
