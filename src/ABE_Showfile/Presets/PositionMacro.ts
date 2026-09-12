@@ -9,7 +9,7 @@ import {
     PRESET_POSITION_X_LOW, PRESET_POSITION_X_MID, PRESET_POSITION_X_HIGH,
     PRESET_POSITION_FAN_3_LOW, PRESET_POSITION_FAN_3_MID, PRESET_POSITION_FAN_3_HIGH,
     PRESET_POSITION_BACKLIGHT, PRESET_POSITION_BACKLIGHT_2, PRESET_POSITION_SPECIAL_1, PRESET_POSITION_SPECIAL_2,
-    PRESET_POSITION_TEMP_START, PRESET_POSITION_TEMP_END, GetGlobalPositionPresetNumber,
+    PRESET_POSITION_TEMP_START, PRESET_POSITION_TEMP_END,
 } from "./Numbers";
 import { ABE_REFERENCE_PRESET_DOWN, ABE_REFERENCE_PRESET_MID, ABE_REFERENCE_PRESET_UP } from "./PositionCalibrationRuntime";
 
@@ -39,12 +39,22 @@ function BuildCenter(lines: ABEPositionMacroLine[], zone: ABEZone, referencePres
     StorePreset(lines, globalPreset, name);
 }
 function BuildX(lines: ABEPositionMacroLine[], zone: ABEZone, referencePreset: string, panPreset: number, globalPreset: number, name: string): void { BuildHeightPosition(lines, zone, referencePreset, panPreset, globalPreset, name); }
-function BuildThreeFan(lines: ABEPositionMacroLine[], zone: ABEZone, globalPreset: number, name: string, tiltRange: string): void {
+
+/**
+ * 3 FAN uses the three user-calibrated reference presets as its Tilt source.
+ * We deliberately do not use Low/Mid/High Tilt variables here: those values
+ * belong to the old Position Wizard workflow and would bypass ABE calibration.
+ */
+function BuildThreeFan(lines: ABEPositionMacroLine[], zone: ABEZone, referencePreset: string, globalPreset: number, name: string): void {
     SelectGroupPair(lines, zone);
-    AddLine(lines, "At Preset 2.\"" + ABE_REFERENCE_PRESET_MID + "\"");
+    AddLine(lines, "At Preset 2.\"" + referencePreset + "\"");
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(zone.start + PRESET_POSITION_TEMP_START + 2));
     AddLine(lines, "Grid \"Rotate\" \"Right\"");
-    AddLine(lines, "Attribute \"Tilt\" At Absolute Physical " + tiltRange);
+
+    // Apply the calibrated reference Tilt again after the Grid operation so
+    // the preset's Tilt remains the reference value and is never replaced by
+    // Wizard-derived Low/Mid/High Tilt variables.
+    AddLine(lines, "Attribute \"Tilt\" At Preset 2.\"" + referencePreset + "\"");
     StorePreset(lines, globalPreset, name);
 }
 
@@ -91,9 +101,9 @@ function BuildZoneContribution(lines: ABEPositionMacroLine[], discoveredZone: AB
     BuildX(lines, zone, ABE_REFERENCE_PRESET_DOWN, tempXPan, PRESET_POSITION_X_LOW, "X LOW");
     BuildX(lines, zone, ABE_REFERENCE_PRESET_MID, tempXPan, PRESET_POSITION_X_MID, "X MID");
     BuildX(lines, zone, ABE_REFERENCE_PRESET_UP, tempXPan, PRESET_POSITION_X_HIGH, "X HIGH");
-    BuildThreeFan(lines, zone, PRESET_POSITION_FAN_3_LOW, "3 FAN LOW", "$ABE_Pos_MidTilt Thru $ABE_Pos_LowTilt");
-    BuildThreeFan(lines, zone, PRESET_POSITION_FAN_3_MID, "3 FAN MID", "$ABE_Pos_HighTilt Thru $ABE_Pos_MidTilt");
-    BuildThreeFan(lines, zone, PRESET_POSITION_FAN_3_HIGH, "3 FAN HIGH", "$ABE_Pos_HighTilt Thru $ABE_Pos_LowTilt");
+    BuildThreeFan(lines, zone, ABE_REFERENCE_PRESET_DOWN, PRESET_POSITION_FAN_3_LOW, "3 FAN LOW");
+    BuildThreeFan(lines, zone, ABE_REFERENCE_PRESET_MID, PRESET_POSITION_FAN_3_MID, "3 FAN MID");
+    BuildThreeFan(lines, zone, ABE_REFERENCE_PRESET_UP, PRESET_POSITION_FAN_3_HIGH, "3 FAN HIGH");
 
     /* These four are extension slots and intentionally start empty. */
     StoreEmptyPreset(lines, PRESET_POSITION_BACKLIGHT, "BACKLIGHT");
@@ -111,9 +121,6 @@ function BuildPositionMacroLines(discovery: ABEDiscoveredPatch): ABEPositionMacr
     AddLine(lines, "SetUserVariable ABE_Pos_MinPanBase 0");
     AddLine(lines, "SetUserVariable ABE_Pos_MaxPan (Max Pan)");
     AddLine(lines, "SetUserVariable ABE_Pos_MinPan -$ABE_Pos_MaxPan$ABE_Pos_MinPanBase");
-    AddLine(lines, "SetUserVariable ABE_Pos_HighTilt -(High Tilt)");
-    AddLine(lines, "SetUserVariable ABE_Pos_MidTilt -(Mid Tilt)");
-    AddLine(lines, "SetUserVariable ABE_Pos_LowTilt -(Low Tilt)");
     for (let z = 0; z < discovery.zones.length; z++) BuildZoneContribution(lines, discovery.zones[z]);
     AddLine(lines, "ClearAll");
     return lines;
