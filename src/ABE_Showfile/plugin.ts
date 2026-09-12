@@ -40,8 +40,11 @@ function TestDimmerPresetBuild(discovery: ABEDiscoveredPatch): void {
 function TestGlobalPositionBuildPlan(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] GLOBAL POSITION BUILD PLAN");
+    Echo("[ABE] SELECTION: ZONE MASTER GROUP");
     Echo("[ABE] CALIBRATION: 1 STRAIGHT LOW / 2 STRAIGHT MID / 3 STRAIGHT HIGH / 11 CENTER MID");
     Echo("[ABE] =======================================");
+
+    BuildGroups(discovery);
 
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
@@ -61,6 +64,7 @@ function TestGlobalPositionBuildPlan(discovery: ABEDiscoveredPatch): void {
 
             const step = BuildReferencePositionCaptureStep(fixtures, definition, presetNumber);
             Echo("[ABE] " + zone.zone.key + " -> " + definition.name);
+            Echo("[ABE]   SELECT: " + step.selectionCommand);
             Echo("[ABE]   VALUE: " + String(step.valueCommand));
             Echo("[ABE]   STORE: " + String(step.storeCommand));
         }
@@ -72,8 +76,11 @@ function TestGlobalPositionBuildPlan(discovery: ABEDiscoveredPatch): void {
 function TestDerivedGlobalPositionBuildExecute(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] DERIVED GLOBAL POSITION BUILD EXECUTE");
+    Echo("[ABE] SELECTION: ZONE MASTER GROUP");
     Echo("[ABE] KEEPING CALIBRATION PRESETS 1 / 2 / 3 / 11");
     Echo("[ABE] =======================================");
+
+    BuildGroups(discovery);
 
     Cmd("ClearAll");
     let totalExecuted = 0;
@@ -93,6 +100,8 @@ function TestDerivedGlobalPositionBuildExecute(discovery: ABEDiscoveredPatch): v
 
             const step = BuildReferencePositionCaptureStep(fixtures, definition, presetNumber);
             Echo("[ABE] BUILD " + discovery.zones[z].zone.key + " -> " + definition.name + " (#" + String(presetNumber) + ")");
+            Echo("[ABE]   SELECT: " + step.selectionCommand);
+            Echo("[ABE]   VALUE: " + String(step.valueCommand));
             const result = ExecutePresetCapturePlan([step]);
             totalExecuted += result.executed;
             totalFailed += result.failed;
@@ -106,8 +115,14 @@ function TestDerivedGlobalPositionBuildExecute(discovery: ABEDiscoveredPatch): v
 function TestPositionMacroBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] GLOBAL POSITION MACRO BUILD");
+    Echo("[ABE] SELECTION: ZONE MASTER GROUP");
     Echo("[ABE] CALIBRATION: 1 / 2 / 3 / 11");
     Echo("[ABE] =======================================");
+
+    // The generated macro executes against the already-created MASTER groups.
+    // Build them first so Macro 1000 has valid position sources immediately.
+    const groups = BuildGroups(discovery);
+    Echo("[ABE] POSITION MACRO SOURCE GROUPS -> " + String(groups.length));
 
     const created = BuildAndCreatePositionMacro(discovery);
     Cmd("ClearAll");
