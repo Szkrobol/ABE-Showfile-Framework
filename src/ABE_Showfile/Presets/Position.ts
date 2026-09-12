@@ -79,16 +79,16 @@ export function GetPositionTargets(): ABEPositionTarget[] { return [
 export function BuildPositionPlan(fixture: ABEFixture, definitions: ABEPresetDefinition[]): ABEPositionPlan { return { fixture, targets: GetPositionTargets(), definitions }; }
 
 export function BuildCalibratedPositionCommand(fixture: ABEFixture, position: ABECalibratedPosition): ABEPositionPresetCommand {
-    return { fixtureSelection: "Fixture " + String(fixture.number), valueCommand: 'Attribute "Pan" At ' + FormatNumber(position.pan) + '; Attribute "Tilt" At ' + FormatNumber(position.tilt), storeCommand: "" };
+    return { fixtureSelection: GetMasterSelection(fixture.zone), valueCommand: 'Attribute "Pan" At ' + FormatNumber(position.pan) + '; Attribute "Tilt" At ' + FormatNumber(position.tilt), storeCommand: "" };
 }
 
 export function BuildPositionPresetCommand(fixture: ABEFixture, definition: ABEPresetDefinition, presetNumber: number): ABEPositionPresetCommand {
-    return { fixtureSelection: "Fixture " + String(fixture.number), valueCommand: "", storeCommand: "Store Preset 2." + String(presetNumber) + ' "' + EscapeCommandString(definition.name) + '" /Overwrite /NoConfirmation' };
+    return { fixtureSelection: GetMasterSelection(fixture.zone), valueCommand: "", storeCommand: "Store Preset 2." + String(presetNumber) + ' "' + EscapeCommandString(definition.name) + '" /Overwrite /NoConfirmation' };
 }
 
 export function BuildPositionCaptureStep(fixture: ABEFixture, definition: ABEPresetDefinition, presetNumber: number): ABEPositionCaptureStep {
     const command = BuildPositionPresetCommand(fixture, definition, presetNumber);
-    return { key: definition.key, name: definition.name, selectionCommand: "ClearAll; Fixture " + String(fixture.number), storeCommand: command.storeCommand, clearCommand: "ClearAll" };
+    return { key: definition.key, name: definition.name, selectionCommand: "ClearAll; " + command.fixtureSelection, storeCommand: command.storeCommand, clearCommand: "ClearAll" };
 }
 
 function GetStraightPresetNumber(key: string): number {
