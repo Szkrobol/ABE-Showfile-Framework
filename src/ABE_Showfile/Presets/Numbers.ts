@@ -6,8 +6,10 @@ import {
  * Position presets are GLOBAL in the Preset pool.
  *
  * 1..22 are semantic position slots shared by the whole showfile.
- * 500..502 are the three ABE reference presets used as fixture-type
- * calibration/source data.
+ *
+ * 1..3 and 11 are the four calibration/source presets. They are NOT generated
+ * by the position engine. The user stores them per Zone Master Group with
+ * /Merge. This makes the real fixture Pan/Tilt values the source of truth.
  *
  * Zone-based numbering remains in place for other ABE object families.
  */
@@ -35,9 +37,11 @@ export const PRESET_POSITION_BACKLIGHT_2 = 20;
 export const PRESET_POSITION_SPECIAL_1 = 21;
 export const PRESET_POSITION_SPECIAL_2 = 22;
 
-export const PRESET_POSITION_REFERENCE_DOWN = 500;
-export const PRESET_POSITION_REFERENCE_MID = 501;
-export const PRESET_POSITION_REFERENCE_UP = 502;
+/* Calibration/source slots. These are the real ABE position presets. */
+export const PRESET_POSITION_CALIBRATION_LOW = PRESET_POSITION_STRAIGHT_LOW;
+export const PRESET_POSITION_CALIBRATION_MID = PRESET_POSITION_STRAIGHT_MID;
+export const PRESET_POSITION_CALIBRATION_HIGH = PRESET_POSITION_STRAIGHT_UP;
+export const PRESET_POSITION_CALIBRATION_CENTER = PRESET_POSITION_CENTER_MID;
 
 export const PRESET_DIMMER_0 = 10;
 export const PRESET_DIMMER_10 = 11;
@@ -51,7 +55,7 @@ export const PRESET_DIMMER_80 = 18;
 export const PRESET_DIMMER_90 = 19;
 export const PRESET_DIMMER_100 = 20;
 
-/* Reserved scratch slots used only while a zone contributes to the global position presets. */
+/* Reserved scratch slots used only while a zone contributes to global positions. */
 export const PRESET_POSITION_TEMP_START = 900;
 export const PRESET_POSITION_TEMP_END = 903;
 
