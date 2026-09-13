@@ -62,11 +62,12 @@ export function ReportGoboPresetPlan(
  *
  * GetUIChannels() exposes the UI channels, but ChannelSet is not a direct
  * UIChannel property. The useful MA3 object is the ChannelFunction returned
- * by GetChannelFunction(UIChannelIndex, AttributeIndex). MA3 documents that
- * ChannelFunction:Dump() exposes the object's properties and children.
+ * by GetChannelFunction(UIChannelIndex, AttributeIndex).
  *
- * We therefore inspect only Gobo1/Gobo2 channel functions here.
- * NOTHING IS WRITTEN TO THE SHOWFILE.
+ * IMPORTANT: Obj.Dump is a global API function in MA3, not a method that can
+ * safely be called as channelFunction.Dump(). The returned string is echoed
+ * here so we can inspect the actual ChannelFunction data without writing
+ * anything to the showfile.
  */
 export function DebugGoboChannelSets(): void {
     const context = GetPatchContext();
@@ -173,39 +174,13 @@ export function DebugGoboChannelSets(): void {
             continue;
         }
 
-        Echo("[ABE]   CHANNEL FUNCTION DUMP:");
+        Echo("[ABE]   CHANNEL FUNCTION DUMP (global Dump):");
         try {
-            channelFunction.Dump();
+            const dumpResult: any = Dump(channelFunction);
+            Echo(String(dumpResult));
         }
         catch (err) {
-            Echo("[ABE]   ChannelFunction Dump() failed");
-        }
-
-        Echo("[ABE]   CHANNEL FUNCTION CHILDREN:");
-        try {
-            const functionChildren = channelFunction.Children();
-            if (functionChildren === null || functionChildren === undefined) {
-                Echo("[ABE]     Children() = NIL");
-            }
-            else {
-                let childCount = 0;
-                for (const childKey in functionChildren) {
-                    const child = functionChildren[childKey];
-                    if (child === null || child === undefined) continue;
-                    childCount++;
-                    Echo("[ABE]     CHILD #" + String(childKey));
-                    try {
-                        child.Dump();
-                    }
-                    catch (err) {
-                        Echo("[ABE]       child Dump() failed");
-                    }
-                }
-                Echo("[ABE]     CHILD COUNT=" + String(childCount));
-            }
-        }
-        catch (err) {
-            Echo("[ABE]     Children() failed");
+            Echo("[ABE]   Dump(channelFunction) failed: " + String(err));
         }
     }
 
