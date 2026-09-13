@@ -55,6 +55,9 @@ export const PRESET_DIMMER_80 = 18;
 export const PRESET_DIMMER_90 = 19;
 export const PRESET_DIMMER_100 = 20;
 
+/* Gobo presets are zone-local and generated from fixture-defined channel sets. */
+export const PRESET_GOBO_START_OFFSET = 100;
+
 /* Reserved scratch slots used only while a zone contributes to global positions. */
 export const PRESET_POSITION_TEMP_START = 900;
 export const PRESET_POSITION_TEMP_END = 903;
@@ -68,4 +71,10 @@ export function GetZonePresetNumber(
 
 export function GetGlobalPositionPresetNumber(offset: number): number {
     return offset;
+}
+
+export function GetGoboPresetStart(
+    zone: ABEZone,
+): number {
+    return GetZonePresetNumber(zone, PRESET_GOBO_START_OFFSET);
 }
