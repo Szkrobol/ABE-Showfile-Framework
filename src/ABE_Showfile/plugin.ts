@@ -3,7 +3,7 @@ import { SetupConfigCallbacks } from "./Core/ConfigUI";
 import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI";
 import { BuildGroups } from "./Groups/Manager";
 import { BuildDimmerCapturePlan } from "./Presets/Dimmer";
-import { BuildGoboPresetPlan, ExecuteGoboPresetBuild } from "./Presets/Gobo";
+import { BuildGoboPresetPlan, ReportGoboPresetPlan } from "./Presets/Gobo";
 import { GetPositionDefinitions } from "./Presets/Definitions";
 import { BuildReferencePositionCaptureStep } from "./Presets/Position";
 import { GetGlobalPositionPresetNumber } from "./Presets/Numbers";
@@ -40,11 +40,12 @@ function TestDimmerPresetBuild(discovery: ABEDiscoveredPatch): void {
 
 function TestGoboPresetBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
-    Echo("[ABE] GOBO PRESET BUILD TEST");
-    Echo("[ABE] SOURCE: FIXTURE-DEFINED CHANNEL SETS");
+    Echo("[ABE] GOBO PRESET PLAN / READ-ONLY TEST");
+    Echo("[ABE] =======================================");
+    Echo("[ABE] IMPORTANT: NO GOBO OBJECTS ARE CREATED");
     Echo("[ABE] =======================================");
 
-    let executed = 0;
+    let planned = 0;
 
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
@@ -52,19 +53,14 @@ function TestGoboPresetBuild(discovery: ABEDiscoveredPatch): void {
 
         const fixture = zone.fixtures[0];
         const plan = BuildGoboPresetPlan(fixture);
-
-        if (plan.length === 0) {
-            Echo("[ABE] " + zone.zone.key + " -> NO GOBO CAPABILITY");
-            continue;
-        }
-
-        Echo("[ABE] " + zone.zone.key + " -> " + fixture.name);
-        Echo("[ABE]   AUTO-CREATE: " + plan[0].command);
-        executed += ExecuteGoboPresetBuild(fixture);
+        ReportGoboPresetPlan(fixture);
+        planned += plan.length;
     }
 
-    Cmd("ClearAll");
-    Echo("[ABE] GOBO PRESET BUILD COMPLETE -> commands=" + String(executed));
+    Echo("[ABE] =======================================");
+    Echo("[ABE] GOBO PLAN COMPLETE -> write operations=" + String(planned));
+    Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE");
+    Echo("[ABE] =======================================");
 }
 
 function TestGlobalPositionBuildPlan(discovery: ABEDiscoveredPatch): void {
