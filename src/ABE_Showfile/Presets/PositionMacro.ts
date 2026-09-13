@@ -104,8 +104,6 @@ function BuildThreeFan(lines: ABEPositionMacroLine[], zone: ABEZone, straightPre
     SelectPositionMaster(lines, zone);
     AddLine(lines, "At Preset 2." + String(straightPreset));
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(panPreset));
-    AddLine(lines, "Grid \"Rotate\" \"Right\"");
-    AddLine(lines, "Attribute \"Tilt\" At Preset 2." + String(straightPreset));
     StorePreset(lines, globalPreset, name);
 }
 
@@ -163,9 +161,31 @@ function BuildZoneContribution(lines: ABEPositionMacroLine[], discoveredZone: AB
     BuildX(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_LOW, tempXPan, PRESET_POSITION_X_LOW, "X LOW");
     BuildX(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_MID, tempXPan, PRESET_POSITION_X_MID, "X MID");
     BuildX(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_UP, tempXPan, PRESET_POSITION_X_HIGH, "X HIGH");
-    BuildThreeFan(lines, zone, PRESET_POSITION_STRAIGHT_LOW, tempFanInPan, PRESET_POSITION_FAN_3_LOW, "3 FAN LOW");
-    BuildThreeFan(lines, zone, PRESET_POSITION_STRAIGHT_MID, tempFanInPan, PRESET_POSITION_FAN_3_MID, "3 FAN MID");
-    BuildThreeFan(lines, zone, PRESET_POSITION_STRAIGHT_UP, tempFanInPan, PRESET_POSITION_FAN_3_HIGH, "3 FAN HIGH");
+
+    // 3 FAN is a real three-wing fan, not a normal fan followed by a grid rotation.
+    // MAtricks Wings splits the selection into independent wings before the Pan
+    // range is applied. Resetting MAtricks afterwards leaves the calculated Pan
+    // values in the programmer while removing the temporary selection transform.
+    SelectPositionMaster(lines, zone);
+    AddLine(lines, "At Preset 2." + String(PRESET_POSITION_STRAIGHT_LOW));
+    AddLine(lines, "Set Selection MAtricks \"XWings\" 3");
+    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan Thru $ABE_Pos_MinPan");
+    AddLine(lines, "Reset Selection MAtricks");
+    StorePreset(lines, PRESET_POSITION_FAN_3_LOW, "3 FAN LOW");
+
+    SelectPositionMaster(lines, zone);
+    AddLine(lines, "At Preset 2." + String(PRESET_POSITION_STRAIGHT_MID));
+    AddLine(lines, "Set Selection MAtricks \"XWings\" 3");
+    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan Thru $ABE_Pos_MinPan");
+    AddLine(lines, "Reset Selection MAtricks");
+    StorePreset(lines, PRESET_POSITION_FAN_3_MID, "3 FAN MID");
+
+    SelectPositionMaster(lines, zone);
+    AddLine(lines, "At Preset 2." + String(PRESET_POSITION_STRAIGHT_UP));
+    AddLine(lines, "Set Selection MAtricks \"XWings\" 3");
+    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan Thru $ABE_Pos_MinPan");
+    AddLine(lines, "Reset Selection MAtricks");
+    StorePreset(lines, PRESET_POSITION_FAN_3_HIGH, "3 FAN HIGH");
 
     AddLine(lines, "Delete Preset 2." + String(tempLowPan) + " Thru " + String(tempXPan));
     AddLine(lines, "ClearAll");
