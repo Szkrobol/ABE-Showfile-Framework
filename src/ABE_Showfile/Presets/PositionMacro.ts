@@ -2,8 +2,10 @@ import { ABEDiscoveredPatch, ABEDiscoveredZone } from "../Fixtures/Discovery";
 import { ABEZone } from "../Core/Zones";
 import {
     GROUP_ROLE_MASTER,
-    GROUP_ROLE_EVEN,
+    GROUP_ROLE_FIX_ODD,
+    GROUP_ROLE_FIX_EVEN,
     GROUP_ROLE_ODD,
+    GROUP_ROLE_EVEN,
     GetZoneGroupNumber,
 } from "../Groups/Numbers";
 import {
@@ -72,24 +74,35 @@ function StoreEmptyPreset(lines: ABEPositionMacroLine[], number: number, name: s
 }
 
 /**
- * Position programming always uses the zone MASTER group.
- * MASTER contains only the physical fixture heads that own Pan/Tilt.
- * GRID/LINEAR are not used as the position-programming selection because
- * they may contain pixel instances or helper selections.
+ * Position programming always uses physical fixture heads.
+ * Multi-instance zones use FIX ODD + FIX EVEN; normal zones use MASTER.
  */
-function SelectPositionMaster(lines: ABEPositionMacroLine[], zone: ABEZone): void {
-    AddLine(lines, "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_MASTER)));
+function SelectPositionMaster(lines: ABEPositionMacroLine[], zone: ABEZone, multiInstance: boolean): void {
+    if (multiInstance) {
+        AddLine(lines, "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_FIX_ODD)) + " + Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_FIX_EVEN)));
+    }
+    else {
+        AddLine(lines, "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_MASTER)));
+    }
+}
+
+function IsMultiInstanceZone(discoveredZone: ABEDiscoveredZone): boolean {
+    for (let i = 0; i < discoveredZone.fixtures.length; i++) {
+        if (discoveredZone.fixtures[i].profile.multiInstance) return true;
+    }
+    return false;
 }
 
 function BuildFan(
     lines: ABEPositionMacroLine[],
     zone: ABEZone,
+    multiInstance: boolean,
     straightPreset: number,
     panPreset: number,
     globalPreset: number,
     name: string,
 ): void {
-    SelectPositionMaster(lines, zone);
+    SelectPositionMaster(lines, zone, multiInstance);
     AddLine(lines, "At Preset 2." + String(straightPreset));
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(panPreset));
     StorePreset(lines, globalPreset, name);
@@ -98,14 +111,12 @@ function BuildFan(
 function BuildCenter(
     lines: ABEPositionMacroLine[],
     zone: ABEZone,
+    multiInstance: boolean,
     straightPreset: number,
     globalPreset: number,
     name: string,
 ): void {
-    SelectPositionMaster(lines, zone);
-
-    // CENTER MID is the manually calibrated center Pan/Tilt preset. For LOW/HIGH
-    // take only its calibrated PAN and keep TILT from the straight calibration.
+    SelectPositionMaster(lines, zone, multiInstance);
     AddLine(lines, "At Preset 2." + String(straightPreset));
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(PRESET_POSITION_CENTER_MID));
     AddLine(lines, "Attribute \"Tilt\" At Preset 2." + String(straightPreset));
@@ -115,12 +126,13 @@ function BuildCenter(
 function BuildX(
     lines: ABEPositionMacroLine[],
     zone: ABEZone,
+    multiInstance: boolean,
     straightPreset: number,
     panPreset: number,
     globalPreset: number,
     name: string,
 ): void {
-    SelectPositionMaster(lines, zone);
+    SelectPositionMaster(lines, zone, multiInstance);
     AddLine(lines, "At Preset 2." + String(straightPreset));
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(panPreset));
     StorePreset(lines, globalPreset, name);
@@ -129,12 +141,13 @@ function BuildX(
 function BuildThreeFan(
     lines: ABEPositionMacroLine[],
     zone: ABEZone,
+    multiInstance: boolean,
     straightPreset: number,
     panPreset: number,
     globalPreset: number,
     name: string,
 ): void {
-    SelectPositionMaster(lines, zone);
+    SelectPositionMaster(lines, zone, multiInstance);
     AddLine(lines, "At Preset 2." + String(straightPreset));
     AddLine(lines, "Attribute \"Pan\" At Preset 2." + String(panPreset));
     AddLine(lines, "Grid \"Rotate\" \"Right\"");
@@ -146,59 +159,65 @@ function BuildZoneContribution(lines: ABEPositionMacroLine[], discoveredZone: AB
     const zone = discoveredZone.zone;
     if (discoveredZone.fixtures.length === 0) return;
 
+    const multiInstance = IsMultiInstanceZone(discoveredZone);
     const tempLowPan = zone.start + PRESET_POSITION_TEMP_START;
     const tempFanInPan = tempLowPan + 1;
     const tempFanOutPan = tempLowPan + 2;
     const tempXPan = zone.start + PRESET_POSITION_TEMP_END;
 
     const master = GetZoneGroupNumber(zone, GROUP_ROLE_MASTER);
-    const even = GetZoneGroupNumber(zone, GROUP_ROLE_EVEN);
-    const odd = GetZoneGroupNumber(zone, GROUP_ROLE_ODD);
+    const fixEven = GetZoneGroupNumber(zone, GROUP_ROLE_FIX_EVEN);
+    const fixOdd = GetZoneGroupNumber(zone, GROUP_ROLE_FIX_ODD);
 
     AddLine(lines, "ClearAll");
 
-    // All normal position source data is generated from MASTER.
-    AddLine(lines, "Group " + String(master));
+    // Normal position source data is generated from the physical fixture selection.
+    SelectPositionMaster(lines, zone, multiInstance);
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPanBase");
     StoreTemporaryPreset(lines, tempLowPan);
 
-    // Native Wizard semantics: Max -> Min = FAN IN, Min -> Max = FAN OUT.
-    AddLine(lines, "Group " + String(master));
+    SelectPositionMaster(lines, zone, multiInstance);
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan Thru $ABE_Pos_MinPan");
     StoreTemporaryPreset(lines, tempFanInPan);
 
-    AddLine(lines, "Group " + String(master));
+    SelectPositionMaster(lines, zone, multiInstance);
     AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan Thru $ABE_Pos_MaxPan");
     StoreTemporaryPreset(lines, tempFanOutPan);
 
-    // X is the one pattern that intentionally uses the fixture ODD/EVEN helper
-    // groups to establish alternating pan values. The resulting preset is then
-    // applied to MASTER, so only real fixture heads are programmed/stored.
-    AddLine(lines, "Group " + String(even));
-    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan");
-    AddLine(lines, "Group " + String(odd));
-    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan");
+    // X deliberately uses the physical-fixture ODD/EVEN groups.
+    // The pixel ODD/EVEN groups must never be used for Pan/Tilt programming.
+    if (multiInstance) {
+        AddLine(lines, "Group " + String(fixEven));
+        AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan");
+        AddLine(lines, "Group " + String(fixOdd));
+        AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan");
+    }
+    else {
+        AddLine(lines, "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_EVEN)));
+        AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan");
+        AddLine(lines, "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_ODD)));
+        AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan");
+    }
     StoreTemporaryPreset(lines, tempXPan);
 
-    BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_LOW, tempFanInPan, PRESET_POSITION_FAN_IN_LOW, "FAN IN LOW");
-    BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_MID, tempFanInPan, PRESET_POSITION_FAN_IN_MID, "FAN IN MID");
-    BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_UP, tempFanInPan, PRESET_POSITION_FAN_IN_HIGH, "FAN IN HIGH");
+    BuildFan(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_LOW, tempFanInPan, PRESET_POSITION_FAN_IN_LOW, "FAN IN LOW");
+    BuildFan(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_MID, tempFanInPan, PRESET_POSITION_FAN_IN_MID, "FAN IN MID");
+    BuildFan(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_UP, tempFanInPan, PRESET_POSITION_FAN_IN_HIGH, "FAN IN HIGH");
 
-    BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_LOW, tempFanOutPan, PRESET_POSITION_FAN_OUT_LOW, "FAN OUT LOW");
-    BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_MID, tempFanOutPan, PRESET_POSITION_FAN_OUT_MID, "FAN OUT MID");
-    BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_UP, tempFanOutPan, PRESET_POSITION_FAN_OUT_HIGH, "FAN OUT HIGH");
+    BuildFan(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_LOW, tempFanOutPan, PRESET_POSITION_FAN_OUT_LOW, "FAN OUT LOW");
+    BuildFan(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_MID, tempFanOutPan, PRESET_POSITION_FAN_OUT_MID, "FAN OUT MID");
+    BuildFan(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_UP, tempFanOutPan, PRESET_POSITION_FAN_OUT_HIGH, "FAN OUT HIGH");
 
-    BuildCenter(lines, zone, PRESET_POSITION_STRAIGHT_LOW, PRESET_POSITION_CENTER_LOW, "CENTER LOW");
-    // CENTER MID is a user calibration preset and must not be rebuilt.
-    BuildCenter(lines, zone, PRESET_POSITION_STRAIGHT_UP, PRESET_POSITION_CENTER_HIGH, "CENTER HIGH");
+    BuildCenter(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_LOW, PRESET_POSITION_CENTER_LOW, "CENTER LOW");
+    BuildCenter(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_UP, PRESET_POSITION_CENTER_HIGH, "CENTER HIGH");
 
-    BuildX(lines, zone, PRESET_POSITION_STRAIGHT_LOW, tempXPan, PRESET_POSITION_X_LOW, "X LOW");
-    BuildX(lines, zone, PRESET_POSITION_STRAIGHT_MID, tempXPan, PRESET_POSITION_X_MID, "X MID");
-    BuildX(lines, zone, PRESET_POSITION_STRAIGHT_UP, tempXPan, PRESET_POSITION_X_HIGH, "X HIGH");
+    BuildX(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_LOW, tempXPan, PRESET_POSITION_X_LOW, "X LOW");
+    BuildX(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_MID, tempXPan, PRESET_POSITION_X_MID, "X MID");
+    BuildX(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_UP, tempXPan, PRESET_POSITION_X_HIGH, "X HIGH");
 
-    BuildThreeFan(lines, zone, PRESET_POSITION_STRAIGHT_LOW, tempFanInPan, PRESET_POSITION_FAN_3_LOW, "3 FAN LOW");
-    BuildThreeFan(lines, zone, PRESET_POSITION_STRAIGHT_MID, tempFanInPan, PRESET_POSITION_FAN_3_MID, "3 FAN MID");
-    BuildThreeFan(lines, zone, PRESET_POSITION_STRAIGHT_UP, tempFanInPan, PRESET_POSITION_FAN_3_HIGH, "3 FAN HIGH");
+    BuildThreeFan(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_LOW, tempFanInPan, PRESET_POSITION_FAN_3_LOW, "3 FAN LOW");
+    BuildThreeFan(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_MID, tempFanInPan, PRESET_POSITION_FAN_3_MID, "3 FAN MID");
+    BuildThreeFan(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_UP, tempFanInPan, PRESET_POSITION_FAN_3_HIGH, "3 FAN HIGH");
 
     AddLine(lines, "Delete Preset 2." + String(tempLowPan) + " Thru " + String(tempXPan));
     AddLine(lines, "ClearAll");
@@ -208,9 +227,6 @@ function BuildPositionMacroLines(discovery: ABEDiscoveredPatch): ABEPositionMacr
     const lines: ABEPositionMacroLine[] = [];
 
     AddLine(lines, "ClearAll");
-
-    // 1, 2, 3 and 11 are the user-maintained calibration/source presets.
-    // Never delete or rebuild them here.
     AddLine(lines, "Delete Preset 2.4 Thru 2.10");
     AddLine(lines, "Delete Preset 2.12 Thru 2.22");
 
