@@ -44,8 +44,8 @@ function TestGlobalPositionBuildPlan(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] CALIBRATION: 1 STRAIGHT LOW / 2 STRAIGHT MID / 3 STRAIGHT HIGH / 11 CENTER MID");
     Echo("[ABE] =======================================");
 
-    BuildGroups(discovery);
-
+    // IMPORTANT: this is a read/plan debug only. Never rebuild Groups here.
+    // Groups are intentionally built only from the explicit Group Setup action.
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
         const fixtures = zone.fixtures;
@@ -80,8 +80,8 @@ function TestDerivedGlobalPositionBuildExecute(discovery: ABEDiscoveredPatch): v
     Echo("[ABE] KEEPING CALIBRATION PRESETS 1 / 2 / 3 / 11");
     Echo("[ABE] =======================================");
 
-    BuildGroups(discovery);
-
+    // IMPORTANT: position debug must not recreate Groups. It assumes the
+    // existing MASTER groups are already present in the showfile.
     Cmd("ClearAll");
     let totalExecuted = 0;
     let totalFailed = 0;
@@ -119,11 +119,8 @@ function TestPositionMacroBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] CALIBRATION: 1 / 2 / 3 / 11");
     Echo("[ABE] =======================================");
 
-    // The generated macro executes against the already-created MASTER groups.
-    // Build them first so Macro 1000 has valid position sources immediately.
-    const groups = BuildGroups(discovery);
-    Echo("[ABE] POSITION MACRO SOURCE GROUPS -> " + String(groups.length));
-
+    // Position macros also assume the existing MASTER groups. Do not rebuild
+    // Groups as a side effect of running this debug test.
     const created = BuildAndCreatePositionMacro(discovery);
     Cmd("ClearAll");
     Echo("[ABE] GLOBAL POSITION MACRO BUILD COMPLETE -> created=" + String(created));
