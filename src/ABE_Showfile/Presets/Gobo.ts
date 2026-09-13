@@ -64,10 +64,10 @@ export function ReportGoboPresetPlan(
  * UIChannel property. The useful MA3 object is the ChannelFunction returned
  * by GetChannelFunction(UIChannelIndex, AttributeIndex).
  *
- * IMPORTANT: Obj.Dump is a global API function in MA3, not a method that can
- * safely be called as channelFunction.Dump(). The returned string is echoed
- * here so we can inspect the actual ChannelFunction data without writing
- * anything to the showfile.
+ * IMPORTANT: Dump is an Object API function. With TypeScriptToLua we call the
+ * object function explicitly with the handle as its first argument. This is
+ * equivalent to MA3's documented `channelFunction:Dump()` call and avoids
+ * relying on a missing global TypeScript declaration for `Dump()`.
  */
 export function DebugGoboChannelSets(): void {
     const context = GetPatchContext();
@@ -174,9 +174,9 @@ export function DebugGoboChannelSets(): void {
             continue;
         }
 
-        Echo("[ABE]   CHANNEL FUNCTION DUMP (global Dump):");
+        Echo("[ABE]   CHANNEL FUNCTION DUMP:");
         try {
-            const dumpResult: any = Dump(channelFunction);
+            const dumpResult: any = channelFunction.Dump(channelFunction);
             Echo(String(dumpResult));
         }
         catch (err) {
