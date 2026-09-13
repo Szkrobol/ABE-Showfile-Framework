@@ -15,12 +15,6 @@ export interface ABEGoboBuildStep {
     command: string;
 }
 
-/**
- * Gobo generation is deliberately split into PLAN and EXECUTE.
- *
- * The plan contains only the exact commands ABE intends to write.
- * No AutoCreate command is executed by the debug path.
- */
 export function BuildGoboPresetPlan(
     fixture: ABEFixture,
 ): ABEGoboBuildStep[] {
@@ -41,16 +35,12 @@ export function BuildGoboPresetPlan(
     }];
 }
 
-/**
- * Read-only report. This intentionally does NOT call Cmd().
- */
 export function ReportGoboPresetPlan(
     fixture: ABEFixture,
 ): void {
     const steps = BuildGoboPresetPlan(fixture);
 
     Echo("[ABE] GOBO PLAN -> " + fixture.name + " (" + String(fixture.number) + ")");
-
     Echo(
         "[ABE]   CAPABILITY: Gobo1=" + String(fixture.capabilities.gobo1) +
         " Gobo2=" + String(fixture.capabilities.gobo2),
@@ -68,12 +58,15 @@ export function ReportGoboPresetPlan(
 }
 
 /**
- * Read-only MA3 object probe for fixture 1001 (Viper in the current test show).
+ * Read-only MA3 probe.
  *
- * The important part here is GetUIChannels(..., true): MA3 returns handles to
- * the UI Channel objects, which expose the fixture's attribute/channel data.
- * We dump those objects instead of guessing ChannelSet property names.
- * Nothing is written to the showfile.
+ * GetUIChannels() exposes the UI channels, but ChannelSet is not a direct
+ * UIChannel property. The useful MA3 object is the ChannelFunction returned
+ * by GetChannelFunction(UIChannelIndex, AttributeIndex). MA3 documents that
+ * ChannelFunction:Dump() exposes the object's properties and children.
+ *
+ * We therefore inspect only Gobo1/Gobo2 channel functions here.
+ * NOTHING IS WRITTEN TO THE SHOWFILE.
  */
 export function DebugGoboChannelSets(): void {
     const context = GetPatchContext();
@@ -93,8 +86,7 @@ export function DebugGoboChannelSets(): void {
 
     for (let i = 0; i < children.length; i++) {
         const child = children[i];
-        const number = GetPatchedFixtureNumber(child);
-        if (number === 1001) {
+        if (GetPatchedFixtureNumber(child) === 1001) {
             fixtureHandle = child;
             break;
         }
@@ -108,104 +100,121 @@ export function DebugGoboChannelSets(): void {
     const name = GetPatchedFixtureName(fixtureHandle);
 
     Echo("[ABE] =======================================");
-    Echo("[ABE] GOBO CHANNEL / CHANNELSET RAW DEBUG");
+    Echo("[ABE] GOBO CHANNEL FUNCTION / CHANNELSET DEBUG");
     Echo("[ABE] =======================================");
     Echo("[ABE] FIXTURE: 1001 " + String(name));
     Echo("[ABE] IMPORTANT: READ ONLY - NOTHING IS WRITTEN");
     Echo("[ABE] ---------------------------------------");
 
-    try {
-        const fixtureDump = (fixtureHandle as any).Dump;
-        if (typeof fixtureDump === "function") {
-            Echo("[ABE] FIXTURE HANDLE DUMP:");
-            fixtureDump.call(fixtureHandle);
-        } else {
-            Echo("[ABE] Fixture handle has no Dump() method");
-        }
-    }
-    catch (err) {
-        Echo("[ABE] Fixture Dump() failed");
-    }
-
-    Echo("[ABE] ---------------------------------------");
-    Echo("[ABE] UI CHANNEL HANDLES:");
-
-    let channels: any = null;
-    try {
-        channels = GetUIChannels(fixtureHandle, true);
-    }
-    catch (err) {
-        channels = null;
-    }
-
+    const channels: any = GetUIChannels(fixtureHandle, true);
     if (channels === null || channels === undefined) {
         Echo("[ABE] GetUIChannels(1001, true) returned NIL");
-        Echo("[ABE] =======================================");
         return;
     }
 
-    let channelCount = 0;
+    let inspected = 0;
+
     for (const key in channels) {
-        const channel = channels[key];
+        const channel: any = channels[key];
         if (channel === null || channel === undefined) continue;
-        channelCount++;
 
-        Echo("[ABE] UI CHANNEL #" + String(key));
+        const subattribute = String(channel.SUBATTRIBUTE);
+        if (subattribute !== "Gobo1" && subattribute !== "Gobo2") continue;
 
+        inspected++;
+        const uiIndexRaw: any = channel.INDEX;
+        const uiIndex = typeof uiIndexRaw === "number" ? uiIndexRaw - 1 : null;
+
+        Echo("[ABE] ---------------------------------------");
+        Echo("[ABE] GOBO UI CHANNEL #" + String(key));
+        Echo("[ABE]   SUBATTRIBUTE=" + subattribute);
+        Echo("[ABE]   UI CHANNEL INDEX(raw)=" + String(uiIndexRaw));
+        Echo("[ABE]   UI CHANNEL INDEX(api)=" + String(uiIndex));
+
+        if (uiIndex === null) {
+            Echo("[ABE]   ERROR: invalid UI channel index");
+            continue;
+        }
+
+        let attributeIndex: any = null;
         try {
-            const dump = channel.Dump;
-            if (typeof dump === "function") {
-                dump.call(channel);
-            } else {
-                Echo("[ABE]   UIChannel has no Dump() method");
+            attributeIndex = GetAttributeIndex(subattribute);
+        }
+        catch (err) {
+            attributeIndex = null;
+        }
+
+        Echo("[ABE]   ATTRIBUTE INDEX=" + String(attributeIndex));
+        if (attributeIndex === null || attributeIndex === undefined) {
+            Echo("[ABE]   ERROR: GetAttributeIndex failed");
+            continue;
+        }
+
+        let functionIndex: any = null;
+        try {
+            functionIndex = GetChannelFunctionIndex(uiIndex, attributeIndex);
+        }
+        catch (err) {
+            functionIndex = null;
+        }
+
+        Echo("[ABE]   CHANNEL FUNCTION INDEX=" + String(functionIndex));
+
+        let channelFunction: any = null;
+        try {
+            channelFunction = GetChannelFunction(uiIndex, attributeIndex);
+        }
+        catch (err) {
+            channelFunction = null;
+        }
+
+        if (channelFunction === null || channelFunction === undefined) {
+            Echo("[ABE]   ERROR: GetChannelFunction returned NIL");
+            continue;
+        }
+
+        Echo("[ABE]   CHANNEL FUNCTION DUMP:");
+        try {
+            channelFunction.Dump();
+        }
+        catch (err) {
+            Echo("[ABE]   ChannelFunction Dump() failed");
+        }
+
+        Echo("[ABE]   CHANNEL FUNCTION CHILDREN:");
+        try {
+            const functionChildren = channelFunction.Children();
+            if (functionChildren === null || functionChildren === undefined) {
+                Echo("[ABE]     Children() = NIL");
+            }
+            else {
+                let childCount = 0;
+                for (const childKey in functionChildren) {
+                    const child = functionChildren[childKey];
+                    if (child === null || child === undefined) continue;
+                    childCount++;
+                    Echo("[ABE]     CHILD #" + String(childKey));
+                    try {
+                        child.Dump();
+                    }
+                    catch (err) {
+                        Echo("[ABE]       child Dump() failed");
+                    }
+                }
+                Echo("[ABE]     CHILD COUNT=" + String(childCount));
             }
         }
         catch (err) {
-            Echo("[ABE]   UIChannel Dump() failed");
-        }
-
-        try {
-            Echo("[ABE]   INDEX=" + String(channel.INDEX));
-        }
-        catch (err) {
-            // ignore
-        }
-        try {
-            Echo("[ABE]   ATTRIBUTE=" + String(channel.ATTRIBUTE));
-        }
-        catch (err) {
-            // ignore
-        }
-        try {
-            Echo("[ABE]   SUBATTRIBUTE=" + String(channel.SUBATTRIBUTE));
-        }
-        catch (err) {
-            // ignore
-        }
-        try {
-            Echo("[ABE]   NAME=" + String(channel.NAME));
-        }
-        catch (err) {
-            // ignore
-        }
-        try {
-            Echo("[ABE]   CHANNELSET=" + String(channel.CHANNELSET));
-        }
-        catch (err) {
-            // ignore
+            Echo("[ABE]     Children() failed");
         }
     }
 
     Echo("[ABE] ---------------------------------------");
-    Echo("[ABE] UI CHANNEL COUNT=" + String(channelCount));
-    Echo("[ABE] GOBO CHANNEL DEBUG COMPLETE");
+    Echo("[ABE] GOBO CHANNEL FUNCTION DEBUG COMPLETE");
+    Echo("[ABE] INSPECTED GOBO CHANNELS=" + String(inspected));
     Echo("[ABE] =======================================");
 }
 
-/**
- * Execution is kept separate and is intentionally not used by debug 7.
- * It will only be enabled after the exact generated content is verified.
- */
 export function ExecuteGoboPresetBuild(
     fixture: ABEFixture,
 ): number {
