@@ -1,6 +1,11 @@
 import { ABEFixture } from "../Fixtures/Types";
 import { ABEZone } from "../Core/Zones";
-import { GROUP_ROLE_MASTER, GetZoneGroupNumber } from "../Groups/Numbers";
+import {
+    GROUP_ROLE_MASTER,
+    GROUP_ROLE_FIX_ODD,
+    GROUP_ROLE_FIX_EVEN,
+    GetZoneGroupNumber,
+} from "../Groups/Numbers";
 import { ABEPresetDefinition, ABEFixtureValueCommand, ABEPresetCaptureStep } from "./Types";
 import { ABECalibratedPosition, ABEPositionCalibration, ResolveCalibratedPosition } from "./PositionCalibration";
 import { ABEResolvedPosition } from "./PositionResolver";
@@ -47,8 +52,26 @@ function BuildFixtureSelection(fixtures: ABEFixture[]): string {
     return result;
 }
 
-function GetMasterSelection(zone: ABEZone): string {
-    return "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_MASTER));
+function IsMultiInstanceSelection(fixtures: ABEFixture[]): boolean {
+    for (let i = 0; i < fixtures.length; i++) {
+        if (fixtures[i].profile.multiInstance) return true;
+    }
+    return false;
+}
+
+/**
+ * Position programming must select physical fixture heads, never pixel
+ * instances. Multi-instance zones use the dedicated FIX ODD/FIX EVEN groups;
+ * normal fixtures continue to use MASTER.
+ */
+function GetPositionSelection(fixtures: ABEFixture[]): string {
+    if (fixtures.length === 0) return "";
+    if (IsMultiInstanceSelection(fixtures)) {
+        const zone = fixtures[0].zone;
+        return "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_FIX_ODD)) +
+            " + Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_FIX_EVEN));
+    }
+    return "Group " + String(GetZoneGroupNumber(fixtures[0].zone, GROUP_ROLE_MASTER));
 }
 
 export function GetPositionTargets(): ABEPositionTarget[] { return [
@@ -79,11 +102,11 @@ export function GetPositionTargets(): ABEPositionTarget[] { return [
 export function BuildPositionPlan(fixture: ABEFixture, definitions: ABEPresetDefinition[]): ABEPositionPlan { return { fixture, targets: GetPositionTargets(), definitions }; }
 
 export function BuildCalibratedPositionCommand(fixture: ABEFixture, position: ABECalibratedPosition): ABEPositionPresetCommand {
-    return { fixtureSelection: GetMasterSelection(fixture.zone), valueCommand: 'Attribute "Pan" At ' + FormatNumber(position.pan) + '; Attribute "Tilt" At ' + FormatNumber(position.tilt), storeCommand: "" };
+    return { fixtureSelection: GetPositionSelection([fixture]), valueCommand: 'Attribute "Pan" At ' + FormatNumber(position.pan) + '; Attribute "Tilt" At ' + FormatNumber(position.tilt), storeCommand: "" };
 }
 
 export function BuildPositionPresetCommand(fixture: ABEFixture, definition: ABEPresetDefinition, presetNumber: number): ABEPositionPresetCommand {
-    return { fixtureSelection: GetMasterSelection(fixture.zone), valueCommand: "", storeCommand: "Store Preset 2." + String(presetNumber) + ' "' + EscapeCommandString(definition.name) + '" /Overwrite /NoConfirmation' };
+    return { fixtureSelection: GetPositionSelection([fixture]), valueCommand: "", storeCommand: "Store Preset 2." + String(presetNumber) + ' "' + EscapeCommandString(definition.name) + '" /Overwrite /NoConfirmation' };
 }
 
 export function BuildPositionCaptureStep(fixture: ABEFixture, definition: ABEPresetDefinition, presetNumber: number): ABEPositionCaptureStep {
@@ -97,11 +120,6 @@ function GetStraightPresetNumber(key: string): number {
     return PRESET_POSITION_STRAIGHT_MID;
 }
 
-/**
- * Build a position from the existing zone MASTER group.
- * MASTER is the fixture-level source of truth and contains only physical
- * fixture heads, so position capture never selects pixel/subfixture addresses.
- */
 export function BuildReferencePositionCaptureStep(
     fixtures: ABEFixture[],
     definition: ABEPresetDefinition,
@@ -121,7 +139,7 @@ export function BuildReferencePositionCaptureStep(
         };
     }
 
-    const selection = GetMasterSelection(fixtures[0].zone);
+    const selection = GetPositionSelection(fixtures);
     const straightPreset = GetStraightPresetNumber(definition.key);
     let valueCommand = "";
 
