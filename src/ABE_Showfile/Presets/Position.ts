@@ -130,7 +130,7 @@ export function BuildReferencePositionCaptureStep(
         valueCommand = "At Preset 2." + String(straightPreset) + "; Attribute \"Pan\" At Absolute Physical (Max Pan) Thru (Min Pan)";
     }
     else if (definition.key.indexOf("FAN_3_") === 0) {
-        valueCommand = "At Preset 2." + String(straightPreset) + "; Attribute \"Pan\" At Absolute Physical (Max Pan) Thru (Min Pan)" + "; Grid \"Rotate\" \"Right\"" + "; Attribute \"Tilt\" At Preset 2." + String(straightPreset);
+        valueCommand = "At Preset 2." + String(straightPreset) + "; Set Selection MAtricks \"XWings\" 3; Attribute \"Pan\" At Absolute Physical (Max Pan) Thru (Min Pan); Reset Selection MAtricks; Attribute \"Tilt\" At Preset 2." + String(straightPreset);
     }
 
     return {
