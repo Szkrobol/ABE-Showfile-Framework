@@ -66,8 +66,7 @@ export function ReportGoboPresetPlan(
  *
  * IMPORTANT: Dump is an Object API function. With TypeScriptToLua we call the
  * object function explicitly with the handle as its first argument. This is
- * equivalent to MA3's documented `channelFunction:Dump()` call and avoids
- * relying on a missing global TypeScript declaration for `Dump()`.
+ * equivalent to MA3's documented `channelFunction:Dump()` call.
  */
 export function DebugGoboChannelSets(): void {
     const context = GetPatchContext();
@@ -134,76 +133,77 @@ export function DebugGoboChannelSets(): void {
 
         if (uiIndex === null) {
             Echo("[ABE]   ERROR: invalid UI channel index");
-            continue;
-        }
-
-        let attributeIndex: any = null;
-        try {
-            attributeIndex = GetAttributeIndex(subattribute);
-        }
-        catch (err) {
-            attributeIndex = null;
-        }
-
-        Echo("[ABE]   ATTRIBUTE INDEX=" + String(attributeIndex));
-        if (attributeIndex === null || attributeIndex === undefined) {
-            Echo("[ABE]   ERROR: GetAttributeIndex failed");
-            continue;
-        }
-
-        let functionIndex: any = null;
-        try {
-            functionIndex = GetChannelFunctionIndex(uiIndex, attributeIndex);
-        }
-        catch (err) {
-            functionIndex = null;
-        }
-
-        Echo("[ABE]   CHANNEL FUNCTION INDEX=" + String(functionIndex));
-
-        let channelFunction: any = null;
-        try {
-            channelFunction = GetChannelFunction(uiIndex, attributeIndex);
-        }
-        catch (err) {
-            channelFunction = null;
-        }
-
-        if (channelFunction === null || channelFunction === undefined) {
-            Echo("[ABE]   ERROR: GetChannelFunction returned NIL");
-            continue;
-        }
-
-        Echo("[ABE]   CHANNEL FUNCTION DUMP:");
-        try {
-            channelFunction.Dump(channelFunction);
-        }
-        catch (err) {
-            Echo("[ABE]   Dump(channelFunction) failed: " + String(err));
-        }
-
-        Echo("[ABE]   CHANNEL SET CHILDREN:");
-        let channelSets: any[] = [];
-        try {
-            channelSets = GetObjectChildren(channelFunction);
-        }
-        catch (err) {
-            Echo("[ABE]     GetObjectChildren(ChannelFunction) failed: " + String(err));
-            continue;
-        }
-
-        Echo("[ABE]     COUNT=" + String(channelSets.length));
-
-        for (let setIndex = 0; setIndex < channelSets.length; setIndex++) {
-            const channelSet: any = channelSets[setIndex];
-            if (channelSet === null || channelSet === undefined) continue;
-
-            Echo("[ABE]     CHANNEL SET #" + String(setIndex + 1));
+        } else {
+            let attributeIndex: any = null;
             try {
-                channelSet.Dump(channelSet);
+                attributeIndex = GetAttributeIndex(subattribute);
             }
             catch (err) {
-                Echo("[ABE]       Dump(ChannelSet) failed: " + String(err));
+                attributeIndex = null;
+            }
+
+            Echo("[ABE]   ATTRIBUTE INDEX=" + String(attributeIndex));
+
+            if (attributeIndex === null || attributeIndex === undefined) {
+                Echo("[ABE]   ERROR: GetAttributeIndex failed");
+            } else {
+                let functionIndex: any = null;
+                try {
+                    functionIndex = GetChannelFunctionIndex(uiIndex, attributeIndex);
+                }
+                catch (err) {
+                    functionIndex = null;
+                }
+
+                Echo("[ABE]   CHANNEL FUNCTION INDEX=" + String(functionIndex));
+
+                let channelFunction: any = null;
+                try {
+                    channelFunction = GetChannelFunction(uiIndex, attributeIndex);
+                }
+                catch (err) {
+                    channelFunction = null;
+                }
+
+                if (channelFunction === null || channelFunction === undefined) {
+                    Echo("[ABE]   ERROR: GetChannelFunction returned NIL");
+                } else {
+                    Echo("[ABE]   CHANNEL FUNCTION DUMP:");
+                    try {
+                        channelFunction.Dump(channelFunction);
+                    }
+                    catch (err) {
+                        Echo("[ABE]   Dump(channelFunction) failed: " + String(err));
+                    }
+
+                    Echo("[ABE]   CHANNEL SET CHILDREN:");
+                    let channelSets: any[] = [];
+                    let childrenOk = true;
+                    try {
+                        channelSets = GetObjectChildren(channelFunction);
+                    }
+                    catch (err) {
+                        childrenOk = false;
+                        Echo("[ABE]     GetObjectChildren(ChannelFunction) failed: " + String(err));
+                    }
+
+                    if (childrenOk) {
+                        Echo("[ABE]     COUNT=" + String(channelSets.length));
+
+                        for (let setIndex = 0; setIndex < channelSets.length; setIndex++) {
+                            const channelSet: any = channelSets[setIndex];
+                            if (channelSet !== null && channelSet !== undefined) {
+                                Echo("[ABE]     CHANNEL SET #" + String(setIndex + 1));
+                                try {
+                                    channelSet.Dump(channelSet);
+                                }
+                                catch (err) {
+                                    Echo("[ABE]       Dump(ChannelSet) failed: " + String(err));
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
