@@ -176,11 +176,35 @@ export function DebugGoboChannelSets(): void {
 
         Echo("[ABE]   CHANNEL FUNCTION DUMP:");
         try {
-            const dumpResult: any = channelFunction.Dump(channelFunction);
-            Echo(String(dumpResult));
+            channelFunction.Dump(channelFunction);
         }
         catch (err) {
             Echo("[ABE]   Dump(channelFunction) failed: " + String(err));
+        }
+
+        Echo("[ABE]   CHANNEL SET CHILDREN:");
+        let channelSets: any[] = [];
+        try {
+            channelSets = GetObjectChildren(channelFunction);
+        }
+        catch (err) {
+            Echo("[ABE]     GetObjectChildren(ChannelFunction) failed: " + String(err));
+            continue;
+        }
+
+        Echo("[ABE]     COUNT=" + String(channelSets.length));
+
+        for (let setIndex = 0; setIndex < channelSets.length; setIndex++) {
+            const channelSet: any = channelSets[setIndex];
+            if (channelSet === null || channelSet === undefined) continue;
+
+            Echo("[ABE]     CHANNEL SET #" + String(setIndex + 1));
+            try {
+                channelSet.Dump(channelSet);
+            }
+            catch (err) {
+                Echo("[ABE]       Dump(ChannelSet) failed: " + String(err));
+            }
         }
     }
 
