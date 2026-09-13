@@ -4,7 +4,7 @@ import { ABEDiscoveredPatch, ABEDiscoveredZone } from "../Fixtures/Discovery";
 import { ABEGroup, ABEGroupRole } from "./Types";
 import {
     GROUP_ROLE_ALL, GROUP_ROLE_GRID, GROUP_ROLE_LINEAR, GROUP_ROLE_MASTER,
-    GROUP_ROLE_ODD, GROUP_ROLE_EVEN, GetZoneGroupNumber,
+    GROUP_ROLE_ODD, GROUP_ROLE_EVEN, GROUP_ROLE_FIX_ODD, GROUP_ROLE_FIX_EVEN, GetZoneGroupNumber,
     GetDomainGroupNumber, GetDomainOddEvenGroupNumber,
 } from "./Numbers";
 import { IsGroupEnabled, ResolveGroupName } from "./Config";
@@ -190,6 +190,14 @@ function GetOddEvenAddresses(fixtures: ABEFixture[], odd: boolean): string[] {
     return addresses;
 }
 
+function GetFixOddEvenFixtures(fixtures: ABEFixture[], odd: boolean): ABEFixture[] {
+    const result: ABEFixture[] = [];
+    for (let i = 0; i < fixtures.length; i++) {
+        if ((i % 2 === 0) === odd) result.push(fixtures[i]);
+    }
+    return result;
+}
+
 function GetDomainOddEvenAddresses(fixtures: ABEFixture[], key: string, odd: boolean): string[] {
     const addresses: string[] = [];
     let order = 0;
@@ -245,6 +253,22 @@ function BuildOddEvenGroups(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[
     const even = CreateGroupModel(zone, GetZoneGroupNumber(zone, GROUP_ROLE_EVEN), zone.name + " EVEN", fixtures, "EVEN");
     groups.push(even);
     StoreGroup(even, GetAddressSelection(GetOddEvenAddresses(fixtures, false)));
+}
+
+function BuildFixOddEvenGroups(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[]): void {
+    const zone = discoveredZone.zone;
+    const fixtures = discoveredZone.fixtures;
+    if (fixtures.length === 0) return;
+
+    const oddFixtures = GetFixOddEvenFixtures(fixtures, true);
+    const odd = CreateGroupModel(zone, GetZoneGroupNumber(zone, GROUP_ROLE_FIX_ODD), zone.name + " FIX ODD", oddFixtures, "FIX_ODD");
+    groups.push(odd);
+    StoreGroup(odd, GetMainFixtureSelection(oddFixtures));
+
+    const evenFixtures = GetFixOddEvenFixtures(fixtures, false);
+    const even = CreateGroupModel(zone, GetZoneGroupNumber(zone, GROUP_ROLE_FIX_EVEN), zone.name + " FIX EVEN", evenFixtures, "FIX_EVEN");
+    groups.push(even);
+    StoreGroup(even, GetMainFixtureSelection(evenFixtures));
 }
 
 function BuildEffectGroup(discoveredZone: ABEDiscoveredZone, groups: ABEGroup[], role: ABEGroupRole, offset: number, suffix: string): void {
@@ -343,6 +367,7 @@ export function BuildGroups(discovery: ABEDiscoveredPatch): ABEGroup[] {
             BuildEffectGroup(discoveredZone, groups, "LINEAR", GROUP_ROLE_LINEAR, "LINEAR");
         }
         BuildOddEvenGroups(discoveredZone, groups);
+        BuildFixOddEvenGroups(discoveredZone, groups);
         BuildMasterGroup(discoveredZone, groups);
     }
     Echo("[ABE] ================================");
