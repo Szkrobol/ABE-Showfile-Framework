@@ -3,7 +3,7 @@ import { SetupConfigCallbacks } from "./Core/ConfigUI";
 import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI";
 import { BuildGroups } from "./Groups/Manager";
 import { BuildDimmerCapturePlan } from "./Presets/Dimmer";
-import { BuildGoboPresetPlan, ReportGoboPresetPlan } from "./Presets/Gobo";
+import { BuildGoboPresetPlan, ReportGoboPresetPlan, DebugGoboChannelSets } from "./Presets/Gobo";
 import { GetPositionDefinitions } from "./Presets/Definitions";
 import { BuildReferencePositionCaptureStep } from "./Presets/Position";
 import { GetGlobalPositionPresetNumber } from "./Presets/Numbers";
@@ -177,6 +177,7 @@ function Main(displayHandle: any, args: any): void {
     if (dbg === "5") { TestPositionMacroBuild(discovery); return; }
     if (dbg === "6") { TestPositionMacroBuild(discovery); return; }
     if (dbg === "7") { TestGoboPresetBuild(discovery); return; }
+    if (dbg === "8") { DebugGoboChannelSets(); return; }
 
     Echo("[ABE] UI component context is not available from direct ComponentLua entrypoint.");
     Echo("[ABE] Group Config UI is temporarily disabled until component context is wired correctly.");
