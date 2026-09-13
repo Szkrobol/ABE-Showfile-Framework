@@ -3,6 +3,7 @@ import { SetupConfigCallbacks } from "./Core/ConfigUI";
 import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI";
 import { BuildGroups } from "./Groups/Manager";
 import { BuildDimmerCapturePlan } from "./Presets/Dimmer";
+import { BuildGoboPresetPlan, ExecuteGoboPresetBuild } from "./Presets/Gobo";
 import { GetPositionDefinitions } from "./Presets/Definitions";
 import { BuildReferencePositionCaptureStep } from "./Presets/Position";
 import { GetGlobalPositionPresetNumber } from "./Presets/Numbers";
@@ -35,6 +36,35 @@ function TestDimmerPresetBuild(discovery: ABEDiscoveredPatch): void {
             Echo("[ABE]   STORE: " + steps[i].storeCommand);
         }
     }
+}
+
+function TestGoboPresetBuild(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] GOBO PRESET BUILD TEST");
+    Echo("[ABE] SOURCE: FIXTURE-DEFINED CHANNEL SETS");
+    Echo("[ABE] =======================================");
+
+    let executed = 0;
+
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.fixtures.length === 0) continue;
+
+        const fixture = zone.fixtures[0];
+        const plan = BuildGoboPresetPlan(fixture);
+
+        if (plan.length === 0) {
+            Echo("[ABE] " + zone.zone.key + " -> NO GOBO CAPABILITY");
+            continue;
+        }
+
+        Echo("[ABE] " + zone.zone.key + " -> " + fixture.name);
+        Echo("[ABE]   AUTO-CREATE: " + plan[0].command);
+        executed += ExecuteGoboPresetBuild(fixture);
+    }
+
+    Cmd("ClearAll");
+    Echo("[ABE] GOBO PRESET BUILD COMPLETE -> commands=" + String(executed));
 }
 
 function TestGlobalPositionBuildPlan(discovery: ABEDiscoveredPatch): void {
@@ -150,6 +180,7 @@ function Main(displayHandle: any, args: any): void {
     if (dbg === "4") { TestDerivedGlobalPositionBuildExecute(discovery); return; }
     if (dbg === "5") { TestPositionMacroBuild(discovery); return; }
     if (dbg === "6") { TestPositionMacroBuild(discovery); return; }
+    if (dbg === "7") { TestGoboPresetBuild(discovery); return; }
 
     Echo("[ABE] UI component context is not available from direct ComponentLua entrypoint.");
     Echo("[ABE] Group Config UI is temporarily disabled until component context is wired correctly.");
