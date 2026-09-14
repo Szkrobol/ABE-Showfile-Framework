@@ -3260,7 +3260,10 @@ function ____exports.CreateEmptyCapabilities()
         gobo2 = false,
         prism = false,
         frost = false,
-        strobe = false
+        strobe = false,
+        zoomAttribute = nil,
+        frostAttribute = nil,
+        prismAttribute = nil
     }
 end
 function ____exports.MergeCapabilities(target, source)
@@ -3275,7 +3278,10 @@ function ____exports.MergeCapabilities(target, source)
         gobo2 = target.gobo2 or source.gobo2,
         prism = target.prism or source.prism,
         frost = target.frost or source.frost,
-        strobe = target.strobe or source.strobe
+        strobe = target.strobe or source.strobe,
+        zoomAttribute = target.zoomAttribute ~= nil and target.zoomAttribute or source.zoomAttribute,
+        frostAttribute = target.frostAttribute ~= nil and target.frostAttribute or source.frostAttribute,
+        prismAttribute = target.prismAttribute ~= nil and target.prismAttribute or source.prismAttribute
     }
 end
 return ____exports
@@ -3319,6 +3325,9 @@ function ____exports.ApplyAttributeName(caps, name)
     end
     if ContainsAttribute(name, {"zoom"}) then
         caps.zoom = true
+        if caps.zoomAttribute == nil then
+            caps.zoomAttribute = name
+        end
         return
     end
     if ContainsAttribute(name, {"focus"}) then
@@ -3335,10 +3344,16 @@ function ____exports.ApplyAttributeName(caps, name)
     end
     if ContainsAttribute(name, {"prism"}) then
         caps.prism = true
+        if caps.prismAttribute == nil then
+            caps.prismAttribute = name
+        end
         return
     end
     if ContainsAttribute(name, {"frost"}) then
         caps.frost = true
+        if caps.frostAttribute == nil then
+            caps.frostAttribute = name
+        end
         return
     end
     if ContainsAttribute(name, {"shutter", "strobe", "stro"}) then
@@ -3384,15 +3399,14 @@ local function DetectFromChannels(channels, caps)
         local i = 0
         while i < #channels do
             do
-                local channel = channels[i + 1]
-                local name = GetUIChannelAttributeName(channel)
+                local name = GetUIChannelAttributeName(channels[i + 1])
                 if name == nil then
-                    goto __continue27
+                    goto __continue30
                 end
                 checked = checked + 1
                 ____exports.ApplyAttributeName(caps, name)
             end
-            ::__continue27::
+            ::__continue30::
             i = i + 1
         end
     end
@@ -3405,21 +3419,17 @@ function ____exports.DetectCapabilities(fixture)
     end
     local channels = {}
     do
-        local function ____catch(err)
-            channels = {}
-        end
-        local ____try, ____hasReturned = pcall(function()
+        pcall(function()
             local returned = GetUIChannels(fixture, true)
             if __TS__ArrayIsArray(returned) then
                 channels = returned
             end
         end)
-        if not ____try then
-            ____catch(____hasReturned)
-        end
     end
-    local checked = DetectFromChannels(channels, caps)
-    return {caps = caps, channels = checked}
+    return {
+        caps = caps,
+        channels = DetectFromChannels(channels, caps)
+    }
 end
 return ____exports
  end,
@@ -4349,16 +4359,28 @@ local function EscapeCommandString(value)
     end
     return result
 end
-local function GetFixtureNumbersFromZone(zone, requested)
+local function GetMasterGroupForZone(groups, zoneId)
+    do
+        local i = 0
+        while i < #groups do
+            if groups[i + 1].zone.id == zoneId and groups[i + 1].role == "MASTER" then
+                return groups[i + 1]
+            end
+            i = i + 1
+        end
+    end
+    return nil
+end
+local function GetMasterFixtures(master, requested)
     local result = {}
     do
         local i = 0
         while i < #requested do
             do
                 local f = 0
-                while f < #zone.fixtures do
-                    if zone.fixtures[f + 1].number == requested[i + 1] then
-                        result[#result + 1] = zone.fixtures[f + 1]
+                while f < #master.fixtures do
+                    if master.fixtures[f + 1].number == requested[i + 1] then
+                        result[#result + 1] = master.fixtures[f + 1]
                         break
                     end
                     f = f + 1
@@ -4407,38 +4429,42 @@ local function StorePositionGroup(zone, entry, fixtures)
     Cmd("ClearAll")
     return group
 end
-function ____exports.BuildPositionGroups(discovery, entries)
-    local groups = {}
+function ____exports.BuildPositionGroups(discovery, entries, groups)
+    local result = {}
     do
         local z = 0
         while z < #discovery.zones do
-            local discoveredZone = discovery.zones[z + 1]
-            local zoneEntries = {}
             do
-                local i = 0
-                while i < #entries do
-                    if entries[i + 1].zoneId == discoveredZone.zone.id then
-                        zoneEntries[#zoneEntries + 1] = entries[i + 1]
+                local discoveredZone = discovery.zones[z + 1]
+                local master = GetMasterGroupForZone(groups, discoveredZone.zone.id)
+                if master == nil then
+                    Echo("[ABE] POSITION GROUPS -> missing MASTER for " .. discoveredZone.zone.key)
+                    goto __continue27
+                end
+                do
+                    local i = 0
+                    while i < #entries do
+                        do
+                            local entry = entries[i + 1]
+                            if entry.zoneId ~= discoveredZone.zone.id then
+                                goto __continue30
+                            end
+                            local fixtures = GetMasterFixtures(master, entry.fixtureNumbers)
+                            local group = StorePositionGroup(discoveredZone.zone, entry, fixtures)
+                            if group ~= nil then
+                                result[#result + 1] = group
+                            end
+                        end
+                        ::__continue30::
+                        i = i + 1
                     end
-                    i = i + 1
                 end
             end
-            do
-                local i = 0
-                while i < #zoneEntries do
-                    local entry = zoneEntries[i + 1]
-                    local fixtures = GetFixtureNumbersFromZone(discoveredZone, entry.fixtureNumbers)
-                    local group = StorePositionGroup(discoveredZone.zone, entry, fixtures)
-                    if group ~= nil then
-                        groups[#groups + 1] = group
-                    end
-                    i = i + 1
-                end
-            end
+            ::__continue27::
             z = z + 1
         end
     end
-    return groups
+    return result
 end
 function ____exports.GetPositionGroupsForZone(entries, zoneId)
     local result = {}
@@ -5047,6 +5073,8 @@ local GROUP_ROLE_LINEAR = ____Numbers.GROUP_ROLE_LINEAR
 local GROUP_ROLE_MASTER = ____Numbers.GROUP_ROLE_MASTER
 local GROUP_ROLE_ODD = ____Numbers.GROUP_ROLE_ODD
 local GROUP_ROLE_EVEN = ____Numbers.GROUP_ROLE_EVEN
+local GROUP_ROLE_FIX_ODD = ____Numbers.GROUP_ROLE_FIX_ODD
+local GROUP_ROLE_FIX_EVEN = ____Numbers.GROUP_ROLE_FIX_EVEN
 local GetZoneGroupNumber = ____Numbers.GetZoneGroupNumber
 local GetDomainGroupNumber = ____Numbers.GetDomainGroupNumber
 local GetDomainOddEvenGroupNumber = ____Numbers.GetDomainOddEvenGroupNumber
@@ -5345,6 +5373,19 @@ local function GetOddEvenAddresses(fixtures, odd)
     end
     return addresses
 end
+local function GetFixOddEvenFixtures(fixtures, odd)
+    local result = {}
+    do
+        local i = 0
+        while i < #fixtures do
+            if i % 2 == 0 == odd then
+                result[#result + 1] = fixtures[i + 1]
+            end
+            i = i + 1
+        end
+    end
+    return result
+end
 local function GetDomainOddEvenAddresses(fixtures, key, odd)
     local addresses = {}
     local order = 0
@@ -5464,6 +5505,39 @@ local function BuildOddEvenGroups(discoveredZone, groups)
         GetAddressSelection(GetOddEvenAddresses(fixtures, false))
     )
 end
+local function BuildFixOddEvenGroups(discoveredZone, groups)
+    local zone = discoveredZone.zone
+    local fixtures = discoveredZone.fixtures
+    if #fixtures == 0 then
+        return
+    end
+    local oddFixtures = GetFixOddEvenFixtures(fixtures, true)
+    local odd = CreateGroupModel(
+        zone,
+        GetZoneGroupNumber(zone, GROUP_ROLE_FIX_ODD),
+        zone.name .. " FIX ODD",
+        oddFixtures,
+        "FIX_ODD"
+    )
+    groups[#groups + 1] = odd
+    StoreGroup(
+        odd,
+        GetMainFixtureSelection(oddFixtures)
+    )
+    local evenFixtures = GetFixOddEvenFixtures(fixtures, false)
+    local even = CreateGroupModel(
+        zone,
+        GetZoneGroupNumber(zone, GROUP_ROLE_FIX_EVEN),
+        zone.name .. " FIX EVEN",
+        evenFixtures,
+        "FIX_EVEN"
+    )
+    groups[#groups + 1] = even
+    StoreGroup(
+        even,
+        GetMainFixtureSelection(evenFixtures)
+    )
+end
 local function BuildEffectGroup(discoveredZone, groups, role, offset, suffix)
     local zone = discoveredZone.zone
     local fixtures = discoveredZone.fixtures
@@ -5549,7 +5623,7 @@ local function BuildDomainGroups(discoveredZone, groups)
                     end
                 end
                 if #domainFixtures == 0 then
-                    goto __continue119
+                    goto __continue125
                 end
                 local masterNumber = GetDomainGroupNumber(zone, d, GROUP_ROLE_MASTER - GROUP_ROLE_MASTER)
                 local gridNumber = GetDomainGroupNumber(zone, d, GROUP_ROLE_GRID - GROUP_ROLE_ALL)
@@ -5624,7 +5698,7 @@ local function BuildDomainGroups(discoveredZone, groups)
                     GetAddressSelection(GetDomainOddEvenAddresses(domainFixtures, key, false))
                 )
             end
-            ::__continue119::
+            ::__continue125::
             d = d + 1
         end
     end
@@ -5668,6 +5742,7 @@ function ____exports.BuildGroups(discovery)
                 )
             end
             BuildOddEvenGroups(discoveredZone, groups)
+            BuildFixOddEvenGroups(discoveredZone, groups)
             BuildMasterGroup(discoveredZone, groups)
             i = i + 1
         end
@@ -5685,16 +5760,32 @@ return ____exports
  end,
 ["ABE_Showfile.Presets.Numbers"] = function(...) 
 local ____exports = {}
-____exports.PRESET_POSITION_DOWN = 0
-____exports.PRESET_POSITION_MID = 1
-____exports.PRESET_POSITION_UP = 2
-____exports.PRESET_POSITION_FAN_IN = 3
-____exports.PRESET_POSITION_FAN_OUT = 4
-____exports.PRESET_POSITION_CENTER = 5
-____exports.PRESET_POSITION_X = 6
-____exports.PRESET_POSITION_FAN_3 = 7
-____exports.PRESET_POSITION_SOLO_1 = 8
-____exports.PRESET_POSITION_SOLO_2 = 9
+____exports.PRESET_POSITION_STRAIGHT_LOW = 1
+____exports.PRESET_POSITION_STRAIGHT_MID = 2
+____exports.PRESET_POSITION_STRAIGHT_UP = 3
+____exports.PRESET_POSITION_FAN_IN_LOW = 4
+____exports.PRESET_POSITION_FAN_IN_MID = 5
+____exports.PRESET_POSITION_FAN_IN_HIGH = 6
+____exports.PRESET_POSITION_FAN_OUT_LOW = 7
+____exports.PRESET_POSITION_FAN_OUT_MID = 8
+____exports.PRESET_POSITION_FAN_OUT_HIGH = 9
+____exports.PRESET_POSITION_CENTER_LOW = 10
+____exports.PRESET_POSITION_CENTER_MID = 11
+____exports.PRESET_POSITION_CENTER_HIGH = 12
+____exports.PRESET_POSITION_X_LOW = 13
+____exports.PRESET_POSITION_X_MID = 14
+____exports.PRESET_POSITION_X_HIGH = 15
+____exports.PRESET_POSITION_FAN_3_LOW = 16
+____exports.PRESET_POSITION_FAN_3_MID = 17
+____exports.PRESET_POSITION_FAN_3_HIGH = 18
+____exports.PRESET_POSITION_BACKLIGHT = 19
+____exports.PRESET_POSITION_BACKLIGHT_2 = 20
+____exports.PRESET_POSITION_SPECIAL_1 = 21
+____exports.PRESET_POSITION_SPECIAL_2 = 22
+____exports.PRESET_POSITION_CALIBRATION_LOW = ____exports.PRESET_POSITION_STRAIGHT_LOW
+____exports.PRESET_POSITION_CALIBRATION_MID = ____exports.PRESET_POSITION_STRAIGHT_MID
+____exports.PRESET_POSITION_CALIBRATION_HIGH = ____exports.PRESET_POSITION_STRAIGHT_UP
+____exports.PRESET_POSITION_CALIBRATION_CENTER = ____exports.PRESET_POSITION_CENTER_MID
 ____exports.PRESET_DIMMER_0 = 10
 ____exports.PRESET_DIMMER_10 = 11
 ____exports.PRESET_DIMMER_20 = 12
@@ -5706,8 +5797,24 @@ ____exports.PRESET_DIMMER_70 = 17
 ____exports.PRESET_DIMMER_80 = 18
 ____exports.PRESET_DIMMER_90 = 19
 ____exports.PRESET_DIMMER_100 = 20
+____exports.PRESET_GOBO_START_OFFSET = 0
+____exports.PRESET_BEAM_ZOOM_NARROW = 100
+____exports.PRESET_BEAM_ZOOM_MID = 101
+____exports.PRESET_BEAM_ZOOM_WIDE = 102
+____exports.PRESET_BEAM_FROST_OPEN = 103
+____exports.PRESET_BEAM_FROST_FULL = 104
+____exports.PRESET_BEAM_PRISM_OFF = 105
+____exports.PRESET_BEAM_PRISM_ON = 106
+____exports.PRESET_POSITION_TEMP_START = 900
+____exports.PRESET_POSITION_TEMP_END = 903
 function ____exports.GetZonePresetNumber(zone, offset)
     return zone.start + offset
+end
+function ____exports.GetGlobalPositionPresetNumber(offset)
+    return offset
+end
+function ____exports.GetGoboPresetStart(zone)
+    return ____exports.GetZonePresetNumber(zone, ____exports.PRESET_GOBO_START_OFFSET)
 end
 return ____exports
  end,
@@ -5790,13 +5897,846 @@ function ____exports.ReportDimmerCapturePlan(fixture)
 end
 return ____exports
  end,
+["ABE_Showfile.Presets.Beam"] = function(...) 
+local ____exports = {}
+local ____Numbers = require("ABE_Showfile.Presets.Numbers")
+local GetZonePresetNumber = ____Numbers.GetZonePresetNumber
+local PRESET_BEAM_ZOOM_NARROW = ____Numbers.PRESET_BEAM_ZOOM_NARROW
+local PRESET_BEAM_ZOOM_MID = ____Numbers.PRESET_BEAM_ZOOM_MID
+local PRESET_BEAM_ZOOM_WIDE = ____Numbers.PRESET_BEAM_ZOOM_WIDE
+local PRESET_BEAM_FROST_OPEN = ____Numbers.PRESET_BEAM_FROST_OPEN
+local PRESET_BEAM_FROST_FULL = ____Numbers.PRESET_BEAM_FROST_FULL
+local PRESET_BEAM_PRISM_OFF = ____Numbers.PRESET_BEAM_PRISM_OFF
+local PRESET_BEAM_PRISM_ON = ____Numbers.PRESET_BEAM_PRISM_ON
+local ____Numbers = require("ABE_Showfile.Groups.Numbers")
+local GetZoneGroupNumber = ____Numbers.GetZoneGroupNumber
+local GROUP_ROLE_MASTER = ____Numbers.GROUP_ROLE_MASTER
+local function GetDefinitions(fixture)
+    return {
+        {
+            key = "ZOOM_NARROW",
+            attribute = fixture.capabilities.zoomAttribute,
+            name = "BEAM ZOOM NARROW",
+            value = 0,
+            offset = PRESET_BEAM_ZOOM_NARROW
+        },
+        {
+            key = "ZOOM_MID",
+            attribute = fixture.capabilities.zoomAttribute,
+            name = "BEAM ZOOM MID",
+            value = 50,
+            offset = PRESET_BEAM_ZOOM_MID
+        },
+        {
+            key = "ZOOM_WIDE",
+            attribute = fixture.capabilities.zoomAttribute,
+            name = "BEAM ZOOM WIDE",
+            value = 100,
+            offset = PRESET_BEAM_ZOOM_WIDE
+        },
+        {
+            key = "FROST_OPEN",
+            attribute = fixture.capabilities.frostAttribute,
+            name = "BEAM FROST OPEN",
+            value = 0,
+            offset = PRESET_BEAM_FROST_OPEN
+        },
+        {
+            key = "FROST_FULL",
+            attribute = fixture.capabilities.frostAttribute,
+            name = "BEAM FROST FULL",
+            value = 100,
+            offset = PRESET_BEAM_FROST_FULL
+        },
+        {
+            key = "PRISM_OFF",
+            attribute = fixture.capabilities.prismAttribute,
+            name = "BEAM PRISM OFF",
+            value = 0,
+            offset = PRESET_BEAM_PRISM_OFF
+        },
+        {
+            key = "PRISM_ON",
+            attribute = fixture.capabilities.prismAttribute,
+            name = "BEAM PRISM ON",
+            value = 100,
+            offset = PRESET_BEAM_PRISM_ON
+        }
+    }
+end
+function ____exports.BuildBeamCapturePlan(fixture)
+    local result = {}
+    local masterGroup = GetZoneGroupNumber(fixture.zone, GROUP_ROLE_MASTER)
+    local definitions = GetDefinitions(fixture)
+    do
+        local i = 0
+        while i < #definitions do
+            do
+                local definition = definitions[i + 1]
+                if definition.attribute == nil or #definition.attribute == 0 then
+                    goto __continue5
+                end
+                local presetNumber = GetZonePresetNumber(fixture.zone, definition.offset)
+                result[#result + 1] = {
+                    key = definition.key,
+                    name = definition.name,
+                    selectionCommand = "ClearAll; Group " .. tostring(masterGroup),
+                    valueCommand = (("Attribute \"" .. definition.attribute) .. "\" At ") .. tostring(definition.value),
+                    storeCommand = ((("Store Preset 3." .. tostring(presetNumber)) .. " \"") .. definition.name) .. "\" /Overwrite /NoConfirmation",
+                    clearCommand = "ClearAll"
+                }
+            end
+            ::__continue5::
+            i = i + 1
+        end
+    end
+    return result
+end
+function ____exports.ReportBeamCapturePlan(fixture)
+    local steps = ____exports.BuildBeamCapturePlan(fixture)
+    Echo("[ABE] BEAM PRESET PLAN -> " .. fixture.name)
+    Echo("[ABE]   ZOOM ATTRIBUTE=" .. tostring(fixture.capabilities.zoomAttribute))
+    Echo("[ABE]   FROST ATTRIBUTE=" .. tostring(fixture.capabilities.frostAttribute))
+    Echo("[ABE]   PRISM ATTRIBUTE=" .. tostring(fixture.capabilities.prismAttribute))
+    Echo("[ABE]   STEPS=" .. tostring(#steps))
+    do
+        local i = 0
+        while i < #steps do
+            local step = steps[i + 1]
+            Echo("[ABE]   " .. step.name)
+            Echo("[ABE]     VALUE: " .. tostring(step.valueCommand))
+            Echo("[ABE]     STORE: " .. tostring(step.storeCommand))
+            i = i + 1
+        end
+    end
+end
+return ____exports
+ end,
+["ABE_Showfile.Presets.Gobo"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__StringSubstring = ____lualib.__TS__StringSubstring
+local __TS__Number = ____lualib.__TS__Number
+local __TS__NumberIsFinite = ____lualib.__TS__NumberIsFinite
+local ____exports = {}
+local ____Patch = require("ABE_Showfile.Fixtures.Patch")
+local GetPatchContext = ____Patch.GetPatchContext
+local GetPatchFixtures = ____Patch.GetPatchFixtures
+local FindGroupingFixture = ____Patch.FindGroupingFixture
+local GetObjectChildren = ____Patch.GetObjectChildren
+local GetPatchedFixtureNumber = ____Patch.GetPatchedFixtureNumber
+local GetPatchedFixtureName = ____Patch.GetPatchedFixtureName
+local ____Numbers = require("ABE_Showfile.Groups.Numbers")
+local GetZoneGroupNumber = ____Numbers.GetZoneGroupNumber
+local GROUP_ROLE_MASTER = ____Numbers.GROUP_ROLE_MASTER
+local ____Numbers = require("ABE_Showfile.Presets.Numbers")
+local GetGoboPresetStart = ____Numbers.GetGoboPresetStart
+____exports.ABE_GOBO_ROTATION_SLOTS = {
+    "STOP",
+    "SLOW",
+    "MID",
+    "FAST",
+    "SYMMETRICAL"
+}
+local function GetStringProperty(handle, property)
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local value = handle.Get(handle, property)
+            if value ~= nil and value ~= nil then
+                return true, tostring(value)
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return ""
+end
+local function GetNamedAddress(handle)
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local address = handle.ToAddr(handle, true)
+            if address ~= nil and address ~= nil then
+                return true, tostring(address)
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return ""
+end
+local function GetChannelSetName(handle, fallbackIndex)
+    local name = GetStringProperty(handle, "NAME")
+    if #name > 0 then
+        return name
+    end
+    local address = GetNamedAddress(handle)
+    if #address > 0 then
+        local slash = -1
+        do
+            local i = 0
+            while i < #address do
+                if __TS__StringSubstring(address, i, i + 1) == "/" then
+                    slash = i
+                end
+                i = i + 1
+            end
+        end
+        if slash >= 0 and slash + 1 < #address then
+            return __TS__StringSubstring(address, slash + 1)
+        end
+    end
+    return "#" .. tostring(fallbackIndex)
+end
+local function IsGoboAttribute(attribute)
+    return (string.find(attribute, "Gobo", nil, true) or 0) - 1 == 0 and (string.find(attribute, "Pos", nil, true) or 0) - 1 < 0
+end
+local function IsGoboRotationAttribute(attribute)
+    return (string.find(attribute, "Gobo", nil, true) or 0) - 1 == 0 and (string.find(attribute, "Pos", nil, true) or 0) - 1 >= 0
+end
+local function GetWheelSlotIndex(channelSet, fallbackIndex)
+    local raw = GetStringProperty(channelSet, "WHEELSLOTINDEX")
+    if #raw > 0 then
+        local value = __TS__Number(raw)
+        if __TS__NumberIsFinite(value) and value >= 0 then
+            return value
+        end
+    end
+    return fallbackIndex
+end
+local function GetDMXPercent(value)
+    if #value == 0 then
+        return 0
+    end
+    local number = __TS__Number(value)
+    if not __TS__NumberIsFinite(number) then
+        return 0
+    end
+    local percent = number / 16777215 * 100
+    if percent < 0 then
+        return 0
+    end
+    if percent > 100 then
+        return 100
+    end
+    return math.floor(percent * 10000 + 0.5) / 10000
+end
+local function GetChannelSetValuePercent(dmxFrom, dmxTo, isFirstChannelSet)
+    local from = __TS__Number(dmxFrom)
+    local to = __TS__Number(dmxTo)
+    if not __TS__NumberIsFinite(from) or not __TS__NumberIsFinite(to) then
+        return 0
+    end
+    if isFirstChannelSet and from == 0 then
+        return 0
+    end
+    local midpoint = (from + to) / 2
+    return math.floor(GetDMXPercent(tostring(midpoint)) * 100 + 0.5) / 100
+end
+local function BuildChannelSetPlanForFixture(fixtureHandle, fixtureNumber, fixtureName, presetStart)
+    local logicalGobos = {}
+    local rotations = {}
+    local channels = GetUIChannels(fixtureHandle, true)
+    if channels == nil or channels == nil then
+        return {
+            fixtureNumber = fixtureNumber,
+            fixtureName = fixtureName,
+            presetStart = presetStart,
+            logicalGobos = logicalGobos,
+            rotations = rotations
+        }
+    end
+    for key in pairs(channels) do
+        do
+            local channel = channels[key]
+            if channel == nil or channel == nil then
+                goto __continue30
+            end
+            local attribute = tostring(channel.SUBATTRIBUTE)
+            if not IsGoboAttribute(attribute) and not IsGoboRotationAttribute(attribute) then
+                goto __continue30
+            end
+            local rawIndex = channel.INDEX
+            if type(rawIndex) ~= "number" then
+                goto __continue30
+            end
+            local uiIndex = rawIndex - 1
+            local attributeIndex = nil
+            do
+                local function ____catch(err)
+                    attributeIndex = nil
+                end
+                local ____try, ____hasReturned = pcall(function()
+                    attributeIndex = GetAttributeIndex(attribute)
+                end)
+                if not ____try then
+                    ____catch(____hasReturned)
+                end
+            end
+            if attributeIndex == nil or attributeIndex == nil then
+                goto __continue30
+            end
+            local channelFunction = nil
+            do
+                local function ____catch(err)
+                    channelFunction = nil
+                end
+                local ____try, ____hasReturned = pcall(function()
+                    channelFunction = GetChannelFunction(uiIndex, attributeIndex)
+                end)
+                if not ____try then
+                    ____catch(____hasReturned)
+                end
+            end
+            if channelFunction == nil or channelFunction == nil then
+                goto __continue30
+            end
+            local channelSets = {}
+            do
+                local function ____catch(err)
+                    channelSets = {}
+                end
+                local ____try, ____hasReturned = pcall(function()
+                    channelSets = GetObjectChildren(channelFunction)
+                end)
+                if not ____try then
+                    ____catch(____hasReturned)
+                end
+            end
+            if IsGoboRotationAttribute(attribute) then
+                do
+                    local s = 0
+                    while s < #channelSets do
+                        do
+                            local channelSet = channelSets[s + 1]
+                            if channelSet == nil or channelSet == nil then
+                                goto __continue44
+                            end
+                            local dmxFrom = GetStringProperty(channelSet, "DMXFROM")
+                            local dmxTo = GetStringProperty(channelSet, "DMXTO")
+                            rotations[#rotations + 1] = {
+                                attribute = attribute,
+                                channelSetIndex = s + 1,
+                                name = GetChannelSetName(channelSet, s + 1),
+                                dmxFrom = dmxFrom,
+                                dmxTo = dmxTo,
+                                physicalFrom = GetStringProperty(channelSet, "PHYSICALFROM"),
+                                physicalTo = GetStringProperty(channelSet, "PHYSICALTO"),
+                                address = GetNamedAddress(channelSet),
+                                valuePercent = GetChannelSetValuePercent(dmxFrom, dmxTo, false)
+                            }
+                        end
+                        ::__continue44::
+                        s = s + 1
+                    end
+                end
+                goto __continue30
+            end
+            do
+                local s = 0
+                while s < #channelSets do
+                    do
+                        local channelSet = channelSets[s + 1]
+                        if channelSet == nil or channelSet == nil then
+                            goto __continue47
+                        end
+                        local wheelSlotIndex = GetWheelSlotIndex(channelSet, s)
+                        local dmxFrom = GetStringProperty(channelSet, "DMXFROM")
+                        local dmxTo = GetStringProperty(channelSet, "DMXTO")
+                        local entry = {
+                            attribute = attribute,
+                            channelSetIndex = s + 1,
+                            wheelSlotIndex = wheelSlotIndex,
+                            dmxFrom = dmxFrom,
+                            dmxTo = dmxTo,
+                            physicalFrom = GetStringProperty(channelSet, "PHYSICALFROM"),
+                            physicalTo = GetStringProperty(channelSet, "PHYSICALTO"),
+                            name = GetChannelSetName(channelSet, s + 1),
+                            address = GetNamedAddress(channelSet)
+                        }
+                        local logical = nil
+                        do
+                            local i = 0
+                            while i < #logicalGobos do
+                                if logicalGobos[i + 1].attribute == attribute and logicalGobos[i + 1].wheelSlotIndex == wheelSlotIndex then
+                                    logical = logicalGobos[i + 1]
+                                    break
+                                end
+                                i = i + 1
+                            end
+                        end
+                        if logical == nil then
+                            logical = {
+                                attribute = attribute,
+                                wheelSlotIndex = wheelSlotIndex,
+                                name = entry.name,
+                                channelSets = {},
+                                valuePercent = GetChannelSetValuePercent(dmxFrom, dmxTo, s == 0),
+                                channelSetIndex = entry.channelSetIndex
+                            }
+                            logicalGobos[#logicalGobos + 1] = logical
+                        end
+                        local ____logical_channelSets_0 = logical.channelSets
+                        ____logical_channelSets_0[#____logical_channelSets_0 + 1] = entry
+                    end
+                    ::__continue47::
+                    s = s + 1
+                end
+            end
+        end
+        ::__continue30::
+    end
+    return {
+        fixtureNumber = fixtureNumber,
+        fixtureName = fixtureName,
+        presetStart = presetStart,
+        logicalGobos = logicalGobos,
+        rotations = rotations
+    }
+end
+local function FindFixtureHandle(fixture)
+    local context = GetPatchContext()
+    if context == nil then
+        return nil
+    end
+    local grouping = FindGroupingFixture(context.fixtures, fixture.zone.start)
+    if grouping == nil then
+        return nil
+    end
+    local children = GetObjectChildren(grouping)
+    do
+        local i = 0
+        while i < #children do
+            local child = children[i + 1]
+            if child ~= nil and child ~= nil and GetPatchedFixtureNumber(child) == fixture.number then
+                return child
+            end
+            i = i + 1
+        end
+    end
+    return nil
+end
+function ____exports.BuildGoboChannelSetPlan(fixtureHandle, fixtureNumber, fixtureName)
+    local zoneStart = math.floor(fixtureNumber / 1000) * 1000
+    return BuildChannelSetPlanForFixture(fixtureHandle, fixtureNumber, fixtureName, zoneStart)
+end
+function ____exports.BuildGoboPresetPlan(fixture)
+    local handle = FindFixtureHandle(fixture)
+    if handle == nil then
+        return {}
+    end
+    local presetStart = GetGoboPresetStart(fixture.zone)
+    local plan = BuildChannelSetPlanForFixture(handle, fixture.number, fixture.name, presetStart)
+    local steps = {}
+    local masterGroup = GetZoneGroupNumber(fixture.zone, GROUP_ROLE_MASTER)
+    do
+        local i = 0
+        while i < #plan.logicalGobos do
+            local logical = plan.logicalGobos[i + 1]
+            local presetNumber = presetStart + i
+            steps[#steps + 1] = {
+                presetNumber = presetNumber,
+                category = "GOBO",
+                attribute = logical.attribute,
+                index = logical.wheelSlotIndex,
+                name = logical.name,
+                valuePercent = logical.valuePercent,
+                selectionCommand = "ClearAll; Group " .. tostring(masterGroup),
+                valueCommand = (("Attribute \"" .. logical.attribute) .. "\" At ChannelSet ") .. tostring(logical.channelSetIndex),
+                storeCommand = ((((((("Store Preset 3." .. tostring(presetNumber)) .. " \"") .. logical.attribute) .. " ") .. tostring(logical.wheelSlotIndex)) .. " - ") .. logical.name) .. "\" /Overwrite /NoConfirmation",
+                clearCommand = "ClearAll"
+            }
+            i = i + 1
+        end
+    end
+    return steps
+end
+--- Rotation placeholders are deliberately per wheel / per GoboXPos attribute.
+-- No ChannelSet is selected here: STOP/SLOW/MID/FAST/SYMMETRICAL are manual
+-- fixture-type configuration slots and must not guess how a fixture implements
+-- its rotation channel.
+-- 
+-- Numbering starts immediately after the discovered logical gobo presets in the
+-- same zone block. Five placeholders are created for every discovered GoboXPos.
+function ____exports.BuildGoboRotationPresetPlan(fixture)
+    local handle = FindFixtureHandle(fixture)
+    if handle == nil then
+        return {}
+    end
+    local presetStart = GetGoboPresetStart(fixture.zone)
+    local plan = BuildChannelSetPlanForFixture(handle, fixture.number, fixture.name, presetStart)
+    local masterGroup = GetZoneGroupNumber(fixture.zone, GROUP_ROLE_MASTER)
+    local steps = {}
+    local presetNumber = presetStart + #plan.logicalGobos
+    local attributes = {}
+    do
+        local i = 0
+        while i < #plan.rotations do
+            local attribute = plan.rotations[i + 1].attribute
+            local exists = false
+            do
+                local a = 0
+                while a < #attributes do
+                    if attributes[a + 1] == attribute then
+                        exists = true
+                        break
+                    end
+                    a = a + 1
+                end
+            end
+            if not exists then
+                attributes[#attributes + 1] = attribute
+            end
+            i = i + 1
+        end
+    end
+    do
+        local a = 0
+        while a < #attributes do
+            local attribute = attributes[a + 1]
+            do
+                local s = 0
+                while s < #____exports.ABE_GOBO_ROTATION_SLOTS do
+                    local slot = ____exports.ABE_GOBO_ROTATION_SLOTS[s + 1]
+                    steps[#steps + 1] = {
+                        presetNumber = presetNumber,
+                        category = "GOBO_ROTATION",
+                        attribute = attribute,
+                        index = s,
+                        name = (attribute .. " ROT ") .. slot,
+                        valuePercent = 0,
+                        selectionCommand = "ClearAll; Group " .. tostring(masterGroup),
+                        valueCommand = "",
+                        storeCommand = ((((("Store Preset 3." .. tostring(presetNumber)) .. " \"") .. attribute) .. " ROT ") .. slot) .. "\" /Overwrite /NoConfirmation",
+                        clearCommand = "ClearAll"
+                    }
+                    presetNumber = presetNumber + 1
+                    s = s + 1
+                end
+            end
+            a = a + 1
+        end
+    end
+    return steps
+end
+local function GetFixturePlanForReport(fixture)
+    local handle = FindFixtureHandle(fixture)
+    if handle == nil then
+        return {
+            fixtureNumber = fixture.number,
+            fixtureName = fixture.name,
+            presetStart = GetGoboPresetStart(fixture.zone),
+            logicalGobos = {},
+            rotations = {}
+        }
+    end
+    return BuildChannelSetPlanForFixture(
+        handle,
+        fixture.number,
+        fixture.name,
+        GetGoboPresetStart(fixture.zone)
+    )
+end
+function ____exports.ReportGoboPresetPlan(fixture)
+    local goboSteps = ____exports.BuildGoboPresetPlan(fixture)
+    local rotationSteps = ____exports.BuildGoboRotationPresetPlan(fixture)
+    local plan = GetFixturePlanForReport(fixture)
+    Echo(((("[ABE] GOBO PRESET PLAN -> " .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+    Echo("[ABE]   GOBO START: 3." .. tostring(GetGoboPresetStart(fixture.zone)))
+    Echo("[ABE]   LOGICAL GOBO PRESETS=" .. tostring(#goboSteps))
+    do
+        local i = 0
+        while i < #goboSteps do
+            local step = goboSteps[i + 1]
+            Echo(((((((((("[ABE]   3." .. tostring(step.presetNumber)) .. " GOBO ") .. step.attribute) .. " SLOT ") .. tostring(step.index)) .. " -> ") .. step.name) .. " | ChannelSet ") .. tostring(plan.logicalGobos[i + 1].channelSetIndex)) .. " | At ChannelSet")
+            i = i + 1
+        end
+    end
+    Echo("[ABE]   ROTATION: MANUAL FIXTURE-TYPE CONFIG")
+    Echo("[ABE]   ROTATION SLOTS: STOP / SLOW / MID / FAST / SYMMETRICAL")
+    Echo("[ABE]   ROTATION PLACEHOLDERS=" .. tostring(#rotationSteps))
+    do
+        local i = 0
+        while i < #rotationSteps do
+            Echo(((("[ABE]   3." .. tostring(rotationSteps[i + 1].presetNumber)) .. " ") .. rotationSteps[i + 1].name) .. " | EMPTY PLACEHOLDER")
+            i = i + 1
+        end
+    end
+    Echo("[ABE]   DISCOVERED ROTATION CHANNELSETS=" .. tostring(#plan.rotations))
+end
+local function IsGoboRelatedAttribute(attribute)
+    return IsGoboAttribute(attribute) or IsGoboRotationAttribute(attribute)
+end
+local function DebugGoboUIChannelsForFixture(fixtureHandle, fixtureNumber, fixtureName)
+    local plan = ____exports.BuildGoboChannelSetPlan(fixtureHandle, fixtureNumber, fixtureName)
+    local channels = GetUIChannels(fixtureHandle, true)
+    if channels == nil or channels == nil then
+        return 0
+    end
+    local relatedCount = 0
+    Echo("[ABE] ========================================")
+    Echo((("[ABE] FIXTURE " .. tostring(fixtureNumber)) .. " ") .. fixtureName)
+    Echo("[ABE] GOBO / ROTATION CHANNELS")
+    Echo("[ABE] ========================================")
+    for key in pairs(channels) do
+        do
+            local channel = channels[key]
+            if channel == nil or channel == nil then
+                goto __continue87
+            end
+            local attribute = tostring(channel.SUBATTRIBUTE)
+            if not IsGoboRelatedAttribute(attribute) then
+                goto __continue87
+            end
+            relatedCount = relatedCount + 1
+            Echo("[ABE] UI CHANNEL #" .. tostring(relatedCount))
+            Echo("[ABE]   KEY=" .. tostring(key))
+            Echo("[ABE]   INDEX(raw)=" .. tostring(channel.INDEX))
+            Echo("[ABE]   SUBATTRIBUTE=" .. attribute)
+            Echo("[ABE]   NAME=" .. tostring(channel.NAME))
+        end
+        ::__continue87::
+    end
+    Echo("[ABE] ========================================")
+    Echo("[ABE] LOGICAL GOBO CALIBRATION DETAILS")
+    Echo("[ABE] Each logical slot below lists ALL ChannelSets that were collapsed into it.")
+    Echo("[ABE] This is read-only diagnostic output; no values are written.")
+    do
+        local i = 0
+        while i < #plan.logicalGobos do
+            local logical = plan.logicalGobos[i + 1]
+            Echo((((((("[ABE] SLOT " .. tostring(logical.wheelSlotIndex)) .. " -> ") .. logical.name) .. " | LOGICAL VALUE=") .. tostring(logical.valuePercent)) .. "% | CHANNELSET=") .. tostring(logical.channelSetIndex))
+            Echo((("[ABE]   ATTRIBUTE=" .. logical.attribute) .. " | CHANNELSETS=") .. tostring(#logical.channelSets))
+            do
+                local s = 0
+                while s < #logical.channelSets do
+                    local entry = logical.channelSets[s + 1]
+                    local fromNumber = __TS__Number(entry.dmxFrom)
+                    local toNumber = __TS__Number(entry.dmxTo)
+                    local midpointText = "n/a"
+                    local midpointPercentText = "n/a"
+                    if __TS__NumberIsFinite(fromNumber) and __TS__NumberIsFinite(toNumber) then
+                        local midpoint = (fromNumber + toNumber) / 2
+                        midpointText = tostring(midpoint)
+                        midpointPercentText = tostring(GetDMXPercent(tostring(midpoint))) .. "%"
+                    end
+                    Echo((((("[ABE]   SET #" .. tostring(entry.channelSetIndex)) .. " NAME=") .. entry.name) .. " WHEELSLOTINDEX=") .. tostring(entry.wheelSlotIndex))
+                    Echo((((((("[ABE]     DMX=" .. entry.dmxFrom) .. " - ") .. entry.dmxTo) .. " | MIDPOINT=") .. midpointText) .. " | MIDPOINT%=") .. midpointPercentText)
+                    Echo((((("[ABE]     PHYSICAL=" .. entry.physicalFrom) .. " - ") .. entry.physicalTo) .. " | ADDR=") .. entry.address)
+                    s = s + 1
+                end
+            end
+            i = i + 1
+        end
+    end
+    Echo("[ABE] GOBO ROTATION CHANNEL SETS (DISCOVERY ONLY)")
+    do
+        local i = 0
+        while i < #plan.rotations do
+            local rotation = plan.rotations[i + 1]
+            Echo(((((((((((("[ABE]   " .. rotation.attribute) .. " SET ") .. tostring(rotation.channelSetIndex)) .. " -> ") .. rotation.name) .. " DMX=") .. rotation.dmxFrom) .. "-") .. rotation.dmxTo) .. " VALUE=") .. tostring(rotation.valuePercent)) .. "%")
+            i = i + 1
+        end
+    end
+    local goboSteps = ____exports.BuildGoboPresetPlan({
+        number = fixtureNumber,
+        name = fixtureName,
+        zone = {
+            id = math.floor(fixtureNumber / 1000),
+            key = "Z" .. tostring(math.floor(fixtureNumber / 1000)),
+            name = "",
+            start = math.floor(fixtureNumber / 1000) * 1000,
+            ["end"] = math.floor(fixtureNumber / 1000) * 1000 + 999
+        },
+        capabilities = {gobo1 = true, gobo2 = true}
+    })
+    Echo("[ABE] GOBO PRESET COMMANDS")
+    do
+        local i = 0
+        while i < #goboSteps do
+            Echo((((("[ABE]   " .. goboSteps[i + 1].storeCommand) .. " | Attribute \"") .. goboSteps[i + 1].attribute) .. "\" At ChannelSet ") .. tostring(goboSteps[i + 1].index))
+            i = i + 1
+        end
+    end
+    Echo("[ABE] ROTATION PLACEHOLDER COMMANDS")
+    local rotationSteps = ____exports.BuildGoboRotationPresetPlan({
+        number = fixtureNumber,
+        name = fixtureName,
+        zone = {
+            id = math.floor(fixtureNumber / 1000),
+            key = "Z" .. tostring(math.floor(fixtureNumber / 1000)),
+            name = "",
+            start = math.floor(fixtureNumber / 1000) * 1000,
+            ["end"] = math.floor(fixtureNumber / 1000) * 1000 + 999
+        },
+        capabilities = {gobo1 = true, gobo2 = true}
+    })
+    do
+        local i = 0
+        while i < #rotationSteps do
+            Echo(("[ABE]   " .. rotationSteps[i + 1].storeCommand) .. " | EMPTY")
+            i = i + 1
+        end
+    end
+    Echo("[ABE] GOBO UI CHANNELS FOUND=" .. tostring(relatedCount))
+    return relatedCount
+end
+function ____exports.DebugGoboChannelSetPlan()
+    local context = GetPatchContext()
+    if context == nil then
+        Echo("[ABE] GOBO UI CHANNEL DEBUG: patch unavailable")
+        return
+    end
+    local patchFixtures = GetPatchFixtures(context.fixtures)
+    Echo("[ABE] ========================================")
+    Echo("[ABE] GOBO LOGICAL SLOT / ROTATION PLAN")
+    Echo("[ABE] NUMBERING: GOBO START = 3.<ZONE START>")
+    Echo("[ABE] ROTATION: MANUAL FIXTURE-TYPE CONFIG")
+    Echo("[ABE] ROTATION SLOTS: STOP / SLOW / MID / FAST / SYMMETRICAL")
+    Echo("[ABE] IMPORTANT: READ ONLY - NOTHING IS WRITTEN")
+    Echo("[ABE] ========================================")
+    local fixtureCount = 0
+    local uiChannelCount = 0
+    do
+        local g = 0
+        while g < #patchFixtures do
+            do
+                local grouping = patchFixtures[g + 1]
+                if grouping == nil or grouping == nil then
+                    goto __continue105
+                end
+                local zoneStart = GetPatchedFixtureNumber(grouping)
+                if zoneStart == nil or zoneStart < 1000 or zoneStart % 1000 ~= 0 then
+                    goto __continue105
+                end
+                local children = GetObjectChildren(grouping)
+                do
+                    local i = 0
+                    while i < #children do
+                        do
+                            local fixtureHandle = children[i + 1]
+                            if fixtureHandle == nil or fixtureHandle == nil then
+                                goto __continue109
+                            end
+                            local fixtureNumber = GetPatchedFixtureNumber(fixtureHandle)
+                            if fixtureNumber == nil or fixtureNumber < zoneStart + 1 then
+                                goto __continue109
+                            end
+                            local fixtureNameValue = GetPatchedFixtureName(fixtureHandle)
+                            local fixtureName = fixtureNameValue == nil and "Fixture " .. tostring(fixtureNumber) or fixtureNameValue
+                            local count = DebugGoboUIChannelsForFixture(fixtureHandle, fixtureNumber, fixtureName)
+                            if count > 0 then
+                                fixtureCount = fixtureCount + 1
+                                uiChannelCount = uiChannelCount + count
+                            end
+                        end
+                        ::__continue109::
+                        i = i + 1
+                    end
+                end
+            end
+            ::__continue105::
+            g = g + 1
+        end
+    end
+    Echo("[ABE] ========================================")
+    Echo("[ABE] GOBO LOGICAL PLAN COMPLETE")
+    Echo("[ABE] FIXTURES WITH GOBO CHANNELS=" .. tostring(fixtureCount))
+    Echo("[ABE] GOBO / ROTATION UI CHANNELS=" .. tostring(uiChannelCount))
+    Echo("[ABE] ROTATION PRESETS ARE PLACEHOLDERS ONLY")
+    Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE")
+    Echo("[ABE] ========================================")
+end
+function ____exports.ExecuteGoboPresetBuild(fixture)
+    local steps = ____exports.BuildGoboPresetPlan(fixture)
+    if #steps == 0 then
+        return 0
+    end
+    local created = 0
+    do
+        local i = 0
+        while i < #steps do
+            local step = steps[i + 1]
+            Echo((((((((((("[ABE] GOBO BUILD -> 3." .. tostring(step.presetNumber)) .. " ") .. step.category) .. " ") .. step.attribute) .. " #") .. tostring(step.index)) .. " -> ") .. step.name) .. " | ChannelSet ") .. tostring(step.index))
+            do
+                local function ____catch(err)
+                    Echo("[ABE]   FAILED 3." .. tostring(step.presetNumber))
+                end
+                local ____try, ____hasReturned = pcall(function()
+                    Cmd(step.selectionCommand)
+                    Cmd(step.valueCommand)
+                    Cmd(step.storeCommand)
+                    created = created + 1
+                    Echo("[ABE]   STORED 3." .. tostring(step.presetNumber))
+                end)
+                if not ____try then
+                    ____catch(____hasReturned)
+                end
+            end
+            Cmd(step.clearCommand)
+            i = i + 1
+        end
+    end
+    return created
+end
+function ____exports.ExecuteGoboRotationPresetBuild(fixture)
+    local steps = ____exports.BuildGoboRotationPresetPlan(fixture)
+    if #steps == 0 then
+        return 0
+    end
+    local created = 0
+    do
+        local i = 0
+        while i < #steps do
+            local step = steps[i + 1]
+            Echo((("[ABE] GOBO ROTATION PLACEHOLDER -> 3." .. tostring(step.presetNumber)) .. " ") .. step.name)
+            do
+                local function ____catch(err)
+                    Echo("[ABE]   FAILED 3." .. tostring(step.presetNumber))
+                end
+                local ____try, ____hasReturned = pcall(function()
+                    Cmd(step.selectionCommand)
+                    Cmd(step.storeCommand)
+                    created = created + 1
+                    Echo("[ABE]   STORED EMPTY PLACEHOLDER 3." .. tostring(step.presetNumber))
+                end)
+                if not ____try then
+                    ____catch(____hasReturned)
+                end
+            end
+            Cmd(step.clearCommand)
+            i = i + 1
+        end
+    end
+    return created
+end
+return ____exports
+ end,
 ["ABE_Showfile.Presets.Definitions"] = function(...) 
 local ____exports = {}
 local ____Numbers = require("ABE_Showfile.Presets.Numbers")
-local PRESET_POSITION_DOWN = ____Numbers.PRESET_POSITION_DOWN
-local PRESET_POSITION_MID = ____Numbers.PRESET_POSITION_MID
-local PRESET_POSITION_UP = ____Numbers.PRESET_POSITION_UP
-local PRESET_POSITION_CENTER = ____Numbers.PRESET_POSITION_CENTER
+local PRESET_POSITION_STRAIGHT_LOW = ____Numbers.PRESET_POSITION_STRAIGHT_LOW
+local PRESET_POSITION_STRAIGHT_MID = ____Numbers.PRESET_POSITION_STRAIGHT_MID
+local PRESET_POSITION_STRAIGHT_UP = ____Numbers.PRESET_POSITION_STRAIGHT_UP
+local PRESET_POSITION_FAN_IN_LOW = ____Numbers.PRESET_POSITION_FAN_IN_LOW
+local PRESET_POSITION_FAN_IN_MID = ____Numbers.PRESET_POSITION_FAN_IN_MID
+local PRESET_POSITION_FAN_IN_HIGH = ____Numbers.PRESET_POSITION_FAN_IN_HIGH
+local PRESET_POSITION_FAN_OUT_LOW = ____Numbers.PRESET_POSITION_FAN_OUT_LOW
+local PRESET_POSITION_FAN_OUT_MID = ____Numbers.PRESET_POSITION_FAN_OUT_MID
+local PRESET_POSITION_FAN_OUT_HIGH = ____Numbers.PRESET_POSITION_FAN_OUT_HIGH
+local PRESET_POSITION_CENTER_LOW = ____Numbers.PRESET_POSITION_CENTER_LOW
+local PRESET_POSITION_CENTER_MID = ____Numbers.PRESET_POSITION_CENTER_MID
+local PRESET_POSITION_CENTER_HIGH = ____Numbers.PRESET_POSITION_CENTER_HIGH
+local PRESET_POSITION_X_LOW = ____Numbers.PRESET_POSITION_X_LOW
+local PRESET_POSITION_X_MID = ____Numbers.PRESET_POSITION_X_MID
+local PRESET_POSITION_X_HIGH = ____Numbers.PRESET_POSITION_X_HIGH
+local PRESET_POSITION_FAN_3_LOW = ____Numbers.PRESET_POSITION_FAN_3_LOW
+local PRESET_POSITION_FAN_3_MID = ____Numbers.PRESET_POSITION_FAN_3_MID
+local PRESET_POSITION_FAN_3_HIGH = ____Numbers.PRESET_POSITION_FAN_3_HIGH
+local PRESET_POSITION_BACKLIGHT = ____Numbers.PRESET_POSITION_BACKLIGHT
+local PRESET_POSITION_BACKLIGHT_2 = ____Numbers.PRESET_POSITION_BACKLIGHT_2
+local PRESET_POSITION_SPECIAL_1 = ____Numbers.PRESET_POSITION_SPECIAL_1
+local PRESET_POSITION_SPECIAL_2 = ____Numbers.PRESET_POSITION_SPECIAL_2
 local function CreatePositionDefinition(key, name, offset)
     return {
         key = key,
@@ -5807,14 +6747,30 @@ local function CreatePositionDefinition(key, name, offset)
     }
 end
 function ____exports.GetPositionDefinitions(fixture)
-    if not fixture.capabilities.pan or not fixture.capabilities.tilt then
-        return {}
-    end
+    local ____ = fixture
     return {
-        CreatePositionDefinition("DOWN", "DOWN", PRESET_POSITION_DOWN),
-        CreatePositionDefinition("MID", "MID", PRESET_POSITION_MID),
-        CreatePositionDefinition("UP", "UP", PRESET_POSITION_UP),
-        CreatePositionDefinition("CENTER", "CENTER", PRESET_POSITION_CENTER)
+        CreatePositionDefinition("STRAIGHT_LOW", "STRAIGHT LOW", PRESET_POSITION_STRAIGHT_LOW),
+        CreatePositionDefinition("STRAIGHT_MID", "STRAIGHT MID", PRESET_POSITION_STRAIGHT_MID),
+        CreatePositionDefinition("STRAIGHT_HIGH", "STRAIGHT HIGH", PRESET_POSITION_STRAIGHT_UP),
+        CreatePositionDefinition("FAN_IN_LOW", "FAN IN LOW", PRESET_POSITION_FAN_IN_LOW),
+        CreatePositionDefinition("FAN_IN_MID", "FAN IN MID", PRESET_POSITION_FAN_IN_MID),
+        CreatePositionDefinition("FAN_IN_HIGH", "FAN IN HIGH", PRESET_POSITION_FAN_IN_HIGH),
+        CreatePositionDefinition("FAN_OUT_LOW", "FAN OUT LOW", PRESET_POSITION_FAN_OUT_LOW),
+        CreatePositionDefinition("FAN_OUT_MID", "FAN OUT MID", PRESET_POSITION_FAN_OUT_MID),
+        CreatePositionDefinition("FAN_OUT_HIGH", "FAN OUT HIGH", PRESET_POSITION_FAN_OUT_HIGH),
+        CreatePositionDefinition("CENTER_LOW", "CENTER LOW", PRESET_POSITION_CENTER_LOW),
+        CreatePositionDefinition("CENTER_MID", "CENTER MID", PRESET_POSITION_CENTER_MID),
+        CreatePositionDefinition("CENTER_HIGH", "CENTER HIGH", PRESET_POSITION_CENTER_HIGH),
+        CreatePositionDefinition("X_LOW", "X LOW", PRESET_POSITION_X_LOW),
+        CreatePositionDefinition("X_MID", "X MID", PRESET_POSITION_X_MID),
+        CreatePositionDefinition("X_HIGH", "X HIGH", PRESET_POSITION_X_HIGH),
+        CreatePositionDefinition("FAN_3_LOW", "3 FAN LOW", PRESET_POSITION_FAN_3_LOW),
+        CreatePositionDefinition("FAN_3_MID", "3 FAN MID", PRESET_POSITION_FAN_3_MID),
+        CreatePositionDefinition("FAN_3_HIGH", "3 FAN HIGH", PRESET_POSITION_FAN_3_HIGH),
+        CreatePositionDefinition("BACKLIGHT", "BACKLIGHT", PRESET_POSITION_BACKLIGHT),
+        CreatePositionDefinition("BACKLIGHT_2", "BACKLIGHT 2", PRESET_POSITION_BACKLIGHT_2),
+        CreatePositionDefinition("SPECIAL_1", "SPECIAL 1", PRESET_POSITION_SPECIAL_1),
+        CreatePositionDefinition("SPECIAL_2", "SPECIAL 2", PRESET_POSITION_SPECIAL_2)
     }
 end
 return ____exports
@@ -6003,275 +6959,6 @@ function ____exports.ReportPositionCalibration(calibration)
 end
 return ____exports
  end,
-["ABE_Showfile.Presets.PositionCalibrationRuntime"] = function(...) 
-local ____lualib = require("lualib_bundle")
-local __TS__TypeOf = ____lualib.__TS__TypeOf
-local __TS__Number = ____lualib.__TS__Number
-local ____exports = {}
-____exports.ABE_REFERENCE_PRESET_DOWN = "ABE_REF_DOWN"
-____exports.ABE_REFERENCE_PRESET_MID = "ABE_REF_MID"
-____exports.ABE_REFERENCE_PRESET_UP = "ABE_REF_UP"
-local function ReferencePresetName(key)
-    if key == "DOWN" then
-        return ____exports.ABE_REFERENCE_PRESET_DOWN
-    end
-    if key == "MID" then
-        return ____exports.ABE_REFERENCE_PRESET_MID
-    end
-    return ____exports.ABE_REFERENCE_PRESET_UP
-end
-local function IsTableLike(value)
-    local valueType = __TS__TypeOf(value)
-    return valueType == "object" or valueType == "table" or valueType == "userdata"
-end
-function ____exports.InitializeReferencePresets()
-    Echo("[ABE] REFERENCE PRESET INITIALIZATION")
-    Echo("[ABE] Creating ABE_REF_DOWN / ABE_REF_MID / ABE_REF_UP if needed")
-    Cmd("ClearAll")
-    Cmd(("Store Preset 2.\"" .. ____exports.ABE_REFERENCE_PRESET_DOWN) .. "\" /NoConfirmation")
-    Cmd(("Store Preset 2.\"" .. ____exports.ABE_REFERENCE_PRESET_MID) .. "\" /NoConfirmation")
-    Cmd(("Store Preset 2.\"" .. ____exports.ABE_REFERENCE_PRESET_UP) .. "\" /NoConfirmation")
-    Cmd("ClearAll")
-    Echo("[ABE] Reference preset initialization commands sent.")
-    Echo("[ABE] IMPORTANT: no overwrite was requested.")
-    Echo("[ABE] Next: select fixtures, set straight DOWN/MID/UP, then Store each reference preset.")
-end
-local function ReadPresetData(presetName)
-    local objects = ObjectList(("Preset 2.\"" .. presetName) .. "\"")
-    if objects == nil or #objects == 0 then
-        Echo("[ABE] Reference preset not found: " .. presetName)
-        return nil
-    end
-    local preset = objects[1]
-    if preset == nil or preset == nil then
-        Echo("[ABE] Reference preset handle unavailable: " .. presetName)
-        return nil
-    end
-    local getPresetData = GetPresetData
-    local data = getPresetData(preset, false, true)
-    if data == nil or data == nil then
-        Echo("[ABE] No preset data: " .. presetName)
-        return nil
-    end
-    return data
-end
-local function DumpValueNode(value, path, depth)
-    if value == nil or value == nil then
-        Echo(("[ABE]       " .. path) .. " = <nil>")
-        return
-    end
-    Echo((("[ABE]       " .. path) .. " TYPE=") .. tostring(__TS__TypeOf(value)))
-    if not IsTableLike(value) then
-        Echo((("[ABE]       " .. path) .. " = ") .. tostring(value))
-        return
-    end
-    if depth > 5 then
-        Echo(("[ABE]       " .. path) .. " = <max depth>")
-        return
-    end
-    local found = false
-    for key in pairs(value) do
-        found = true
-        local field = value[key]
-        if IsTableLike(field) then
-            Echo(((("[ABE]       " .. path) .. "[") .. key) .. "] = table")
-            DumpValueNode(field, ((path .. "[") .. key) .. "]", depth + 1)
-        else
-            Echo((((("[ABE]       " .. path) .. "[") .. key) .. "] = ") .. tostring(field))
-        end
-    end
-    if not found then
-        Echo(("[ABE]       " .. path) .. " = <empty table>")
-    end
-end
-function ____exports.DumpReferencePresetData(fixtureNumber, presetName)
-    Echo("[ABE] ================================================")
-    Echo("[ABE] RAW PRESET DATA DUMP")
-    Echo((("[ABE] preset=" .. presetName) .. " fixture=") .. tostring(fixtureNumber))
-    Echo("[ABE] ================================================")
-    local data = ReadPresetData(presetName)
-    if data == nil or data == nil then
-        return
-    end
-    Echo("[ABE] TOP-LEVEL KEYS:")
-    for key in pairs(data) do
-        Echo((("[ABE]   data[" .. key) .. "] = ") .. tostring(data[key]))
-    end
-    local byFixtures = data.by_fixtures
-    if byFixtures == nil or byFixtures == nil then
-        Echo("[ABE] by_fixtures = <nil>")
-        return
-    end
-    Echo("[ABE] BY_FIXTURES KEYS:")
-    local fixtureFound = false
-    for key in pairs(byFixtures) do
-        do
-            local numericKey = __TS__Number(key)
-            Echo((("[ABE]   fixture key=" .. key) .. " numeric=") .. tostring(numericKey))
-            if numericKey ~= fixtureNumber then
-                goto __continue25
-            end
-            fixtureFound = true
-            local fixtureData = byFixtures[key]
-            Echo("[ABE]   >>> MATCH FIXTURE " .. tostring(fixtureNumber))
-            if fixtureData == nil or fixtureData == nil then
-                Echo("[ABE]   fixtureData=<nil>")
-                goto __continue25
-            end
-            Echo("[ABE]   FIXTURE DATA KEYS:")
-            for channelKey in pairs(fixtureData) do
-                do
-                    local channelData = fixtureData[channelKey]
-                    Echo((("[ABE]     channel key=" .. channelKey) .. " value=") .. tostring(channelData))
-                    if channelData == nil or channelData == nil then
-                        goto __continue28
-                    end
-                    for field in pairs(channelData) do
-                        local fieldValue = channelData[field]
-                        Echo((("[ABE]       channelData[" .. field) .. "] = ") .. tostring(fieldValue))
-                        Echo((("[ABE]       channelData[" .. field) .. "] TYPE=") .. tostring(__TS__TypeOf(fieldValue)))
-                        Echo((("[ABE]       channelData FIELD KEY TYPE=" .. tostring(__TS__TypeOf(field))) .. " NUM=") .. tostring(__TS__Number(field)))
-                        if __TS__Number(field) == 1 then
-                            Echo("[ABE]       >>> EXPANDING STORED VALUE NODE channelData[1]")
-                            DumpValueNode(fieldValue, "channelData[1]", 0)
-                        end
-                    end
-                end
-                ::__continue28::
-            end
-        end
-        ::__continue25::
-    end
-    if not fixtureFound then
-        Echo("[ABE] >>> NO EXACT FIXTURE KEY " .. tostring(fixtureNumber))
-    end
-    Echo("[ABE] ================================================")
-end
-local function FindAbsoluteValue(value, depth)
-    if value == nil or value == nil then
-        return nil
-    end
-    if depth > 8 then
-        return nil
-    end
-    if not IsTableLike(value) then
-        return nil
-    end
-    for key in pairs(value) do
-        local field = value[key]
-        if key == "absolute" and type(field) == "number" then
-            return field
-        end
-    end
-    for key in pairs(value) do
-        do
-            local field = value[key]
-            if field == nil or field == nil then
-                goto __continue43
-            end
-            if not IsTableLike(field) then
-                goto __continue43
-            end
-            local nested = FindAbsoluteValue(field, depth + 1)
-            if nested ~= nil then
-                return nested
-            end
-        end
-        ::__continue43::
-    end
-    return nil
-end
-local function ReadStoredChannelValue(channelData)
-    if channelData == nil or channelData == nil then
-        return nil
-    end
-    local storedNode = channelData[1]
-    if storedNode == nil or storedNode == nil then
-        return nil
-    end
-    return FindAbsoluteValue(storedNode, 0)
-end
-local function ReadPresetAttributeValue(fixtureNumber, presetName, attributeName)
-    local data = ReadPresetData(presetName)
-    if data == nil or data == nil then
-        return nil
-    end
-    local byFixtures = data.by_fixtures
-    if byFixtures == nil or byFixtures == nil then
-        Echo("[ABE] Preset has no by_fixtures data: " .. presetName)
-        return nil
-    end
-    local fixtureData = nil
-    for key in pairs(byFixtures) do
-        do
-            if __TS__Number(key) ~= fixtureNumber then
-                goto __continue54
-            end
-            fixtureData = byFixtures[key]
-            break
-        end
-        ::__continue54::
-    end
-    if fixtureData == nil or fixtureData == nil then
-        return nil
-    end
-    local wanted = string.upper(attributeName)
-    for key in pairs(fixtureData) do
-        do
-            if string.upper(key) ~= wanted then
-                goto __continue58
-            end
-            local channelData = fixtureData[key]
-            return ReadStoredChannelValue(channelData)
-        end
-        ::__continue58::
-    end
-    return nil
-end
-function ____exports.ReadPositionReferenceFromPreset(fixtureNumber, key)
-    local presetName = ReferencePresetName(key)
-    local pan = ReadPresetAttributeValue(fixtureNumber, presetName, "Pan")
-    local tilt = ReadPresetAttributeValue(fixtureNumber, presetName, "Tilt")
-    if pan == nil or tilt == nil then
-        return nil
-    end
-    return {fixtureNumber = fixtureNumber, key = key, pan = pan, tilt = tilt}
-end
-function ____exports.ReadPositionReferenceCalibrationFromPresets(fixtureNumber)
-    local down = ____exports.ReadPositionReferenceFromPreset(fixtureNumber, "DOWN")
-    local mid = ____exports.ReadPositionReferenceFromPreset(fixtureNumber, "MID")
-    local up = ____exports.ReadPositionReferenceFromPreset(fixtureNumber, "UP")
-    if down == nil or mid == nil or up == nil then
-        Echo(("[ABE] CALIBRATION INCOMPLETE -> fixture " .. tostring(fixtureNumber)) .. " (missing data in one of ABE_REF_DOWN/MID/UP)")
-        return nil
-    end
-    return {down = {pan = down.pan, tilt = down.tilt}, mid = {pan = mid.pan, tilt = mid.tilt}, up = {pan = up.pan, tilt = up.tilt}}
-end
-function ____exports.ReportPositionReferenceCalibrationFromPresets(fixtureNumber)
-    local calibration = ____exports.ReadPositionReferenceCalibrationFromPresets(fixtureNumber)
-    if calibration == nil then
-        return false
-    end
-    Echo("[ABE] ================================")
-    Echo("[ABE] POSITION REFERENCE " .. tostring(fixtureNumber))
-    Echo((("[ABE] DOWN -> PAN=" .. tostring(calibration.down.pan)) .. " TILT=") .. tostring(calibration.down.tilt))
-    Echo((("[ABE] MID  -> PAN=" .. tostring(calibration.mid.pan)) .. " TILT=") .. tostring(calibration.mid.tilt))
-    Echo((("[ABE] UP   -> PAN=" .. tostring(calibration.up.pan)) .. " TILT=") .. tostring(calibration.up.tilt))
-    Echo("[ABE] ================================")
-    return true
-end
-function ____exports.ReadPositionReferenceCalibration(fixtureNumber)
-    return ____exports.ReadPositionReferenceCalibrationFromPresets(fixtureNumber)
-end
-function ____exports.ReportPositionReferenceCalibration(fixtureNumber)
-    return ____exports.ReportPositionReferenceCalibrationFromPresets(fixtureNumber)
-end
-function ____exports.CapturePositionReference(fixtureNumber, key)
-    Echo((("[ABE] CALIBRATION -> manual GlobalVar capture removed. " .. "Use selective preset \"") .. ReferencePresetName(key)) .. "\".")
-    return nil
-end
-return ____exports
- end,
 ["ABE_Showfile.Presets.PositionResolver"] = function(...) 
 local ____exports = {}
 local ____PositionGeometry = require("ABE_Showfile.Presets.PositionGeometry")
@@ -6391,17 +7078,16 @@ return ____exports
 local ____lualib = require("lualib_bundle")
 local __TS__StringCharAt = ____lualib.__TS__StringCharAt
 local ____exports = {}
+local ____Numbers = require("ABE_Showfile.Groups.Numbers")
+local GROUP_ROLE_MASTER = ____Numbers.GROUP_ROLE_MASTER
+local GetZoneGroupNumber = ____Numbers.GetZoneGroupNumber
 local ____PositionCalibration = require("ABE_Showfile.Presets.PositionCalibration")
 local ResolveCalibratedPosition = ____PositionCalibration.ResolveCalibratedPosition
-local function CreateTarget(key, name, mode, align, requiresUserRange)
-    return {
-        key = key,
-        name = name,
-        mode = mode,
-        align = align,
-        requiresUserRange = requiresUserRange
-    }
-end
+local ____Numbers = require("ABE_Showfile.Presets.Numbers")
+local PRESET_POSITION_STRAIGHT_LOW = ____Numbers.PRESET_POSITION_STRAIGHT_LOW
+local PRESET_POSITION_STRAIGHT_MID = ____Numbers.PRESET_POSITION_STRAIGHT_MID
+local PRESET_POSITION_STRAIGHT_UP = ____Numbers.PRESET_POSITION_STRAIGHT_UP
+local PRESET_POSITION_CENTER_MID = ____Numbers.PRESET_POSITION_CENTER_MID
 local function EscapeCommandString(value)
     local result = ""
     do
@@ -6423,7 +7109,6 @@ end
 local function FormatNumber(value)
     return tostring(math.floor(value * 1000 + 0.5) / 1000)
 end
---- Build a fixture selection in the same form as the proven manual MA3 test.
 local function BuildFixtureSelection(fixtures)
     if #fixtures == 0 then
         return "Fixture"
@@ -6455,36 +7140,168 @@ local function BuildFixtureSelection(fixtures)
     end
     return result
 end
+local function GetPositionSelection(fixtures)
+    if #fixtures == 0 then
+        return ""
+    end
+    return "Group " .. tostring(GetZoneGroupNumber(fixtures[1].zone, GROUP_ROLE_MASTER))
+end
 function ____exports.GetPositionTargets()
     return {
-        CreateTarget(
-            "DOWN",
-            "DOWN",
-            "ABSOLUTE",
-            "OFF",
-            true
-        ),
-        CreateTarget(
-            "MID",
-            "MID",
-            "ABSOLUTE",
-            "OFF",
-            true
-        ),
-        CreateTarget(
-            "UP",
-            "UP",
-            "ABSOLUTE",
-            "OFF",
-            true
-        ),
-        CreateTarget(
-            "CENTER",
-            "CENTER",
-            "ABSOLUTE",
-            "CENTER",
-            true
-        )
+        {
+            key = "STRAIGHT_LOW",
+            name = "STRAIGHT LOW",
+            mode = "ABSOLUTE",
+            align = "OFF",
+            requiresUserRange = true
+        },
+        {
+            key = "STRAIGHT_MID",
+            name = "STRAIGHT MID",
+            mode = "ABSOLUTE",
+            align = "OFF",
+            requiresUserRange = true
+        },
+        {
+            key = "STRAIGHT_HIGH",
+            name = "STRAIGHT HIGH",
+            mode = "ABSOLUTE",
+            align = "OFF",
+            requiresUserRange = true
+        },
+        {
+            key = "FAN_IN_LOW",
+            name = "FAN IN LOW",
+            mode = "ALIGN",
+            align = "INNER",
+            requiresUserRange = true
+        },
+        {
+            key = "FAN_IN_MID",
+            name = "FAN IN MID",
+            mode = "ALIGN",
+            align = "INNER",
+            requiresUserRange = true
+        },
+        {
+            key = "FAN_IN_HIGH",
+            name = "FAN IN HIGH",
+            mode = "ALIGN",
+            align = "INNER",
+            requiresUserRange = true
+        },
+        {
+            key = "FAN_OUT_LOW",
+            name = "FAN OUT LOW",
+            mode = "ALIGN",
+            align = "OUTER",
+            requiresUserRange = true
+        },
+        {
+            key = "FAN_OUT_MID",
+            name = "FAN OUT MID",
+            mode = "ALIGN",
+            align = "OUTER",
+            requiresUserRange = true
+        },
+        {
+            key = "FAN_OUT_HIGH",
+            name = "FAN OUT HIGH",
+            mode = "ALIGN",
+            align = "OUTER",
+            requiresUserRange = true
+        },
+        {
+            key = "CENTER_LOW",
+            name = "CENTER LOW",
+            mode = "ABSOLUTE",
+            align = "CENTER",
+            requiresUserRange = true
+        },
+        {
+            key = "CENTER_MID",
+            name = "CENTER MID",
+            mode = "ABSOLUTE",
+            align = "CENTER",
+            requiresUserRange = true
+        },
+        {
+            key = "CENTER_HIGH",
+            name = "CENTER HIGH",
+            mode = "ABSOLUTE",
+            align = "CENTER",
+            requiresUserRange = true
+        },
+        {
+            key = "X_LOW",
+            name = "X LOW",
+            mode = "ALIGN",
+            align = "OFF",
+            requiresUserRange = true
+        },
+        {
+            key = "X_MID",
+            name = "X MID",
+            mode = "ALIGN",
+            align = "OFF",
+            requiresUserRange = true
+        },
+        {
+            key = "X_HIGH",
+            name = "X HIGH",
+            mode = "ALIGN",
+            align = "OFF",
+            requiresUserRange = true
+        },
+        {
+            key = "FAN_3_LOW",
+            name = "3 FAN LOW",
+            mode = "MAGIC",
+            align = "OFF",
+            requiresUserRange = true
+        },
+        {
+            key = "FAN_3_MID",
+            name = "3 FAN MID",
+            mode = "MAGIC",
+            align = "OFF",
+            requiresUserRange = true
+        },
+        {
+            key = "FAN_3_HIGH",
+            name = "3 FAN HIGH",
+            mode = "MAGIC",
+            align = "OFF",
+            requiresUserRange = true
+        },
+        {
+            key = "BACKLIGHT",
+            name = "BACKLIGHT",
+            mode = "MANUAL",
+            align = "OFF",
+            requiresUserRange = false
+        },
+        {
+            key = "BACKLIGHT_2",
+            name = "BACKLIGHT 2",
+            mode = "MANUAL",
+            align = "OFF",
+            requiresUserRange = false
+        },
+        {
+            key = "SPECIAL_1",
+            name = "SPECIAL 1",
+            mode = "MANUAL",
+            align = "OFF",
+            requiresUserRange = false
+        },
+        {
+            key = "SPECIAL_2",
+            name = "SPECIAL 2",
+            mode = "MANUAL",
+            align = "OFF",
+            requiresUserRange = false
+        }
     }
 end
 function ____exports.BuildPositionPlan(fixture, definitions)
@@ -6496,14 +7313,14 @@ function ____exports.BuildPositionPlan(fixture, definitions)
 end
 function ____exports.BuildCalibratedPositionCommand(fixture, position)
     return {
-        fixtureSelection = "Fixture " .. tostring(fixture.number),
+        fixtureSelection = GetPositionSelection({fixture}),
         valueCommand = (("Attribute \"Pan\" At " .. FormatNumber(position.pan)) .. "; Attribute \"Tilt\" At ") .. FormatNumber(position.tilt),
         storeCommand = ""
     }
 end
 function ____exports.BuildPositionPresetCommand(fixture, definition, presetNumber)
     return {
-        fixtureSelection = "Fixture " .. tostring(fixture.number),
+        fixtureSelection = GetPositionSelection({fixture}),
         valueCommand = "",
         storeCommand = ((("Store Preset 2." .. tostring(presetNumber)) .. " \"") .. EscapeCommandString(definition.name)) .. "\" /Overwrite /NoConfirmation"
     }
@@ -6513,34 +7330,67 @@ function ____exports.BuildPositionCaptureStep(fixture, definition, presetNumber)
     return {
         key = definition.key,
         name = definition.name,
-        selectionCommand = "ClearAll; Fixture " .. tostring(fixture.number),
+        selectionCommand = "ClearAll; " .. command.fixtureSelection,
         storeCommand = command.storeCommand,
         clearCommand = "ClearAll"
     }
 end
-local function GetTargetZBounds(targets)
-    if #targets == 0 then
-        return nil
+local function GetStraightPresetNumber(key)
+    if (string.find(key, "_LOW", nil, true) or 0) - 1 >= 0 then
+        return PRESET_POSITION_STRAIGHT_LOW
     end
-    local min = targets[1].z
-    local max = targets[1].z
-    do
-        local i = 1
-        while i < #targets do
-            if targets[i + 1].z < min then
-                min = targets[i + 1].z
-            end
-            if targets[i + 1].z > max then
-                max = targets[i + 1].z
-            end
-            i = i + 1
-        end
+    if (string.find(key, "_HIGH", nil, true) or 0) - 1 >= 0 then
+        return PRESET_POSITION_STRAIGHT_UP
     end
-    return {min = min, mid = (min + max) / 2, max = max}
+    return PRESET_POSITION_STRAIGHT_MID
 end
-local function GetFixtureZBounds(fixtures)
-    local min = 0
-    local max = 0
+function ____exports.BuildReferencePositionCaptureStep(fixtures, definition, presetNumber, targets)
+    local ____ = targets
+    if #fixtures == 0 then
+        return {
+            key = definition.key,
+            name = definition.name,
+            selectionCommand = "ClearAll",
+            valueCommand = "",
+            storeCommand = "",
+            clearCommand = "ClearAll"
+        }
+    end
+    local selection = GetPositionSelection(fixtures)
+    local straightPreset = GetStraightPresetNumber(definition.key)
+    local valueCommand = ""
+    if definition.key == "STRAIGHT_LOW" or definition.key == "STRAIGHT_MID" or definition.key == "STRAIGHT_HIGH" then
+        valueCommand = "At Preset 2." .. tostring(straightPreset)
+    elseif definition.key == "CENTER_MID" then
+        valueCommand = "At Preset 2." .. tostring(PRESET_POSITION_CENTER_MID)
+    elseif (string.find(definition.key, "CENTER_", nil, true) or 0) - 1 == 0 then
+        valueCommand = (((("At Preset 2." .. tostring(straightPreset)) .. "; Attribute \"Pan\" At Preset 2.") .. tostring(PRESET_POSITION_CENTER_MID)) .. "; Attribute \"Tilt\" At Preset 2.") .. tostring(straightPreset)
+    elseif (string.find(definition.key, "X_", nil, true) or 0) - 1 == 0 then
+        valueCommand = ("At Preset 2." .. tostring(straightPreset)) .. "; Attribute \"Pan\" At Absolute Physical (Max Pan) Thru (Min Pan)"
+    elseif (string.find(definition.key, "FAN_OUT_", nil, true) or 0) - 1 == 0 then
+        valueCommand = ("At Preset 2." .. tostring(straightPreset)) .. "; Attribute \"Pan\" At Absolute Physical (Min Pan) Thru (Max Pan)"
+    elseif (string.find(definition.key, "FAN_IN_", nil, true) or 0) - 1 == 0 then
+        valueCommand = ("At Preset 2." .. tostring(straightPreset)) .. "; Attribute \"Pan\" At Absolute Physical (Max Pan) Thru (Min Pan)"
+    elseif (string.find(definition.key, "FAN_3_", nil, true) or 0) - 1 == 0 then
+        valueCommand = (("At Preset 2." .. tostring(straightPreset)) .. "; Set Selection MAtricks \"XWings\" 3; Attribute \"Pan\" At Absolute Physical (Max Pan) Thru (Min Pan); Reset Selection MAtricks; Attribute \"Tilt\" At Preset 2.") .. tostring(straightPreset)
+    end
+    return {
+        key = definition.key,
+        name = definition.name,
+        selectionCommand = "ClearAll; " .. selection,
+        valueCommand = valueCommand,
+        storeCommand = ((("Store Preset 2." .. tostring(presetNumber)) .. " \"") .. EscapeCommandString(definition.name)) .. "\" /Merge /NoConfirmation",
+        clearCommand = "ClearAll"
+    }
+end
+function ____exports.BuildNativePositionCaptureStep(fixtures, definition, presetNumber)
+    return ____exports.BuildReferencePositionCaptureStep(fixtures, definition, presetNumber)
+end
+function ____exports.BuildAutomaticPositionCaptureStep(fixtures, definition, presetNumber, targets, calibrations)
+    local valueCommand = ""
+    local fixtureValues = {}
+    local minZ = 0
+    local maxZ = 0
     local count = 0
     do
         local i = 0
@@ -6548,74 +7398,26 @@ local function GetFixtureZBounds(fixtures)
             do
                 local position = fixtures[i + 1].position
                 if not position.available or position.z == nil then
-                    goto __continue32
+                    goto __continue40
                 end
                 if count == 0 then
-                    min = position.z
-                    max = position.z
+                    minZ = position.z
+                    maxZ = position.z
                 else
-                    if position.z < min then
-                        min = position.z
+                    if position.z < minZ then
+                        minZ = position.z
                     end
-                    if position.z > max then
-                        max = position.z
+                    if position.z > maxZ then
+                        maxZ = position.z
                     end
                 end
                 count = count + 1
             end
-            ::__continue32::
+            ::__continue40::
             i = i + 1
         end
     end
-    if count == 0 then
-        return nil
-    end
-    return {min = min, mid = (min + max) / 2, max = max}
-end
-local function GetReferencePresetName(key)
-    if key == "DOWN" then
-        return "ABE_REF_DOWN"
-    end
-    if key == "MID" then
-        return "ABE_REF_MID"
-    end
-    if key == "UP" then
-        return "ABE_REF_UP"
-    end
-    if key == "CENTER" then
-        return "ABE_REF_MID"
-    end
-    return nil
-end
---- Build a reference-based position preset using exactly the proven MA3 command
--- sequence: select the complete fixture block, apply the named reference preset,
--- then store the result. The resolver is intentionally NOT involved here.
-function ____exports.BuildReferencePositionCaptureStep(fixtures, definition, presetNumber, targets)
-    local ____ = targets
-    local referencePreset = GetReferencePresetName(definition.key)
-    local selection = BuildFixtureSelection(fixtures)
-    local ____definition_key_1 = definition.key
-    local ____definition_name_2 = definition.name
-    local ____temp_3 = "ClearAll; " .. selection
-    local ____temp_0
-    if referencePreset == nil then
-        ____temp_0 = nil
-    else
-        ____temp_0 = ("At Preset 2.\"" .. referencePreset) .. "\""
-    end
-    return {
-        key = ____definition_key_1,
-        name = ____definition_name_2,
-        selectionCommand = ____temp_3,
-        valueCommand = ____temp_0,
-        storeCommand = ((("Store Preset 2." .. tostring(presetNumber)) .. " \"") .. EscapeCommandString(definition.name)) .. "\" /Overwrite /NoConfirmation",
-        clearCommand = "ClearAll"
-    }
-end
-function ____exports.BuildAutomaticPositionCaptureStep(fixtures, definition, presetNumber, targets, calibrations)
-    local valueCommand = ""
-    local fixtureValues = {}
-    local bounds = GetFixtureZBounds(fixtures) or GetTargetZBounds(targets)
+    local midZ = (minZ + maxZ) / 2
     do
         local i = 0
         while i < #targets do
@@ -6635,33 +7437,32 @@ function ____exports.BuildAutomaticPositionCaptureStep(fixtures, definition, pre
                 if calibration == nil then
                     goto __continue47
                 end
-                local ____ResolveCalibratedPosition_9 = ResolveCalibratedPosition
-                local ____temp_7 = {x = target.x, y = target.y, z = target.z}
-                local ____calibration_8 = calibration
-                local ____temp_4
-                if bounds == nil then
-                    ____temp_4 = nil
+                local ____ResolveCalibratedPosition_4 = ResolveCalibratedPosition
+                local ____calibration_3 = calibration
+                local ____temp_0
+                if count == 0 then
+                    ____temp_0 = nil
                 else
-                    ____temp_4 = bounds.min
+                    ____temp_0 = minZ
                 end
-                local ____temp_5
-                if bounds == nil then
-                    ____temp_5 = nil
+                local ____temp_1
+                if count == 0 then
+                    ____temp_1 = nil
                 else
-                    ____temp_5 = bounds.mid
+                    ____temp_1 = midZ
                 end
-                local ____temp_6
-                if bounds == nil then
-                    ____temp_6 = nil
+                local ____temp_2
+                if count == 0 then
+                    ____temp_2 = nil
                 else
-                    ____temp_6 = bounds.max
+                    ____temp_2 = maxZ
                 end
-                local position = ____ResolveCalibratedPosition_9(
-                    ____temp_7,
-                    ____calibration_8,
-                    ____temp_4,
-                    ____temp_5,
-                    ____temp_6
+                local position = ____ResolveCalibratedPosition_4(
+                    target,
+                    ____calibration_3,
+                    ____temp_0,
+                    ____temp_1,
+                    ____temp_2
                 )
                 fixtureValues[#fixtureValues + 1] = {fixtureNumber = target.fixtureNumber, pan = position.pan, tilt = position.tilt}
                 if valueCommand ~= "" then
@@ -6681,20 +7482,9 @@ function ____exports.BuildAutomaticPositionCaptureStep(fixtures, definition, pre
         fixtureValues = fixtureValues,
         finalSelectionCommand = finalSelection,
         valueCommand = valueCommand == "" and finalSelection or (valueCommand .. "; ") .. finalSelection,
-        storeCommand = ((("Store Preset 2." .. tostring(presetNumber)) .. " \"") .. EscapeCommandString(definition.name)) .. "\" /Overwrite /NoConfirmation",
+        storeCommand = ((("Store Preset 2." .. tostring(presetNumber)) .. " \"") .. EscapeCommandString(definition.name)) .. "\" /Merge /NoConfirmation",
         clearCommand = "ClearAll"
     }
-end
-function ____exports.ReportPositionPlan(plan)
-    Echo("[ABE] POSITION ENGINE -> " .. plan.fixture.name)
-    do
-        local i = 0
-        while i < #plan.targets do
-            local target = plan.targets[i + 1]
-            Echo((((((("[ABE]   " .. target.name) .. "  mode=") .. target.mode) .. "  align=") .. target.align) .. "  range=") .. tostring(target.requiresUserRange))
-            i = i + 1
-        end
-    end
 end
 return ____exports
  end,
@@ -6841,7 +7631,647 @@ function ____exports.ExecutePresetCapturePlan(steps)
 end
 return ____exports
  end,
+["ABE_Showfile.Presets.PositionMacro"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__StringCharAt = ____lualib.__TS__StringCharAt
+local ____exports = {}
+local ____Numbers = require("ABE_Showfile.Groups.Numbers")
+local GROUP_ROLE_MASTER = ____Numbers.GROUP_ROLE_MASTER
+local GROUP_ROLE_FIX_ODD = ____Numbers.GROUP_ROLE_FIX_ODD
+local GROUP_ROLE_FIX_EVEN = ____Numbers.GROUP_ROLE_FIX_EVEN
+local GROUP_ROLE_ODD = ____Numbers.GROUP_ROLE_ODD
+local GROUP_ROLE_EVEN = ____Numbers.GROUP_ROLE_EVEN
+local GetZoneGroupNumber = ____Numbers.GetZoneGroupNumber
+local ____Numbers = require("ABE_Showfile.Presets.Numbers")
+local PRESET_POSITION_STRAIGHT_LOW = ____Numbers.PRESET_POSITION_STRAIGHT_LOW
+local PRESET_POSITION_STRAIGHT_MID = ____Numbers.PRESET_POSITION_STRAIGHT_MID
+local PRESET_POSITION_STRAIGHT_UP = ____Numbers.PRESET_POSITION_STRAIGHT_UP
+local PRESET_POSITION_FAN_IN_LOW = ____Numbers.PRESET_POSITION_FAN_IN_LOW
+local PRESET_POSITION_FAN_IN_MID = ____Numbers.PRESET_POSITION_FAN_IN_MID
+local PRESET_POSITION_FAN_IN_HIGH = ____Numbers.PRESET_POSITION_FAN_IN_HIGH
+local PRESET_POSITION_FAN_OUT_LOW = ____Numbers.PRESET_POSITION_FAN_OUT_LOW
+local PRESET_POSITION_FAN_OUT_MID = ____Numbers.PRESET_POSITION_FAN_OUT_MID
+local PRESET_POSITION_FAN_OUT_HIGH = ____Numbers.PRESET_POSITION_FAN_OUT_HIGH
+local PRESET_POSITION_CENTER_LOW = ____Numbers.PRESET_POSITION_CENTER_LOW
+local PRESET_POSITION_CENTER_MID = ____Numbers.PRESET_POSITION_CENTER_MID
+local PRESET_POSITION_CENTER_HIGH = ____Numbers.PRESET_POSITION_CENTER_HIGH
+local PRESET_POSITION_X_LOW = ____Numbers.PRESET_POSITION_X_LOW
+local PRESET_POSITION_X_MID = ____Numbers.PRESET_POSITION_X_MID
+local PRESET_POSITION_X_HIGH = ____Numbers.PRESET_POSITION_X_HIGH
+local PRESET_POSITION_FAN_3_LOW = ____Numbers.PRESET_POSITION_FAN_3_LOW
+local PRESET_POSITION_FAN_3_MID = ____Numbers.PRESET_POSITION_FAN_3_MID
+local PRESET_POSITION_FAN_3_HIGH = ____Numbers.PRESET_POSITION_FAN_3_HIGH
+local PRESET_POSITION_BACKLIGHT = ____Numbers.PRESET_POSITION_BACKLIGHT
+local PRESET_POSITION_BACKLIGHT_2 = ____Numbers.PRESET_POSITION_BACKLIGHT_2
+local PRESET_POSITION_SPECIAL_1 = ____Numbers.PRESET_POSITION_SPECIAL_1
+local PRESET_POSITION_SPECIAL_2 = ____Numbers.PRESET_POSITION_SPECIAL_2
+local PRESET_POSITION_TEMP_START = ____Numbers.PRESET_POSITION_TEMP_START
+local PRESET_POSITION_TEMP_END = ____Numbers.PRESET_POSITION_TEMP_END
+local MACRO_WAIT = 0.05
+____exports.POSITION_MACRO_NUMBER = 1000
+local function EscapeCommandString(value)
+    local result = ""
+    do
+        local i = 0
+        while i < #value do
+            local c = __TS__StringCharAt(value, i)
+            if c == "\\" then
+                result = result .. "\\\\"
+            elseif c == "\"" then
+                result = result .. "\\\""
+            else
+                result = result .. c
+            end
+            i = i + 1
+        end
+    end
+    return result
+end
+local function AddLine(lines, command)
+    lines[#lines + 1] = {command = command, wait = MACRO_WAIT}
+end
+local function StorePreset(lines, number, name, overwrite)
+    if overwrite == nil then
+        overwrite = false
+    end
+    AddLine(
+        lines,
+        ((((("Store Preset 2." .. tostring(number)) .. " \"") .. EscapeCommandString(name)) .. "\" ") .. (overwrite and "/Overwrite" or "/Merge")) .. " /NoConfirmation"
+    )
+end
+local function StoreTemporaryPreset(lines, number)
+    AddLine(
+        lines,
+        ("Store Preset 2." .. tostring(number)) .. " /Merge /NoConfirmation"
+    )
+end
+local function StoreEmptyPreset(lines, number, name)
+    AddLine(lines, "ClearAll")
+    StorePreset(lines, number, name, true)
+end
+local function SelectPositionMaster(lines, zone)
+    AddLine(
+        lines,
+        "Group " .. tostring(GetZoneGroupNumber(zone, GROUP_ROLE_MASTER))
+    )
+end
+local function IsMultiInstanceZone(discoveredZone)
+    do
+        local i = 0
+        while i < #discoveredZone.fixtures do
+            if discoveredZone.fixtures[i + 1].profile.multiInstance then
+                return true
+            end
+            i = i + 1
+        end
+    end
+    return false
+end
+local function BuildFan(lines, zone, straightPreset, panPreset, globalPreset, name)
+    SelectPositionMaster(lines, zone)
+    AddLine(
+        lines,
+        "At Preset 2." .. tostring(straightPreset)
+    )
+    AddLine(
+        lines,
+        "Attribute \"Pan\" At Preset 2." .. tostring(panPreset)
+    )
+    StorePreset(lines, globalPreset, name)
+end
+local function BuildCenter(lines, zone, straightPreset, globalPreset, name)
+    SelectPositionMaster(lines, zone)
+    AddLine(
+        lines,
+        "At Preset 2." .. tostring(straightPreset)
+    )
+    AddLine(
+        lines,
+        "Attribute \"Pan\" At Preset 2." .. tostring(PRESET_POSITION_CENTER_MID)
+    )
+    AddLine(
+        lines,
+        "Attribute \"Tilt\" At Preset 2." .. tostring(straightPreset)
+    )
+    StorePreset(lines, globalPreset, name)
+end
+local function BuildX(lines, zone, multiInstance, straightPreset, panPreset, globalPreset, name)
+    SelectPositionMaster(lines, zone)
+    AddLine(
+        lines,
+        "At Preset 2." .. tostring(straightPreset)
+    )
+    AddLine(
+        lines,
+        "Attribute \"Pan\" At Preset 2." .. tostring(panPreset)
+    )
+    StorePreset(lines, globalPreset, name)
+end
+local function BuildThreeFan(lines, zone, straightPreset, panPreset, globalPreset, name)
+    SelectPositionMaster(lines, zone)
+    AddLine(
+        lines,
+        "At Preset 2." .. tostring(straightPreset)
+    )
+    AddLine(
+        lines,
+        "Attribute \"Pan\" At Preset 2." .. tostring(panPreset)
+    )
+    StorePreset(lines, globalPreset, name)
+end
+local function BuildZoneContribution(lines, discoveredZone)
+    local zone = discoveredZone.zone
+    if #discoveredZone.fixtures == 0 then
+        return
+    end
+    local multiInstance = IsMultiInstanceZone(discoveredZone)
+    local tempLowPan = zone.start + PRESET_POSITION_TEMP_START
+    local tempFanInPan = tempLowPan + 1
+    local tempFanOutPan = tempLowPan + 2
+    local tempXPan = zone.start + PRESET_POSITION_TEMP_END
+    local fixEven = GetZoneGroupNumber(zone, GROUP_ROLE_FIX_EVEN)
+    local fixOdd = GetZoneGroupNumber(zone, GROUP_ROLE_FIX_ODD)
+    AddLine(lines, "ClearAll")
+    SelectPositionMaster(lines, zone)
+    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPanBase")
+    StoreTemporaryPreset(lines, tempLowPan)
+    SelectPositionMaster(lines, zone)
+    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan Thru $ABE_Pos_MinPan")
+    StoreTemporaryPreset(lines, tempFanInPan)
+    SelectPositionMaster(lines, zone)
+    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan Thru $ABE_Pos_MaxPan")
+    StoreTemporaryPreset(lines, tempFanOutPan)
+    if multiInstance then
+        AddLine(
+            lines,
+            "Group " .. tostring(fixEven)
+        )
+        AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan")
+        AddLine(
+            lines,
+            "Group " .. tostring(fixOdd)
+        )
+        AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan")
+    else
+        AddLine(
+            lines,
+            "Group " .. tostring(GetZoneGroupNumber(zone, GROUP_ROLE_EVEN))
+        )
+        AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan")
+        AddLine(
+            lines,
+            "Group " .. tostring(GetZoneGroupNumber(zone, GROUP_ROLE_ODD))
+        )
+        AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan")
+    end
+    StoreTemporaryPreset(lines, tempXPan)
+    BuildFan(
+        lines,
+        zone,
+        PRESET_POSITION_STRAIGHT_LOW,
+        tempFanInPan,
+        PRESET_POSITION_FAN_IN_LOW,
+        "FAN IN LOW"
+    )
+    BuildFan(
+        lines,
+        zone,
+        PRESET_POSITION_STRAIGHT_MID,
+        tempFanInPan,
+        PRESET_POSITION_FAN_IN_MID,
+        "FAN IN MID"
+    )
+    BuildFan(
+        lines,
+        zone,
+        PRESET_POSITION_STRAIGHT_UP,
+        tempFanInPan,
+        PRESET_POSITION_FAN_IN_HIGH,
+        "FAN IN HIGH"
+    )
+    BuildFan(
+        lines,
+        zone,
+        PRESET_POSITION_STRAIGHT_LOW,
+        tempFanOutPan,
+        PRESET_POSITION_FAN_OUT_LOW,
+        "FAN OUT LOW"
+    )
+    BuildFan(
+        lines,
+        zone,
+        PRESET_POSITION_STRAIGHT_MID,
+        tempFanOutPan,
+        PRESET_POSITION_FAN_OUT_MID,
+        "FAN OUT MID"
+    )
+    BuildFan(
+        lines,
+        zone,
+        PRESET_POSITION_STRAIGHT_UP,
+        tempFanOutPan,
+        PRESET_POSITION_FAN_OUT_HIGH,
+        "FAN OUT HIGH"
+    )
+    BuildCenter(
+        lines,
+        zone,
+        PRESET_POSITION_STRAIGHT_LOW,
+        PRESET_POSITION_CENTER_LOW,
+        "CENTER LOW"
+    )
+    BuildCenter(
+        lines,
+        zone,
+        PRESET_POSITION_STRAIGHT_UP,
+        PRESET_POSITION_CENTER_HIGH,
+        "CENTER HIGH"
+    )
+    BuildX(
+        lines,
+        zone,
+        multiInstance,
+        PRESET_POSITION_STRAIGHT_LOW,
+        tempXPan,
+        PRESET_POSITION_X_LOW,
+        "X LOW"
+    )
+    BuildX(
+        lines,
+        zone,
+        multiInstance,
+        PRESET_POSITION_STRAIGHT_MID,
+        tempXPan,
+        PRESET_POSITION_X_MID,
+        "X MID"
+    )
+    BuildX(
+        lines,
+        zone,
+        multiInstance,
+        PRESET_POSITION_STRAIGHT_UP,
+        tempXPan,
+        PRESET_POSITION_X_HIGH,
+        "X HIGH"
+    )
+    SelectPositionMaster(lines, zone)
+    AddLine(
+        lines,
+        "At Preset 2." .. tostring(PRESET_POSITION_STRAIGHT_LOW)
+    )
+    AddLine(lines, "Set Selection MAtricks \"XWings\" 3")
+    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan Thru $ABE_Pos_MinPan")
+    AddLine(lines, "Reset Selection MAtricks")
+    StorePreset(lines, PRESET_POSITION_FAN_3_LOW, "3 FAN LOW")
+    SelectPositionMaster(lines, zone)
+    AddLine(
+        lines,
+        "At Preset 2." .. tostring(PRESET_POSITION_STRAIGHT_MID)
+    )
+    AddLine(lines, "Set Selection MAtricks \"XWings\" 3")
+    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan Thru $ABE_Pos_MinPan")
+    AddLine(lines, "Reset Selection MAtricks")
+    StorePreset(lines, PRESET_POSITION_FAN_3_MID, "3 FAN MID")
+    SelectPositionMaster(lines, zone)
+    AddLine(
+        lines,
+        "At Preset 2." .. tostring(PRESET_POSITION_STRAIGHT_UP)
+    )
+    AddLine(lines, "Set Selection MAtricks \"XWings\" 3")
+    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan Thru $ABE_Pos_MinPan")
+    AddLine(lines, "Reset Selection MAtricks")
+    StorePreset(lines, PRESET_POSITION_FAN_3_HIGH, "3 FAN HIGH")
+    AddLine(
+        lines,
+        (("Delete Preset 2." .. tostring(tempLowPan)) .. " Thru ") .. tostring(tempXPan)
+    )
+    AddLine(lines, "ClearAll")
+end
+local function BuildPositionMacroLines(discovery)
+    local lines = {}
+    AddLine(lines, "ClearAll")
+    AddLine(lines, "Delete Preset 2.4 Thru 2.10")
+    AddLine(lines, "Delete Preset 2.12 Thru 2.22")
+    AddLine(lines, "SetUserVariable ABE_Pos_MinPanBase 0")
+    AddLine(lines, "SetUserVariable ABE_Pos_MaxPan (Max Pan)")
+    AddLine(lines, "SetUserVariable ABE_Pos_MinPan -$ABE_Pos_MaxPan$ABE_Pos_MinPanBase")
+    do
+        local z = 0
+        while z < #discovery.zones do
+            BuildZoneContribution(lines, discovery.zones[z + 1])
+            z = z + 1
+        end
+    end
+    StoreEmptyPreset(lines, PRESET_POSITION_BACKLIGHT, "BACKLIGHT")
+    StoreEmptyPreset(lines, PRESET_POSITION_BACKLIGHT_2, "BACKLIGHT 2")
+    StoreEmptyPreset(lines, PRESET_POSITION_SPECIAL_1, "SPECIAL 1")
+    StoreEmptyPreset(lines, PRESET_POSITION_SPECIAL_2, "SPECIAL 2")
+    AddLine(lines, "ClearAll")
+    return lines
+end
+function ____exports.BuildPositionMacroPlan(discovery)
+    return {
+        discovery = discovery,
+        macroNumber = ____exports.POSITION_MACRO_NUMBER,
+        name = "ABE BUILD GLOBAL POSITIONS",
+        lines = BuildPositionMacroLines(discovery)
+    }
+end
+local function QuoteMacroCommand(command)
+    local result = "'"
+    do
+        local i = 0
+        while i < #command do
+            result = result .. (__TS__StringCharAt(command, i) == "'" and "''" or __TS__StringCharAt(command, i))
+            i = i + 1
+        end
+    end
+    return result .. "'"
+end
+function ____exports.BuildPositionMacroCreationCommands(plan)
+    local commands = {}
+    commands[#commands + 1] = ("Store Macro " .. tostring(plan.macroNumber)) .. " /Overwrite"
+    commands[#commands + 1] = ((("Label Macro " .. tostring(plan.macroNumber)) .. " \"") .. EscapeCommandString(plan.name)) .. "\""
+    do
+        local i = 0
+        while i < #plan.lines do
+            local n = i + 1
+            commands[#commands + 1] = (("Store Macro " .. tostring(plan.macroNumber)) .. ".") .. tostring(n)
+            commands[#commands + 1] = (((("Set Macro " .. tostring(plan.macroNumber)) .. ".") .. tostring(n)) .. " Property \"Command\" ") .. QuoteMacroCommand(plan.lines[i + 1].command)
+            if plan.lines[i + 1].wait ~= nil then
+                commands[#commands + 1] = (((("Set Macro " .. tostring(plan.macroNumber)) .. ".") .. tostring(n)) .. " Property \"Wait\" ") .. tostring(plan.lines[i + 1].wait)
+            end
+            i = i + 1
+        end
+    end
+    return commands
+end
+function ____exports.CreatePositionMacro(plan)
+    local commands = ____exports.BuildPositionMacroCreationCommands(plan)
+    Echo(((("[ABE] MACRO BUILD -> " .. plan.name) .. " (#") .. tostring(plan.macroNumber)) .. ")")
+    do
+        local i = 0
+        while i < #commands do
+            do
+                local function ____catch(err)
+                    Echo("[ABE] MACRO ERROR -> " .. commands[i + 1])
+                    return true, false
+                end
+                local ____try, ____hasReturned, ____returnValue = pcall(function()
+                    Cmd(commands[i + 1])
+                    Echo("[ABE] MACRO OK -> " .. commands[i + 1])
+                end)
+                if not ____try then
+                    ____hasReturned, ____returnValue = ____catch(____hasReturned)
+                end
+                if ____hasReturned then
+                    return ____returnValue
+                end
+            end
+            i = i + 1
+        end
+    end
+    return true
+end
+function ____exports.BuildAndCreatePositionMacro(discovery)
+    return ____exports.CreatePositionMacro(____exports.BuildPositionMacroPlan(discovery))
+end
+return ____exports
+ end,
+["ABE_Showfile.Core.Registry"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__StringCharAt = ____lualib.__TS__StringCharAt
+local __TS__StringSubstring = ____lualib.__TS__StringSubstring
+local __TS__StringCharCodeAt = ____lualib.__TS__StringCharCodeAt
+local __TS__StringSplit = ____lualib.__TS__StringSplit
+local ____exports = {}
+____exports.ABE_REGISTRY_VERSION = "2"
+____exports.ABE_REGISTRY_INDEX_VAR = "ABE_Registry_Index"
+____exports.ABE_REGISTRY_VERSION_VAR = "ABE_Registry_Version"
+____exports.ABE_REGISTRY_PREFIX = "ABE_Registry_"
+local function IsAlphaNumeric(char)
+    local code = string.byte(char, 1) or 0 / 0
+    return code >= 48 and code <= 57 or code >= 65 and code <= 90 or code >= 97 and code <= 122
+end
+local function SanitizeIdPart(value)
+    local result = ""
+    do
+        local i = 0
+        while i < #value do
+            local char = string.upper(__TS__StringCharAt(value, i))
+            result = result .. (IsAlphaNumeric(char) and char or "_")
+            i = i + 1
+        end
+    end
+    local start = 0
+    while start < #result and __TS__StringCharAt(result, start) == "_" do
+        start = start + 1
+    end
+    local ____end = #result
+    while ____end > start and __TS__StringCharAt(result, ____end - 1) == "_" do
+        ____end = ____end - 1
+    end
+    return __TS__StringSubstring(result, start, ____end)
+end
+--- Patch fixture names are instance names, e.g. "MAC Viper 1", "Pointe 1"
+-- or "BMFL Spot 1". Registry identity must describe the logical fixture type,
+-- not the physical instance number. Only a trailing numeric token is removed.
+function ____exports.NormalizeFixtureTypeName(value)
+    local ____end = #value
+    while ____end > 0 and __TS__StringCharAt(value, ____end - 1) == " " do
+        ____end = ____end - 1
+    end
+    local startDigits = ____end
+    while startDigits > 0 do
+        local code = __TS__StringCharCodeAt(value, startDigits - 1)
+        if code < 48 or code > 57 then
+            break
+        end
+        startDigits = startDigits - 1
+    end
+    if startDigits == ____end then
+        return __TS__StringSubstring(value, 0, ____end)
+    end
+    if startDigits > 0 and __TS__StringCharAt(value, startDigits - 1) == " " then
+        return __TS__StringSubstring(value, 0, startDigits - 1)
+    end
+    return __TS__StringSubstring(value, 0, ____end)
+end
+local function GetStablePresetFixtureName(value)
+    local normalized = ____exports.NormalizeFixtureTypeName(value)
+    local upper = string.upper(normalized)
+    if (string.find(upper, "MAC ", nil, true) or 0) - 1 == 0 then
+        return __TS__StringSubstring(upper, 4)
+    end
+    return upper
+end
+local function Pad2(value)
+    if value < 10 then
+        return "0" .. tostring(value)
+    end
+    return tostring(value)
+end
+local function GetStablePresetName(entry)
+    if entry.type ~= "PRESET" then
+        return entry.name
+    end
+    local fixtureName = GetStablePresetFixtureName(entry.fixtureType)
+    local prefix = (string.upper(entry.zone) .. " ") .. fixtureName
+    if (string.find(entry.attribute, "Gobo", nil, true) or 0) - 1 == 0 and (string.find(entry.attribute, "Pos", nil, true) or 0) - 1 < 0 then
+        local wheel = __TS__StringSubstring(entry.attribute, 4)
+        return (((prefix .. " G") .. wheel) .. "-") .. Pad2(entry.logicalIndex)
+    end
+    if (string.find(entry.attribute, "Gobo", nil, true) or 0) - 1 == 0 and (string.find(entry.attribute, "Pos", nil, true) or 0) - 1 >= 0 then
+        local wheel = __TS__StringSubstring(entry.attribute, 4, #entry.attribute - 3)
+        local marker = " ROT "
+        local markerIndex = (string.find(entry.name, marker, nil, true) or 0) - 1
+        local slot = markerIndex >= 0 and __TS__StringSubstring(entry.name, markerIndex + #marker) or ""
+        if #slot > 0 then
+            return (((prefix .. " G") .. wheel) .. marker) .. slot
+        end
+    end
+    if entry.attribute == "Zoom" or entry.attribute == "Frost" or entry.attribute == "Prism" then
+        return (prefix .. " ") .. entry.name
+    end
+    return entry.name
+end
+local function QuoteGlobalVar(value)
+    local result = ""
+    do
+        local i = 0
+        while i < #value do
+            local char = __TS__StringCharAt(value, i)
+            if char == "\\" then
+                result = result .. "\\\\"
+            elseif char == "\"" then
+                result = result .. "\\\""
+            else
+                result = result .. char
+            end
+            i = i + 1
+        end
+    end
+    return result
+end
+local function ReadGlobalVar(name)
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local value = GetVar(
+                GlobalVars(),
+                name
+            )
+            if value ~= nil and value ~= nil then
+                return true, tostring(value)
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return ""
+end
+local function WriteGlobalVar(name, value)
+    Cmd(((("SetGlobalVar \"" .. QuoteGlobalVar(name)) .. "\" \"") .. QuoteGlobalVar(value)) .. "\"")
+end
+local function EnsureRegistryVersion()
+    local currentVersion = ReadGlobalVar(____exports.ABE_REGISTRY_VERSION_VAR)
+    if currentVersion == ____exports.ABE_REGISTRY_VERSION then
+        return
+    end
+    WriteGlobalVar(____exports.ABE_REGISTRY_INDEX_VAR, "")
+    WriteGlobalVar(____exports.ABE_REGISTRY_VERSION_VAR, ____exports.ABE_REGISTRY_VERSION)
+end
+function ____exports.BuildRegistryId(zoneKey, fixtureType, group, objectType, logicalName)
+    return (((((((SanitizeIdPart(zoneKey) .. "_") .. SanitizeIdPart(____exports.NormalizeFixtureTypeName(fixtureType))) .. "_") .. SanitizeIdPart(group)) .. "_") .. SanitizeIdPart(objectType)) .. "_") .. SanitizeIdPart(logicalName)
+end
+function ____exports.RegisterObject(entry)
+    EnsureRegistryVersion()
+    local normalizedFixtureType = ____exports.NormalizeFixtureTypeName(entry.fixtureType)
+    local stableName = GetStablePresetName(entry)
+    local id = SanitizeIdPart(entry.id)
+    local key = ____exports.ABE_REGISTRY_PREFIX .. id
+    local payload = table.concat(
+        {
+            ____exports.ABE_REGISTRY_VERSION,
+            entry.type,
+            entry.number,
+            entry.zone,
+            normalizedFixtureType,
+            entry.group,
+            entry.attribute,
+            tostring(entry.logicalIndex),
+            stableName
+        },
+        "|"
+    )
+    WriteGlobalVar(key, payload)
+    if entry.type == "PRESET" and #stableName > 0 then
+        Cmd(((("Label Preset " .. entry.number) .. " \"") .. stableName) .. "\"")
+    end
+    local currentIndex = ReadGlobalVar(____exports.ABE_REGISTRY_INDEX_VAR)
+    local ids = #currentIndex > 0 and __TS__StringSplit(currentIndex, ",") or ({})
+    local exists = false
+    do
+        local i = 0
+        while i < #ids do
+            if ids[i + 1] == id then
+                exists = true
+                break
+            end
+            i = i + 1
+        end
+    end
+    if not exists then
+        ids[#ids + 1] = id
+    end
+    WriteGlobalVar(
+        ____exports.ABE_REGISTRY_INDEX_VAR,
+        table.concat(ids, ",")
+    )
+end
+function ____exports.ResolveObjectNumber(id)
+    local sanitized = SanitizeIdPart(id)
+    local payload = ReadGlobalVar(____exports.ABE_REGISTRY_PREFIX .. sanitized)
+    if #payload == 0 then
+        return ""
+    end
+    local fields = __TS__StringSplit(payload, "|")
+    if #fields < 3 then
+        return ""
+    end
+    return fields[3]
+end
+function ____exports.GetRegistryIds()
+    local value = ReadGlobalVar(____exports.ABE_REGISTRY_INDEX_VAR)
+    if #value == 0 then
+        return {}
+    end
+    return __TS__StringSplit(value, ",")
+end
+function ____exports.DebugRegistry()
+    local ids = ____exports.GetRegistryIds()
+    Echo("[ABE] =======================================")
+    Echo("[ABE] ABE OBJECT REGISTRY")
+    Echo("[ABE] VERSION=" .. ____exports.ABE_REGISTRY_VERSION)
+    Echo("[ABE] ENTRIES=" .. tostring(#ids))
+    Echo("[ABE] =======================================")
+    do
+        local i = 0
+        while i < #ids do
+            local id = ids[i + 1]
+            local payload = ReadGlobalVar(____exports.ABE_REGISTRY_PREFIX .. id)
+            Echo((("[ABE] " .. id) .. " -> ") .. payload)
+            i = i + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+end
+return ____exports
+ end,
 ["ABE_Showfile.plugin"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__ArrayIsArray = ____lualib.__TS__ArrayIsArray
+local __TS__StringSubstring = ____lualib.__TS__StringSubstring
 local ____Discovery = require("ABE_Showfile.Fixtures.Discovery")
 local DiscoverPatch = ____Discovery.DiscoverPatch
 local DebugSubfixtures = ____Discovery.DebugSubfixtures
@@ -6854,19 +8284,28 @@ local ____Manager = require("ABE_Showfile.Groups.Manager")
 local BuildGroups = ____Manager.BuildGroups
 local ____Dimmer = require("ABE_Showfile.Presets.Dimmer")
 local BuildDimmerCapturePlan = ____Dimmer.BuildDimmerCapturePlan
+local ____Beam = require("ABE_Showfile.Presets.Beam")
+local BuildBeamCapturePlan = ____Beam.BuildBeamCapturePlan
+local ____Gobo = require("ABE_Showfile.Presets.Gobo")
+local BuildGoboPresetPlan = ____Gobo.BuildGoboPresetPlan
+local BuildGoboRotationPresetPlan = ____Gobo.BuildGoboRotationPresetPlan
+local ReportGoboPresetPlan = ____Gobo.ReportGoboPresetPlan
+local DebugGoboChannelSetPlan = ____Gobo.DebugGoboChannelSetPlan
+local ExecuteGoboPresetBuild = ____Gobo.ExecuteGoboPresetBuild
 local ____Definitions = require("ABE_Showfile.Presets.Definitions")
 local GetPositionDefinitions = ____Definitions.GetPositionDefinitions
-local ____PositionCalibrationRuntime = require("ABE_Showfile.Presets.PositionCalibrationRuntime")
-local InitializeReferencePresets = ____PositionCalibrationRuntime.InitializeReferencePresets
-local DumpReferencePresetData = ____PositionCalibrationRuntime.DumpReferencePresetData
-local ____PositionResolver = require("ABE_Showfile.Presets.PositionResolver")
-local ResolvePositionPreset = ____PositionResolver.ResolvePositionPreset
 local ____Position = require("ABE_Showfile.Presets.Position")
 local BuildReferencePositionCaptureStep = ____Position.BuildReferencePositionCaptureStep
 local ____Numbers = require("ABE_Showfile.Presets.Numbers")
-local GetZonePresetNumber = ____Numbers.GetZonePresetNumber
+local GetGlobalPositionPresetNumber = ____Numbers.GetGlobalPositionPresetNumber
 local ____Builder = require("ABE_Showfile.Presets.Builder")
 local ExecutePresetCapturePlan = ____Builder.ExecutePresetCapturePlan
+local ____PositionMacro = require("ABE_Showfile.Presets.PositionMacro")
+local BuildAndCreatePositionMacro = ____PositionMacro.BuildAndCreatePositionMacro
+local ____Registry = require("ABE_Showfile.Core.Registry")
+local BuildRegistryId = ____Registry.BuildRegistryId
+local DebugRegistry = ____Registry.DebugRegistry
+local RegisterObject = ____Registry.RegisterObject
 local function ReportDiscovery(discovery)
     Echo("[ABE] =======================================")
     Echo("[ABE] DISCOVERY REPORT")
@@ -6874,16 +8313,16 @@ local function ReportDiscovery(discovery)
     do
         local i = 0
         while i < #discovery.zones do
-            local zone = discovery.zones[i + 1]
+            local zone = discovery.zones[i + 1].zone
             local cells = 0
             do
                 local f = 0
-                while f < #zone.fixtures do
-                    cells = cells + zone.fixtures[f + 1].subfixtureCount
+                while f < #discovery.zones[i + 1].fixtures do
+                    cells = cells + discovery.zones[i + 1].fixtures[f + 1].subfixtureCount
                     f = f + 1
                 end
             end
-            Echo(((((((("[ABE] " .. discovery.zones[i + 1].zone.key) .. " ") .. discovery.zones[i + 1].zone.name) .. " -> ") .. tostring(#zone.fixtures)) .. " fixtures / ") .. tostring(cells)) .. " cells")
+            Echo(((((((("[ABE] " .. zone.key) .. " ") .. zone.name) .. " -> ") .. tostring(#discovery.zones[i + 1].fixtures)) .. " fixtures / ") .. tostring(cells)) .. " cells")
             i = i + 1
         end
     end
@@ -6916,10 +8355,362 @@ local function TestDimmerPresetBuild(discovery)
         end
     end
 end
-local function TestReferencePositionBuild(discovery)
-    Echo("[ABE] ================================")
-    Echo("[ABE] REFERENCE POSITION BUILD TEST")
-    Echo("[ABE] ================================")
+local function TestBeamPresetBuild(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] BEAM PRESET PLAN / READ-ONLY TEST")
+    Echo("[ABE] =======================================")
+    Echo("[ABE] VALUES: ZOOM 0/50/100, FROST 0/100, PRISM 0/100")
+    Echo("[ABE] ATTRIBUTE NAMES COME FROM DISCOVERY")
+    Echo("[ABE] =======================================")
+    local planned = 0
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue15
+                end
+                local fixture = zone.fixtures[1]
+                local steps = BuildBeamCapturePlan(fixture)
+                Echo(((((("[ABE] " .. zone.zone.key) .. " ") .. fixture.name) .. " -> ") .. tostring(#steps)) .. " beam presets")
+                do
+                    local i = 0
+                    while i < #steps do
+                        Echo("[ABE]   " .. steps[i + 1].name)
+                        Echo("[ABE]     VALUE: " .. tostring(steps[i + 1].valueCommand))
+                        Echo("[ABE]     STORE: " .. tostring(steps[i + 1].storeCommand))
+                        i = i + 1
+                    end
+                end
+                planned = planned + #steps
+            end
+            ::__continue15::
+            z = z + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] BEAM PLAN COMPLETE -> write operations=" .. tostring(planned))
+    Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE")
+    Echo("[ABE] =======================================")
+end
+local function GetPresetNumberFromStoreCommand(command)
+    local value = __TS__ArrayIsArray(command) and (#command > 0 and command[1] or "") or command
+    local marker = "Store Preset 3."
+    local start = (string.find(value, marker, nil, true) or 0) - 1
+    if start < 0 then
+        return ""
+    end
+    local valueStart = start + #marker
+    local valueEnd = (string.find(
+        value,
+        " \"",
+        math.max(valueStart + 1, 1),
+        true
+    ) or 0) - 1
+    if valueEnd < 0 then
+        return ""
+    end
+    return "3." .. __TS__StringSubstring(value, valueStart, valueEnd)
+end
+local function RegisterBeamPresetPlan(discovery)
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue24
+                end
+                local fixture = zone.fixtures[1]
+                local steps = BuildBeamCapturePlan(fixture)
+                do
+                    local i = 0
+                    while i < #steps do
+                        local step = steps[i + 1]
+                        local id = BuildRegistryId(
+                            zone.zone.key,
+                            fixture.name,
+                            "MASTER",
+                            "PRESET",
+                            step.key
+                        )
+                        local ____temp_1
+                        if (string.find(step.key, "ZOOM", nil, true) or 0) - 1 == 0 then
+                            ____temp_1 = fixture.capabilities.zoomAttribute
+                        else
+                            local ____temp_0
+                            if (string.find(step.key, "FROST", nil, true) or 0) - 1 == 0 then
+                                ____temp_0 = fixture.capabilities.frostAttribute
+                            else
+                                ____temp_0 = fixture.capabilities.prismAttribute
+                            end
+                            ____temp_1 = ____temp_0
+                        end
+                        local attribute = ____temp_1
+                        RegisterObject({
+                            id = id,
+                            type = "PRESET",
+                            number = GetPresetNumberFromStoreCommand(step.storeCommand),
+                            zone = zone.zone.key,
+                            fixtureType = fixture.name,
+                            group = "MASTER",
+                            attribute = attribute ~= nil and attribute or "",
+                            logicalIndex = i,
+                            name = step.name
+                        })
+                        i = i + 1
+                    end
+                end
+            end
+            ::__continue24::
+            z = z + 1
+        end
+    end
+end
+local function TestBeamPresetBuildExecute(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] BEAM PRESET BUILD EXECUTE")
+    Echo("[ABE] =======================================")
+    Cmd("ClearAll")
+    local totalCreated = 0
+    local totalFailed = 0
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue30
+                end
+                local fixture = zone.fixtures[1]
+                local steps = BuildBeamCapturePlan(fixture)
+                if #steps == 0 then
+                    Echo(("[ABE] " .. zone.zone.key) .. " -> no Beam-capable attributes detected")
+                    goto __continue30
+                end
+                Echo(((("[ABE] BUILD " .. zone.zone.key) .. " -> ") .. tostring(#steps)) .. " beam presets")
+                local result = ExecutePresetCapturePlan(steps)
+                totalCreated = totalCreated + result.executed
+                totalFailed = totalFailed + result.failed
+            end
+            ::__continue30::
+            z = z + 1
+        end
+    end
+    RegisterBeamPresetPlan(discovery)
+    Cmd("ClearAll")
+    Echo("[ABE] =======================================")
+    Echo((("[ABE] BEAM PRESET BUILD COMPLETE -> executed=" .. tostring(totalCreated)) .. " failed=") .. tostring(totalFailed))
+    Echo("[ABE] REGISTRY UPDATED")
+    Echo("[ABE] =======================================")
+end
+local function TestGoboPresetBuild(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GOBO PRESET PLAN / READ-ONLY TEST")
+    Echo("[ABE] =======================================")
+    Echo("[ABE] IMPORTANT: NO GOBO OBJECTS ARE CREATED")
+    Echo("[ABE] =======================================")
+    local planned = 0
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue35
+                end
+                local fixture = zone.fixtures[1]
+                local plan = BuildGoboPresetPlan(fixture)
+                ReportGoboPresetPlan(fixture)
+                planned = planned + #plan
+            end
+            ::__continue35::
+            z = z + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GOBO PLAN COMPLETE -> write operations=" .. tostring(planned))
+    Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE")
+    Echo("[ABE] =======================================")
+end
+local function RegisterGoboPresetPlan(discovery)
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue39
+                end
+                local fixture = zone.fixtures[1]
+                local steps = BuildGoboPresetPlan(fixture)
+                do
+                    local i = 0
+                    while i < #steps do
+                        local step = steps[i + 1]
+                        local logicalName = (step.attribute .. "_") .. tostring(step.index)
+                        local id = BuildRegistryId(
+                            zone.zone.key,
+                            fixture.name,
+                            "MASTER",
+                            "PRESET",
+                            logicalName
+                        )
+                        RegisterObject({
+                            id = id,
+                            type = "PRESET",
+                            number = "3." .. tostring(step.presetNumber),
+                            zone = zone.zone.key,
+                            fixtureType = fixture.name,
+                            group = "MASTER",
+                            attribute = step.attribute,
+                            logicalIndex = step.index,
+                            name = step.name
+                        })
+                        i = i + 1
+                    end
+                end
+            end
+            ::__continue39::
+            z = z + 1
+        end
+    end
+end
+local function RegisterGoboRotationPresetPlan(discovery)
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue45
+                end
+                local fixture = zone.fixtures[1]
+                local steps = BuildGoboRotationPresetPlan(fixture)
+                do
+                    local i = 0
+                    while i < #steps do
+                        local step = steps[i + 1]
+                        local id = BuildRegistryId(
+                            zone.zone.key,
+                            fixture.name,
+                            "MASTER",
+                            "PRESET",
+                            step.name
+                        )
+                        RegisterObject({
+                            id = id,
+                            type = "PRESET",
+                            number = "3." .. tostring(step.presetNumber),
+                            zone = zone.zone.key,
+                            fixtureType = fixture.name,
+                            group = "MASTER",
+                            attribute = step.attribute,
+                            logicalIndex = step.index,
+                            name = step.name
+                        })
+                        i = i + 1
+                    end
+                end
+            end
+            ::__continue45::
+            z = z + 1
+        end
+    end
+end
+local function TestGoboPresetBuildExecute(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GOBO PRESET BUILD EXECUTE")
+    Echo("[ABE] =======================================")
+    Echo("[ABE] WRITES LOGICAL GOBO PRESETS ONLY")
+    Echo("[ABE] ROTATION IS NOT WRITTEN YET")
+    Echo("[ABE] =======================================")
+    Cmd("ClearAll")
+    local totalCreated = 0
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue51
+                end
+                local fixture = zone.fixtures[1]
+                local plan = BuildGoboPresetPlan(fixture)
+                if #plan == 0 then
+                    goto __continue51
+                end
+                Echo((((("[ABE] BUILD " .. zone.zone.key) .. " -> ") .. tostring(#plan)) .. " gobo presets starting at 3.") .. tostring(plan[1].presetNumber))
+                totalCreated = totalCreated + ExecuteGoboPresetBuild(fixture)
+            end
+            ::__continue51::
+            z = z + 1
+        end
+    end
+    RegisterGoboPresetPlan(discovery)
+    Cmd("ClearAll")
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GOBO PRESET BUILD COMPLETE -> created=" .. tostring(totalCreated))
+    Echo("[ABE] REGISTRY UPDATED")
+    Echo("[ABE] =======================================")
+end
+local function TestGoboRotationPlaceholderBuild(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GOBO ROTATION PLACEHOLDER BUILD")
+    Echo("[ABE] =======================================")
+    Echo("[ABE] SLOTS: STOP / SLOW / MID / FAST / SYMMETRICAL")
+    Echo("[ABE] VALUES: EMPTY - NO ROTATION VALUE IS GUESSED")
+    Echo("[ABE] ONE SET OF FIVE PER DETECTED GOBOXPOS WHEEL")
+    Echo("[ABE] =======================================")
+    Cmd("ClearAll")
+    local totalCreated = 0
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue56
+                end
+                local fixture = zone.fixtures[1]
+                local steps = BuildGoboRotationPresetPlan(fixture)
+                if #steps == 0 then
+                    Echo(("[ABE] " .. zone.zone.key) .. " -> no GoboXPos rotation channels detected")
+                    goto __continue56
+                end
+                Echo(((("[ABE] BUILD " .. zone.zone.key) .. " -> ") .. tostring(#steps)) .. " rotation placeholders")
+                do
+                    local i = 0
+                    while i < #steps do
+                        local step = steps[i + 1]
+                        Echo((("[ABE]   CREATE 3." .. tostring(step.presetNumber)) .. " -> ") .. step.name)
+                        Echo("[ABE]     VALUE: EMPTY")
+                        Echo("[ABE]     STORE: " .. step.storeCommand)
+                        Cmd("ClearAll")
+                        Cmd(step.storeCommand)
+                        totalCreated = totalCreated + 1
+                        i = i + 1
+                    end
+                end
+            end
+            ::__continue56::
+            z = z + 1
+        end
+    end
+    RegisterGoboRotationPresetPlan(discovery)
+    Cmd("ClearAll")
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GOBO ROTATION PLACEHOLDER BUILD COMPLETE -> created=" .. tostring(totalCreated))
+    Echo("[ABE] REGISTRY UPDATED")
+    Echo("[ABE] =======================================")
+end
+local function TestGlobalPositionBuildPlan(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GLOBAL POSITION BUILD PLAN")
+    Echo("[ABE] SELECTION: ZONE MASTER GROUP")
+    Echo("[ABE] CALIBRATION: 1 STRAIGHT LOW / 2 STRAIGHT MID / 3 STRAIGHT HIGH / 11 CENTER MID")
+    Echo("[ABE] =======================================")
     do
         local z = 0
         while z < #discovery.zones do
@@ -6927,7 +8718,7 @@ local function TestReferencePositionBuild(discovery)
                 local zone = discovery.zones[z + 1]
                 local fixtures = zone.fixtures
                 if #fixtures == 0 then
-                    goto __continue15
+                    goto __continue63
                 end
                 local definitions = GetPositionDefinitions(fixtures[1])
                 do
@@ -6936,37 +8727,37 @@ local function TestReferencePositionBuild(discovery)
                         do
                             local definition = definitions[d + 1]
                             if not definition.enabled then
-                                goto __continue18
+                                goto __continue66
                             end
-                            local targets = ResolvePositionPreset(fixtures, definition.key)
-                            local step = BuildReferencePositionCaptureStep(
-                                fixtures,
-                                definition,
-                                GetZonePresetNumber(zone.zone, definition.offset),
-                                targets
-                            )
+                            local presetNumber = GetGlobalPositionPresetNumber(definition.offset)
+                            if presetNumber == 1 or presetNumber == 2 or presetNumber == 3 or presetNumber == 11 then
+                                Echo(((("[ABE] " .. zone.zone.key) .. " -> ") .. definition.name) .. " = USER CALIBRATION / PRESERVE")
+                                goto __continue66
+                            end
+                            local step = BuildReferencePositionCaptureStep(fixtures, definition, presetNumber)
                             Echo((("[ABE] " .. zone.zone.key) .. " -> ") .. definition.name)
+                            Echo("[ABE]   SELECT: " .. step.selectionCommand)
                             Echo("[ABE]   VALUE: " .. tostring(step.valueCommand))
                             Echo("[ABE]   STORE: " .. tostring(step.storeCommand))
                         end
-                        ::__continue18::
+                        ::__continue66::
                         d = d + 1
                     end
                 end
             end
-            ::__continue15::
+            ::__continue63::
             z = z + 1
         end
     end
     Cmd("ClearAll")
 end
-local function TestReferencePositionBuildExecute(discovery)
-    Echo("[ABE] ================================")
-    Echo("[ABE] REFERENCE POSITION BUILD EXECUTE")
-    Echo("[ABE] DOWN / MID / UP / CENTER")
-    Echo("[ABE] CODE VERSION: 2026-09-11-POSMA3-1")
-    Echo("[ABE] ================================")
-    local buildKeys = {"DOWN", "MID", "UP", "CENTER"}
+local function TestDerivedGlobalPositionBuildExecute(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] DERIVED GLOBAL POSITION BUILD EXECUTE")
+    Echo("[ABE] SELECTION: ZONE MASTER GROUP")
+    Echo("[ABE] KEEPING CALIBRATION PRESETS 1 / 2 / 3 / 11")
+    Echo("[ABE] =======================================")
+    Cmd("ClearAll")
     local totalExecuted = 0
     local totalFailed = 0
     do
@@ -6976,84 +8767,58 @@ local function TestReferencePositionBuildExecute(discovery)
                 local zone = discovery.zones[z + 1]
                 local fixtures = zone.fixtures
                 if #fixtures == 0 then
-                    goto __continue22
+                    goto __continue71
                 end
                 local definitions = GetPositionDefinitions(fixtures[1])
                 do
-                    local k = 0
-                    while k < #buildKeys do
+                    local d = 0
+                    while d < #definitions do
                         do
-                            local key = buildKeys[k + 1]
-                            local definition = nil
-                            do
-                                local d = 0
-                                while d < #definitions do
-                                    if definitions[d + 1].key == key then
-                                        definition = definitions[d + 1]
-                                        break
-                                    end
-                                    d = d + 1
-                                end
+                            local definition = definitions[d + 1]
+                            if not definition.enabled then
+                                goto __continue74
                             end
-                            if definition == nil or not definition.enabled then
-                                goto __continue25
+                            local presetNumber = GetGlobalPositionPresetNumber(definition.offset)
+                            if presetNumber == 1 or presetNumber == 2 or presetNumber == 3 or presetNumber == 11 then
+                                goto __continue74
                             end
-                            local targets = ResolvePositionPreset(fixtures, key)
-                            local step = BuildReferencePositionCaptureStep(
-                                fixtures,
-                                definition,
-                                GetZonePresetNumber(zone.zone, definition.offset),
-                                targets
-                            )
-                            Echo((("[ABE] BUILD " .. zone.zone.key) .. " -> ") .. definition.name)
-                            Echo("[ABE]   VALUE: " .. tostring(step.valueCommand))
-                            Echo("[ABE]   VALUE LEN: " .. tostring(step.valueCommand == nil and -1 or #step.valueCommand))
-                            if step.valueCommand ~= nil then
-                                Echo("[ABE]   VALUE RAW: " .. step.valueCommand)
-                            end
-                            Echo("[ABE]   STORE: " .. tostring(step.storeCommand))
+                            local step = BuildReferencePositionCaptureStep(fixtures, definition, presetNumber)
                             local result = ExecutePresetCapturePlan({step})
                             totalExecuted = totalExecuted + result.executed
                             totalFailed = totalFailed + result.failed
-                            Echo((("[ABE]   RESULT -> executed=" .. tostring(result.executed)) .. " failed=") .. tostring(result.failed))
                         end
-                        ::__continue25::
-                        k = k + 1
+                        ::__continue74::
+                        d = d + 1
                     end
                 end
             end
-            ::__continue22::
+            ::__continue71::
             z = z + 1
         end
     end
     Cmd("ClearAll")
-    Echo((("[ABE] REFERENCE POSITION BUILD COMPLETE -> executed=" .. tostring(totalExecuted)) .. " failed=") .. tostring(totalFailed))
+    Echo((("[ABE] POSITION BUILD COMPLETE -> executed=" .. tostring(totalExecuted)) .. " failed=") .. tostring(totalFailed))
 end
-local function TestReferencePresetDataDump()
-    Echo("[ABE] ================================")
-    Echo("[ABE] REFERENCE PRESET RAW DUMP TEST")
-    Echo("[ABE] DEBUG 6 CODE VERSION: 2026-09-11-RAWDUMP-4")
-    Echo("[ABE] >>> CURRENT SOURCE MARKER: D6-2026-09-11-4 <<<")
-    Echo("[ABE] ================================")
-    DumpReferencePresetData(1001, "ABE_REF_DOWN")
-    Cmd("ClearAll")
+local function TestPositionMacroBuild(discovery)
+    Echo("[ABE] POSITION MACRO BUILD")
+    BuildAndCreatePositionMacro(discovery)
 end
-local function Main(displayHandle, args)
-    local ____ = displayHandle
-    local ____ = args
-    Echo("=====================================")
-    Echo("ABE SHOWFILE")
-    Echo("=====================================")
+local function Main(displayHandle, argument, ...)
+    Echo(": =======================================")
+    Echo(": ABE SHOWFILE")
+    Echo(": =======================================")
+    local signalTable = select(3, ...)
+    local pluginComponent = select(4, ...)
+    SetupConfigCallbacks(signalTable, pluginComponent)
+    SetupGroupConfigCallbacks(signalTable, pluginComponent)
+    local discovery = DiscoverPatch()
+    if discovery == nil then
+        return
+    end
     local dbg = GetVar(
         GlobalVars(),
         "ABE_Debug"
     )
-    local discovery = DiscoverPatch()
-    if discovery == nil then
-        Echo("[ABE] Patch discovery failed.")
-        return
-    end
-    ReportDiscovery(discovery)
     if dbg == "1" then
         Echo("[ABE] DEBUG subfixture probe ON")
         DebugSubfixtures()
@@ -7064,34 +8829,57 @@ local function Main(displayHandle, args)
         return
     end
     if dbg == "3" then
-        InitializeReferencePresets()
+        TestGlobalPositionBuildPlan(discovery)
         return
     end
     if dbg == "4" then
-        TestReferencePositionBuild(discovery)
+        TestDerivedGlobalPositionBuildExecute(discovery)
         return
     end
     if dbg == "5" then
-        InitializeReferencePresets()
+        TestPositionMacroBuild(discovery)
         return
     end
     if dbg == "6" then
-        TestReferencePresetDataDump()
+        TestPositionMacroBuild(discovery)
         return
     end
     if dbg == "7" then
-        TestReferencePositionBuildExecute(discovery)
+        TestGoboPresetBuild(discovery)
         return
     end
-    Echo("[ABE] UI component context is not available from direct ComponentLua entrypoint.")
-    Echo("[ABE] Group Config UI is temporarily disabled until component context is wired correctly.")
-    local ____ = SetupConfigCallbacks
-    local ____ = SetupGroupConfigCallbacks
-    local ____ = ShowGroupConfigUI
-    local ____ = BuildGroups
+    if dbg == "8" then
+        DebugGoboChannelSetPlan()
+        return
+    end
+    if dbg == "9" then
+        TestGoboPresetBuildExecute(discovery)
+        return
+    end
+    if dbg == "10" then
+        TestGoboRotationPlaceholderBuild(discovery)
+        return
+    end
+    if dbg == "11" then
+        DebugRegistry()
+        return
+    end
+    if dbg == "12" then
+        TestBeamPresetBuild(discovery)
+        return
+    end
+    if dbg == "13" then
+        TestBeamPresetBuildExecute(discovery)
+        return
+    end
+    ShowGroupConfigUI(
+        discovery,
+        function(_config, _zoneId)
+            BuildGroups(discovery)
+        end
+    )
 end
-local ____exports = Main
-return ____exports
+return Main
  end,
 ["ABE_Showfile.Core.Logger"] = function(...) 
 local ____exports = {}
@@ -7480,6 +9268,14 @@ do
     end
 end
 do
+    local ____export = require("ABE_Showfile.Core.Registry")
+    for ____exportKey, ____exportValue in pairs(____export) do
+        if ____exportKey ~= "default" then
+            ____exports[____exportKey] = ____exportValue
+        end
+    end
+end
+do
     local ____export = require("ABE_Showfile.Core.ConfigUI")
     for ____exportKey, ____exportValue in pairs(____export) do
         if ____exportKey ~= "default" then
@@ -7542,21 +9338,34 @@ local ____exports = {}
 local ____Definitions = require("ABE_Showfile.Presets.Definitions")
 local GetPositionDefinitions = ____Definitions.GetPositionDefinitions
 local ____Numbers = require("ABE_Showfile.Presets.Numbers")
+local GetGlobalPositionPresetNumber = ____Numbers.GetGlobalPositionPresetNumber
 local GetZonePresetNumber = ____Numbers.GetZonePresetNumber
+local PRESET_POSITION_STRAIGHT_LOW = ____Numbers.PRESET_POSITION_STRAIGHT_LOW
+local PRESET_POSITION_STRAIGHT_MID = ____Numbers.PRESET_POSITION_STRAIGHT_MID
+local PRESET_POSITION_STRAIGHT_UP = ____Numbers.PRESET_POSITION_STRAIGHT_UP
+local PRESET_POSITION_CENTER_MID = ____Numbers.PRESET_POSITION_CENTER_MID
 local ____Position = require("ABE_Showfile.Presets.Position")
 local BuildPositionCaptureStep = ____Position.BuildPositionCaptureStep
 local BuildReferencePositionCaptureStep = ____Position.BuildReferencePositionCaptureStep
 local ____Dimmer = require("ABE_Showfile.Presets.Dimmer")
 local BuildDimmerCapturePlan = ____Dimmer.BuildDimmerCapturePlan
+local ____Beam = require("ABE_Showfile.Presets.Beam")
+local BuildBeamCapturePlan = ____Beam.BuildBeamCapturePlan
 local ____Builder = require("ABE_Showfile.Presets.Builder")
 local ExecutePresetCapturePlan = ____Builder.ExecutePresetCapturePlan
 local ____PositionResolver = require("ABE_Showfile.Presets.PositionResolver")
 local ResolvePositionPreset = ____PositionResolver.ResolvePositionPreset
+local function IsPositionCalibrationPreset(number)
+    return number == PRESET_POSITION_STRAIGHT_LOW or number == PRESET_POSITION_STRAIGHT_MID or number == PRESET_POSITION_STRAIGHT_UP or number == PRESET_POSITION_CENTER_MID
+end
 function ____exports.BuildPresetPlan(fixture)
     local definitions = GetPositionDefinitions(fixture)
     return {fixture = fixture, definitions = definitions}
 end
 function ____exports.GetPresetNumber(fixture, definition)
+    if definition.category == "POSITION" then
+        return GetGlobalPositionPresetNumber(definition.offset)
+    end
     return GetZonePresetNumber(fixture.zone, definition.offset)
 end
 function ____exports.PreparePresetBuild(fixture)
@@ -7580,22 +9389,28 @@ function ____exports.BuildPositionCapturePlan(fixture)
     do
         local i = 0
         while i < #plan.definitions do
-            local definition = plan.definitions[i + 1]
-            if definition.enabled then
-                steps[#steps + 1] = BuildPositionCaptureStep(
-                    fixture,
-                    definition,
-                    ____exports.GetPresetNumber(fixture, definition)
-                )
+            do
+                local definition = plan.definitions[i + 1]
+                if not definition.enabled then
+                    goto __continue12
+                end
+                local presetNumber = ____exports.GetPresetNumber(fixture, definition)
+                if IsPositionCalibrationPreset(presetNumber) then
+                    goto __continue12
+                end
+                steps[#steps + 1] = BuildPositionCaptureStep(fixture, definition, presetNumber)
             end
+            ::__continue12::
             i = i + 1
         end
     end
     return steps
 end
---- Build automatic position presets from the three showfile-wide ABE reference
--- presets. MA3 itself is used as the position engine: the reference preset is
--- applied to the resolved fixture selection and that result is stored.
+--- Build derived GLOBAL position presets from the four direct calibration
+-- presets: STRAIGHT LOW/MID/HIGH and CENTER MID.
+-- 
+-- The calibration presets themselves are user-maintained per Zone Master Group
+-- with /Merge and are never recreated here.
 function ____exports.BuildReferencePositionCapturePlan(fixtures)
     local steps = {}
     if #fixtures == 0 then
@@ -7608,17 +9423,16 @@ function ____exports.BuildReferencePositionCapturePlan(fixtures)
             do
                 local definition = definitions[d + 1]
                 if not definition.enabled then
-                    goto __continue15
+                    goto __continue18
+                end
+                local presetNumber = GetGlobalPositionPresetNumber(definition.offset)
+                if IsPositionCalibrationPreset(presetNumber) then
+                    goto __continue18
                 end
                 local targets = ResolvePositionPreset(fixtures, definition.key)
-                steps[#steps + 1] = BuildReferencePositionCaptureStep(
-                    fixtures,
-                    definition,
-                    ____exports.GetPresetNumber(fixtures[1], definition),
-                    targets
-                )
+                steps[#steps + 1] = BuildReferencePositionCaptureStep(fixtures, definition, presetNumber, targets)
             end
-            ::__continue15::
+            ::__continue18::
             d = d + 1
         end
     end
@@ -7626,12 +9440,12 @@ function ____exports.BuildReferencePositionCapturePlan(fixtures)
 end
 function ____exports.ExecuteReferencePositionPresetBuild(fixtures)
     local steps = ____exports.BuildReferencePositionCapturePlan(fixtures)
-    Echo(((("[ABE] EXECUTE REFERENCE POSITION PRESETS -> " .. tostring(#fixtures)) .. " fixtures / ") .. tostring(#steps)) .. " steps")
+    Echo(((("[ABE] EXECUTE DERIVED GLOBAL POSITION PRESETS -> " .. tostring(#fixtures)) .. " fixtures / ") .. tostring(#steps)) .. " steps")
     return ExecutePresetCapturePlan(steps)
 end
 function ____exports.ExecutePositionPresetBuild(fixture)
     local steps = ____exports.BuildPositionCapturePlan(fixture)
-    Echo(((("[ABE] EXECUTE POSITION PRESETS -> " .. fixture.name) .. " / ") .. tostring(#steps)) .. " steps")
+    Echo(((("[ABE] EXECUTE POSITION PRESETS -> " .. fixture.name) .. " / ") .. tostring(#steps)) .. " derived steps")
     return ExecutePresetCapturePlan(steps)
 end
 function ____exports.BuildDimmerPresetPlan(fixture)
@@ -7640,6 +9454,14 @@ end
 function ____exports.ExecuteDimmerPresetBuild(fixture)
     local steps = ____exports.BuildDimmerPresetPlan(fixture)
     Echo(((("[ABE] EXECUTE DIMMER PRESETS -> " .. fixture.name) .. " / ") .. tostring(#steps)) .. " steps")
+    return ExecutePresetCapturePlan(steps)
+end
+function ____exports.BuildBeamPresetPlan(fixture)
+    return BuildBeamCapturePlan(fixture)
+end
+function ____exports.ExecuteBeamPresetBuild(fixture)
+    local steps = ____exports.BuildBeamPresetPlan(fixture)
+    Echo(((("[ABE] EXECUTE BEAM PRESETS -> " .. fixture.name) .. " / ") .. tostring(#steps)) .. " steps")
     return ExecutePresetCapturePlan(steps)
 end
 function ____exports.ReportPresetPlan(fixture)
@@ -7832,14 +9654,6 @@ do
     end
 end
 do
-    local ____export = require("ABE_Showfile.Presets.PositionCalibrationRuntime")
-    for ____exportKey, ____exportValue in pairs(____export) do
-        if ____exportKey ~= "default" then
-            ____exports[____exportKey] = ____exportValue
-        end
-    end
-end
-do
     local ____export = require("ABE_Showfile.Presets.PositionEngine")
     for ____exportKey, ____exportValue in pairs(____export) do
         if ____exportKey ~= "default" then
@@ -7867,4 +9681,7 @@ return ____exports
  end,
 }
 local ____entry = require("ABE_Showfile.plugin", ...)
+if type(____entry) == "table" and ____entry.Main ~= nil then
+    return ____entry.Main
+end
 return ____entry
