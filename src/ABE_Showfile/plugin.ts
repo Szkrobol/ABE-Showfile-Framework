@@ -162,7 +162,7 @@ function TestGoboPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
         if (zone.fixtures.length === 0) continue;
         const fixture = zone.fixtures[0];
         const steps = BuildGoboPresetPlan(fixture);
-        const created = ExecuteGoboPresetBuild(fixture, steps);
+        const created = ExecuteGoboPresetBuild(fixture);
         totalCreated += created;
     }
     RegisterGoboPresetPlan(discovery);
