@@ -141,7 +141,7 @@ function TestGoboPresetBuild(discovery: ABEDiscoveredPatch): void {
         const zone = discovery.zones[z];
         if (zone.fixtures.length === 0) continue;
         const fixture = zone.fixtures[0];
-        BuildGoboPresetPlan(fixture);
+        const steps = BuildGoboPresetPlan(fixture);
         ReportGoboPresetPlan(fixture);
     }
     Echo("[ABE] =======================================");
@@ -162,7 +162,7 @@ function TestGoboPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
         if (zone.fixtures.length === 0) continue;
         const fixture = zone.fixtures[0];
         const steps = BuildGoboPresetPlan(fixture);
-        const created = ExecuteGoboPresetBuild(fixture, steps);
+        const created = ExecuteGoboPresetBuild(steps);
         totalCreated += created;
     }
     RegisterGoboPresetPlan(discovery);
@@ -244,7 +244,7 @@ function TestGoboRotationPlaceholderBuild(discovery: ABEDiscoveredPatch): void {
     RegisterGoboRotationPresetPlan(discovery);
     Cmd("ClearAll");
     Echo("[ABE] =======================================");
-    Echo("[ABE] GOBO ROTATION PLACEHOLDER BUILD COMPLETE -> created=" + String(totalCreated) + " failed=" + String(totalFailed));
+    Echo("[ABE] GOBO ROTATION PLACEHOLDER BUILD COMPLETE -> created=" + String(totalCreated));
     Echo("[ABE] REGISTRY UPDATED");
     Echo("[ABE] =======================================");
 }
