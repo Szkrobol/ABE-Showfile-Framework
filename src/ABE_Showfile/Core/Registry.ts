@@ -96,7 +96,10 @@ function GetStablePresetName(entry: ABERegistryEntry): string {
     if (entry.type !== "PRESET") return entry.name;
 
     const fixtureName = GetStablePresetFixtureName(entry.fixtureType);
-    const prefix = entry.zone.toUpperCase() + " " + fixtureName + " " + entry.group.toUpperCase();
+
+    // MASTER is the Registry/group scope used to build the preset, but it is
+    // an implementation detail and should not be exposed in the MA3 label.
+    const prefix = entry.zone.toUpperCase() + " " + fixtureName;
 
     if (entry.attribute.indexOf("Gobo") === 0 && entry.attribute.indexOf("Pos") < 0) {
         const wheel = entry.attribute.substring(4);
