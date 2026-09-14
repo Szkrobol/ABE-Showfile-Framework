@@ -69,6 +69,9 @@ export function BuildBeamCapturePlan(fixture: ABEFixture): ABEPresetCaptureStep[
 export function ReportBeamCapturePlan(fixture: ABEFixture): void {
     const steps = BuildBeamCapturePlan(fixture);
     Echo("[ABE] BEAM PRESET PLAN -> " + fixture.name);
+    Echo("[ABE]   ZOOM ATTRIBUTE=" + String(fixture.capabilities.zoomAttribute));
+    Echo("[ABE]   FROST ATTRIBUTE=" + String(fixture.capabilities.frostAttribute));
+    Echo("[ABE]   PRISM ATTRIBUTE=" + String(fixture.capabilities.prismAttribute));
     Echo("[ABE]   STEPS=" + String(steps.length));
 
     for (let i = 0; i < steps.length; i++) {
