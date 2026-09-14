@@ -11,12 +11,17 @@ function ContainsAttribute(source: string, tokens: string[]): boolean {
     return false;
 }
 
+function IsZoomAttribute(name: string): boolean {
+    const normalized = name.trim().toLowerCase();
+    return normalized === "zoom" || /^zoom\d+$/.test(normalized);
+}
+
 export function ApplyAttributeName(caps: ABECapabilities, name: string): void {
     if (ContainsAttribute(name, ["dimmer"])) { caps.dimmer = true; return; }
     if (ContainsAttribute(name, ["pan"])) { caps.pan = true; return; }
     if (ContainsAttribute(name, ["tilt"])) { caps.tilt = true; return; }
     if (ContainsAttribute(name, ["colorrgb", "cto", "color"])) { caps.color = true; return; }
-    if (ContainsAttribute(name, ["zoom"])) {
+    if (IsZoomAttribute(name)) {
         caps.zoom = true;
         if (caps.zoomAttribute === null) caps.zoomAttribute = name;
         return;
