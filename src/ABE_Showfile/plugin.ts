@@ -3,7 +3,7 @@ import { SetupConfigCallbacks } from "./Core/ConfigUI";
 import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI";
 import { BuildGroups } from "./Groups/Manager";
 import { BuildDimmerCapturePlan } from "./Presets/Dimmer";
-import { BuildGoboPresetPlan, ReportGoboPresetPlan, DebugGoboChannelSets, DebugGoboChannelSetPlan } from "./Presets/Gobo";
+import { BuildGoboPresetPlan, ReportGoboPresetPlan, DebugGoboChannelSetPlan } from "./Presets/Gobo";
 import { GetPositionDefinitions } from "./Presets/Definitions";
 import { BuildReferencePositionCaptureStep } from "./Presets/Position";
 import { GetGlobalPositionPresetNumber } from "./Presets/Numbers";
@@ -70,8 +70,6 @@ function TestGlobalPositionBuildPlan(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] CALIBRATION: 1 STRAIGHT LOW / 2 STRAIGHT MID / 3 STRAIGHT HIGH / 11 CENTER MID");
     Echo("[ABE] =======================================");
 
-    // IMPORTANT: this is a read/plan debug only. Never rebuild Groups here.
-    // Groups are intentionally built only from the explicit Group Setup action.
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
         const fixtures = zone.fixtures;
@@ -106,8 +104,6 @@ function TestDerivedGlobalPositionBuildExecute(discovery: ABEDiscoveredPatch): v
     Echo("[ABE] KEEPING CALIBRATION PRESETS 1 / 2 / 3 / 11");
     Echo("[ABE] =======================================");
 
-    // IMPORTANT: position debug must not recreate Groups. It assumes the
-    // existing MASTER groups are already present in the showfile.
     Cmd("ClearAll");
     let totalExecuted = 0;
     let totalFailed = 0;
@@ -145,8 +141,6 @@ function TestPositionMacroBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] CALIBRATION: 1 / 2 / 3 / 11");
     Echo("[ABE] =======================================");
 
-    // Position macros also assume the existing MASTER groups. Do not rebuild
-    // Groups as a side effect of running this debug test.
     const created = BuildAndCreatePositionMacro(discovery);
     Cmd("ClearAll");
     Echo("[ABE] GLOBAL POSITION MACRO BUILD COMPLETE -> created=" + String(created));
