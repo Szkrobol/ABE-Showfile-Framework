@@ -12,6 +12,8 @@ import { ExecutePresetCapturePlan } from "./Presets/Builder";
 import { BuildAndCreatePositionMacro } from "./Presets/PositionMacro";
 import { BuildRegistryId, DebugRegistry, RegisterObject } from "./Core/Registry";
 
+declare function CurrentPlugin(): any;
+
 function ReportDiscovery(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] DISCOVERY REPORT");
@@ -20,7 +22,7 @@ function ReportDiscovery(discovery: ABEDiscoveredPatch): void {
         const zone = discovery.zones[i];
         let cells = 0;
         for (let f = 0; f < zone.fixtures.length; f++) cells += zone.fixtures[f].subfixtureCount;
-        Echo("[ABE] " + zone.zone.key + " " + zone.zone.name + " -> " + String(zone.fixtures.length) + " fixtures / " + String(cells) + " cells");
+        Echo("[ABE] " + discovery.zones[i].zone.key + " " + discovery.zones[i].zone.name + " -> " + String(discovery.zones[i].fixtures.length) + " fixtures / " + String(cells) + " cells");
     }
     Echo("[ABE] TOTAL CELLS -> " + String(discovery.totalSubfixtures));
 }
@@ -351,5 +353,3 @@ function Main(displayHandle?: number, argument?: any): void {
         BuildGroups(discovery);
     });
 }
-
-return Main;
