@@ -17,7 +17,7 @@ export interface ABEGoboChannelSetEntry { attribute:string; channelSetIndex:numb
 export interface ABEGoboLogicalEntry { attribute:string; wheelSlotIndex:number; name:string; channelSets:ABEGoboChannelSetEntry[]; valuePercent:number; channelSetIndex:number; }
 export interface ABEGoboRotationEntry { attribute:string; channelSetIndex:number; name:string; dmxFrom:string; dmxTo:string; physicalFrom:string; physicalTo:string; address:string; valuePercent:number; }
 export interface ABEGoboChannelSetPlan { fixtureNumber:number; fixtureName:string; presetStart:number; logicalGobos:ABEGoboLogicalEntry[]; rotations:ABEGoboRotationEntry[]; }
-export interface ABEGoboBuildStep { presetNumber:number; category:"GOBO"; attribute:string; index:number; name:string; valuePercent:number; selectionCommand:string; valueCommand:string; storeCommand:string; clearCommand:string; }
+export interface ABEGoboBuildStep { presetNumber:number; category:"GOBO"|"GOBO_ROTATION"; attribute:string; index:number; name:string; valuePercent:number; selectionCommand:string; valueCommand:string; storeCommand:string; clearCommand:string; }
 
 function GetStringProperty(handle:any, property:string):string { try { const value=handle.Get(handle,property); if(value!==null&&value!==undefined)return String(value); } catch(err){} return ""; }
 function GetNamedAddress(handle:any):string { try { const address=handle.ToAddr(handle,true); if(address!==null&&address!==undefined)return String(address); } catch(err){} return ""; }
@@ -81,10 +81,54 @@ export function BuildGoboPresetPlan(fixture:ABEFixture):ABEGoboBuildStep[] {
     return steps;
 }
 
-export function BuildGoboRotationPresetPlan(_fixture:ABEFixture):ABEGoboBuildStep[]{ return[]; }
+/**
+ * Rotation placeholders are deliberately per wheel / per GoboXPos attribute.
+ * No ChannelSet is selected here: STOP/SLOW/MID/FAST/SYMMETRICAL are manual
+ * fixture-type configuration slots and must not guess how a fixture implements
+ * its rotation channel.
+ *
+ * Numbering starts immediately after the discovered logical gobo presets in the
+ * same zone block. Five placeholders are created for every discovered GoboXPos.
+ */
+export function BuildGoboRotationPresetPlan(fixture:ABEFixture):ABEGoboBuildStep[]{
+    const handle=FindFixtureHandle(fixture); if(handle===null)return[];
+    const presetStart=GetGoboPresetStart(fixture.zone);
+    const plan=BuildChannelSetPlanForFixture(handle,fixture.number,fixture.name,presetStart);
+    const masterGroup=GetZoneGroupNumber(fixture.zone,GROUP_ROLE_MASTER);
+    const steps:ABEGoboBuildStep[]=[];
+    let presetNumber=presetStart+plan.logicalGobos.length;
+    const attributes:string[]=[];
+    for(let i=0;i<plan.rotations.length;i++){
+        const attribute=plan.rotations[i].attribute;
+        let exists=false;
+        for(let a=0;a<attributes.length;a++)if(attributes[a]===attribute){exists=true;break;}
+        if(!exists)attributes.push(attribute);
+    }
+    for(let a=0;a<attributes.length;a++){
+        const attribute=attributes[a];
+        for(let s=0;s<ABE_GOBO_ROTATION_SLOTS.length;s++){
+            const slot=ABE_GOBO_ROTATION_SLOTS[s];
+            steps.push({
+                presetNumber,
+                category:"GOBO_ROTATION",
+                attribute,
+                index:s,
+                name:attribute+" ROT "+slot,
+                valuePercent:0,
+                selectionCommand:"ClearAll; Group "+String(masterGroup),
+                valueCommand:"",
+                storeCommand:"Store Preset 3."+String(presetNumber)+" \""+attribute+" ROT "+slot+"\" /Overwrite /NoConfirmation",
+                clearCommand:"ClearAll",
+            });
+            presetNumber++;
+        }
+    }
+    return steps;
+}
+
 function GetFixturePlanForReport(fixture:ABEFixture):ABEGoboChannelSetPlan { const handle=FindFixtureHandle(fixture); if(handle===null)return{fixtureNumber:fixture.number,fixtureName:fixture.name,presetStart:GetGoboPresetStart(fixture.zone),logicalGobos:[],rotations:[]}; return BuildChannelSetPlanForFixture(handle,fixture.number,fixture.name,GetGoboPresetStart(fixture.zone)); }
 
-export function ReportGoboPresetPlan(fixture:ABEFixture):void { const goboSteps=BuildGoboPresetPlan(fixture); const plan=GetFixturePlanForReport(fixture); Echo("[ABE] GOBO PRESET PLAN -> "+fixture.name+" ("+String(fixture.number)+")"); Echo("[ABE]   GOBO START: 3."+String(GetGoboPresetStart(fixture.zone))); Echo("[ABE]   LOGICAL GOBO PRESETS="+String(goboSteps.length)); for(let i=0;i<goboSteps.length;i++){const step=goboSteps[i];Echo("[ABE]   3."+String(step.presetNumber)+" GOBO "+step.attribute+" SLOT "+String(step.index)+" -> "+step.name+" | ChannelSet "+String(plan.logicalGobos[i].channelSetIndex)+" | At ChannelSet");} Echo("[ABE]   ROTATION: MANUAL FIXTURE-TYPE CONFIG"); Echo("[ABE]   ROTATION SLOTS: STOP / SLOW / MID / FAST / SYMMETRICAL"); Echo("[ABE]   DISCOVERED ROTATION CHANNELSETS="+String(plan.rotations.length)); }
+export function ReportGoboPresetPlan(fixture:ABEFixture):void { const goboSteps=BuildGoboPresetPlan(fixture); const rotationSteps=BuildGoboRotationPresetPlan(fixture); const plan=GetFixturePlanForReport(fixture); Echo("[ABE] GOBO PRESET PLAN -> "+fixture.name+" ("+String(fixture.number)+")"); Echo("[ABE]   GOBO START: 3."+String(GetGoboPresetStart(fixture.zone))); Echo("[ABE]   LOGICAL GOBO PRESETS="+String(goboSteps.length)); for(let i=0;i<goboSteps.length;i++){const step=goboSteps[i];Echo("[ABE]   3."+String(step.presetNumber)+" GOBO "+step.attribute+" SLOT "+String(step.index)+" -> "+step.name+" | ChannelSet "+String(plan.logicalGobos[i].channelSetIndex)+" | At ChannelSet");} Echo("[ABE]   ROTATION: MANUAL FIXTURE-TYPE CONFIG"); Echo("[ABE]   ROTATION SLOTS: STOP / SLOW / MID / FAST / SYMMETRICAL"); Echo("[ABE]   ROTATION PLACEHOLDERS="+String(rotationSteps.length)); for(let i=0;i<rotationSteps.length;i++)Echo("[ABE]   3."+String(rotationSteps[i].presetNumber)+" "+rotationSteps[i].name+" | EMPTY PLACEHOLDER"); Echo("[ABE]   DISCOVERED ROTATION CHANNELSETS="+String(plan.rotations.length)); }
 
 function IsGoboRelatedAttribute(attribute:string):boolean{return IsGoboAttribute(attribute)||IsGoboRotationAttribute(attribute);}
 function DebugGoboUIChannelsForFixture(fixtureHandle:any,fixtureNumber:number,fixtureName:string):number {
@@ -119,13 +163,15 @@ function DebugGoboUIChannelsForFixture(fixtureHandle:any,fixtureNumber:number,fi
 
     Echo("[ABE] GOBO ROTATION CHANNEL SETS (DISCOVERY ONLY)"); for(let i=0;i<plan.rotations.length;i++){const rotation=plan.rotations[i];Echo("[ABE]   "+rotation.attribute+" SET "+String(rotation.channelSetIndex)+" -> "+rotation.name+" DMX="+rotation.dmxFrom+"-"+rotation.dmxTo+" VALUE="+String(rotation.valuePercent)+"%");}
     const goboSteps=BuildGoboPresetPlan({number:fixtureNumber,name:fixtureName,zone:{id:Math.floor(fixtureNumber/1000),key:"Z"+String(Math.floor(fixtureNumber/1000)),name:"",start:Math.floor(fixtureNumber/1000)*1000,end:Math.floor(fixtureNumber/1000)*1000+999},capabilities:{gobo1:true,gobo2:true} as any} as ABEFixture);
-    Echo("[ABE] GOBO PRESET COMMANDS"); for(let i=0;i<goboSteps.length;i++)Echo("[ABE]   "+goboSteps[i].storeCommand+" | Attribute \""+goboSteps[i].attribute+"\" At ChannelSet "+String(goboSteps[i].index)); Echo("[ABE] GOBO UI CHANNELS FOUND="+String(relatedCount)); return relatedCount;
+    Echo("[ABE] GOBO PRESET COMMANDS"); for(let i=0;i<goboSteps.length;i++)Echo("[ABE]   "+goboSteps[i].storeCommand+" | Attribute \""+goboSteps[i].attribute+"\" At ChannelSet "+String(goboSteps[i].index)); Echo("[ABE] ROTATION PLACEHOLDER COMMANDS"); const rotationSteps=BuildGoboRotationPresetPlan({number:fixtureNumber,name:fixtureName,zone:{id:Math.floor(fixtureNumber/1000),key:"Z"+String(Math.floor(fixtureNumber/1000)),name:"",start:Math.floor(fixtureNumber/1000)*1000,end:Math.floor(fixtureNumber/1000)*1000+999},capabilities:{gobo1:true,gobo2:true} as any} as ABEFixture); for(let i=0;i<rotationSteps.length;i++)Echo("[ABE]   "+rotationSteps[i].storeCommand+" | EMPTY"); Echo("[ABE] GOBO UI CHANNELS FOUND="+String(relatedCount)); return relatedCount;
 }
 
 export function DebugGoboChannelSetPlan():void {
     const context=GetPatchContext(); if(context===null){Echo("[ABE] GOBO UI CHANNEL DEBUG: patch unavailable");return;} const patchFixtures=GetPatchFixtures(context.fixtures); Echo("[ABE] ========================================"); Echo("[ABE] GOBO LOGICAL SLOT / ROTATION PLAN"); Echo("[ABE] NUMBERING: GOBO START = 3.<ZONE START>"); Echo("[ABE] ROTATION: MANUAL FIXTURE-TYPE CONFIG"); Echo("[ABE] ROTATION SLOTS: STOP / SLOW / MID / FAST / SYMMETRICAL"); Echo("[ABE] IMPORTANT: READ ONLY - NOTHING IS WRITTEN"); Echo("[ABE] ========================================"); let fixtureCount=0;let uiChannelCount=0;
     for(let g=0;g<patchFixtures.length;g++){const grouping=patchFixtures[g];if(grouping===null||grouping===undefined)continue;const zoneStart=GetPatchedFixtureNumber(grouping);if(zoneStart===null||zoneStart<1000||zoneStart%1000!==0)continue;const children=GetObjectChildren(grouping);for(let i=0;i<children.length;i++){const fixtureHandle=children[i];if(fixtureHandle===null||fixtureHandle===undefined)continue;const fixtureNumber=GetPatchedFixtureNumber(fixtureHandle);if(fixtureNumber===null||fixtureNumber<zoneStart+1)continue;const fixtureNameValue=GetPatchedFixtureName(fixtureHandle);const fixtureName=fixtureNameValue===null?"Fixture "+String(fixtureNumber):fixtureNameValue;const count=DebugGoboUIChannelsForFixture(fixtureHandle,fixtureNumber,fixtureName);if(count>0){fixtureCount++;uiChannelCount+=count;}}}
-    Echo("[ABE] ========================================");Echo("[ABE] GOBO LOGICAL PLAN COMPLETE");Echo("[ABE] FIXTURES WITH GOBO CHANNELS="+String(fixtureCount));Echo("[ABE] GOBO / ROTATION UI CHANNELS="+String(uiChannelCount));Echo("[ABE] ROTATION PRESETS WERE NOT GENERATED");Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE");Echo("[ABE] ========================================");
+    Echo("[ABE] ========================================");Echo("[ABE] GOBO LOGICAL PLAN COMPLETE");Echo("[ABE] FIXTURES WITH GOBO CHANNELS="+String(fixtureCount));Echo("[ABE] GOBO / ROTATION UI CHANNELS="+String(uiChannelCount));Echo("[ABE] ROTATION PRESETS ARE PLACEHOLDERS ONLY");Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE");Echo("[ABE] ========================================");
 }
 
 export function ExecuteGoboPresetBuild(fixture:ABEFixture):number { const steps=BuildGoboPresetPlan(fixture);if(steps.length===0)return 0;let created=0;for(let i=0;i<steps.length;i++){const step=steps[i];Echo("[ABE] GOBO BUILD -> 3."+String(step.presetNumber)+" "+step.category+" "+step.attribute+" #"+String(step.index)+" -> "+step.name+" | ChannelSet "+String(step.index));try{Cmd(step.selectionCommand);Cmd(step.valueCommand);Cmd(step.storeCommand);created++;Echo("[ABE]   STORED 3."+String(step.presetNumber));}catch(err){Echo("[ABE]   FAILED 3."+String(step.presetNumber));}Cmd(step.clearCommand);}return created;}
+
+export function ExecuteGoboRotationPresetBuild(fixture:ABEFixture):number { const steps=BuildGoboRotationPresetPlan(fixture);if(steps.length===0)return 0;let created=0;for(let i=0;i<steps.length;i++){const step=steps[i];Echo("[ABE] GOBO ROTATION PLACEHOLDER -> 3."+String(step.presetNumber)+" "+step.name);try{Cmd(step.selectionCommand);Cmd(step.storeCommand);created++;Echo("[ABE]   STORED EMPTY PLACEHOLDER 3."+String(step.presetNumber));}catch(err){Echo("[ABE]   FAILED 3."+String(step.presetNumber));}Cmd(step.clearCommand);}return created;}
