@@ -23,16 +23,47 @@ export interface ABERegistryEntry {
     name: string;
 }
 
+function IsAlphaNumeric(char: string): boolean {
+    const code = char.charCodeAt(0);
+    return (
+        (code >= 48 && code <= 57) ||
+        (code >= 65 && code <= 90) ||
+        (code >= 97 && code <= 122)
+    );
+}
+
 function SanitizeIdPart(value: string): string {
-    let result = value.toUpperCase();
-    result = result.replace(/[^A-Z0-9]+/g, "_");
-    result = result.replace(/^_+/, "");
-    result = result.replace(/_+$/, "");
-    return result;
+    let result = "";
+
+    for (let i = 0; i < value.length; i++) {
+        const char = value.charAt(i).toUpperCase();
+        result += IsAlphaNumeric(char) ? char : "_";
+    }
+
+    let start = 0;
+    while (start < result.length && result.charAt(start) === "_") start++;
+
+    let end = result.length;
+    while (end > start && result.charAt(end - 1) === "_") end--;
+
+    return result.substring(start, end);
 }
 
 function QuoteGlobalVar(value: string): string {
-    return value.replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
+    let result = "";
+
+    for (let i = 0; i < value.length; i++) {
+        const char = value.charAt(i);
+        if (char === "\\") {
+            result += "\\\\";
+        } else if (char === "\"") {
+            result += "\\\"";
+        } else {
+            result += char;
+        }
+    }
+
+    return result;
 }
 
 function ReadGlobalVar(name: string): string {
