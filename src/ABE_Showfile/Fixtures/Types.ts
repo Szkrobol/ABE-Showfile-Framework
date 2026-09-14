@@ -14,12 +14,16 @@ export interface ABECapabilities {
     prism: boolean;
     frost: boolean;
     strobe: boolean;
+    zoomAttribute: string | null;
+    frostAttribute: string | null;
+    prismAttribute: string | null;
 }
 
 export function CreateEmptyCapabilities(): ABECapabilities {
     return {
         dimmer: false, pan: false, tilt: false, color: false, zoom: false,
         focus: false, gobo1: false, gobo2: false, prism: false, frost: false, strobe: false,
+        zoomAttribute: null, frostAttribute: null, prismAttribute: null,
     };
 }
 
@@ -36,6 +40,9 @@ export function MergeCapabilities(target: ABECapabilities, source: ABECapabiliti
         prism: target.prism || source.prism,
         frost: target.frost || source.frost,
         strobe: target.strobe || source.strobe,
+        zoomAttribute: target.zoomAttribute !== null ? target.zoomAttribute : source.zoomAttribute,
+        frostAttribute: target.frostAttribute !== null ? target.frostAttribute : source.frostAttribute,
+        prismAttribute: target.prismAttribute !== null ? target.prismAttribute : source.prismAttribute,
     };
 }
 
