@@ -3,7 +3,7 @@ import { SetupConfigCallbacks } from "./Core/ConfigUI";
 import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI";
 import { BuildGroups } from "./Groups/Manager";
 import { BuildDimmerCapturePlan } from "./Presets/Dimmer";
-import { BuildGoboPresetPlan, ReportGoboPresetPlan, DebugGoboChannelSetPlan, ExecuteGoboPresetBuild } from "./Presets/Gobo";
+import { BuildGoboPresetPlan, BuildGoboRotationPresetPlan, ReportGoboPresetPlan, DebugGoboChannelSetPlan, ExecuteGoboPresetBuild } from "./Presets/Gobo";
 import { GetPositionDefinitions } from "./Presets/Definitions";
 import { BuildReferencePositionCaptureStep } from "./Presets/Position";
 import { GetGlobalPositionPresetNumber } from "./Presets/Numbers";
@@ -92,6 +92,49 @@ function TestGoboPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
     Cmd("ClearAll");
     Echo("[ABE] =======================================");
     Echo("[ABE] GOBO PRESET BUILD COMPLETE -> created=" + String(totalCreated));
+    Echo("[ABE] =======================================");
+}
+
+function TestGoboRotationPlaceholderBuild(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] GOBO ROTATION PLACEHOLDER BUILD");
+    Echo("[ABE] =======================================");
+    Echo("[ABE] SLOTS: STOP / SLOW / MID / FAST / SYMMETRICAL");
+    Echo("[ABE] VALUES: EMPTY - NO ROTATION VALUE IS GUESSED");
+    Echo("[ABE] ONE SET OF FIVE PER DETECTED GOBOXPOS WHEEL");
+    Echo("[ABE] =======================================");
+
+    Cmd("ClearAll");
+    let totalCreated = 0;
+
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.fixtures.length === 0) continue;
+
+        const fixture = zone.fixtures[0];
+        const steps = BuildGoboRotationPresetPlan(fixture);
+        if (steps.length === 0) {
+            Echo("[ABE] " + zone.zone.key + " -> no GoboXPos rotation channels detected");
+            continue;
+        }
+
+        Echo("[ABE] BUILD " + zone.zone.key + " -> " + String(steps.length) + " rotation placeholders");
+
+        for (let i = 0; i < steps.length; i++) {
+            const step = steps[i];
+            Echo("[ABE]   CREATE 3." + String(step.presetNumber) + " -> " + step.name);
+            Echo("[ABE]     VALUE: EMPTY");
+            Echo("[ABE]     STORE: " + step.storeCommand);
+
+            Cmd("ClearAll");
+            Cmd(step.storeCommand);
+            totalCreated++;
+        }
+    }
+
+    Cmd("ClearAll");
+    Echo("[ABE] =======================================");
+    Echo("[ABE] GOBO ROTATION PLACEHOLDER BUILD COMPLETE -> created=" + String(totalCreated));
     Echo("[ABE] =======================================");
 }
 
@@ -205,6 +248,7 @@ function Main(displayHandle: any, args: any): void {
     if (dbg === "7") { TestGoboPresetBuild(discovery); return; }
     if (dbg === "8") { DebugGoboChannelSetPlan(); return; }
     if (dbg === "9") { TestGoboPresetBuildExecute(discovery); return; }
+    if (dbg === "10") { TestGoboRotationPlaceholderBuild(discovery); return; }
 
     Echo("[ABE] UI component context is not available from direct ComponentLua entrypoint.");
     Echo("[ABE] Group Config UI is temporarily disabled until component context is wired correctly.");
