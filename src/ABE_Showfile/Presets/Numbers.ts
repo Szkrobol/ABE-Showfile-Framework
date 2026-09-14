@@ -49,23 +49,14 @@ export const PRESET_DIMMER_100 = 20;
 
 /*
  * Gobo presets are zone-local.
- *
- * IMPORTANT:
  * The first gobo of a zone starts exactly at the beginning of that zone's
- * 1000-number block. There is intentionally no +100/+200 sub-allocation.
- * The number of generated gobo presets is determined entirely by discovery.
- *
- * Z01 -> 3.1000...
- * Z02 -> 3.2000...
- * Z03 -> 3.3000...
+ * 1000-number block. The number of generated gobo presets is discovery-driven.
  */
 export const PRESET_GOBO_START_OFFSET = 0;
 
 /*
- * Beam presets currently use a small fixed semantic area after the first 100
- * slots of the zone block. This is an implementation step toward a future
- * shared Preset allocator; it is intentionally kept inside the same 1000-slot
- * zone block and does not create a separate object-pool range.
+ * Beam presets stay inside the same zone-local 1000 block.
+ * Fixed semantic slots are followed by a discovery-driven EFFECT area.
  */
 export const PRESET_BEAM_ZOOM_NARROW = 100;
 export const PRESET_BEAM_ZOOM_MID = 101;
@@ -74,6 +65,17 @@ export const PRESET_BEAM_FROST_OPEN = 103;
 export const PRESET_BEAM_FROST_FULL = 104;
 export const PRESET_BEAM_PRISM_OFF = 105;
 export const PRESET_BEAM_PRISM_ON = 106;
+export const PRESET_BEAM_FOCUS_NEAR = 107;
+export const PRESET_BEAM_FOCUS_MID = 108;
+export const PRESET_BEAM_FOCUS_FAR = 109;
+export const PRESET_BEAM_IRIS_OPEN = 110;
+export const PRESET_BEAM_IRIS_MID = 111;
+export const PRESET_BEAM_IRIS_CLOSED = 112;
+export const PRESET_BEAM_SHUTTER_OPEN = 113;
+export const PRESET_BEAM_SHUTTER_CLOSED = 114;
+export const PRESET_BEAM_STROBE_OPEN = 115;
+export const PRESET_BEAM_STROBE_FULL = 116;
+export const PRESET_BEAM_EFFECT_START = 120;
 
 export const PRESET_POSITION_TEMP_START = 900;
 export const PRESET_POSITION_TEMP_END = 903;
