@@ -9,6 +9,7 @@ import { BuildReferencePositionCaptureStep } from "./Presets/Position";
 import { GetGlobalPositionPresetNumber } from "./Presets/Numbers";
 import { ExecutePresetCapturePlan } from "./Presets/Builder";
 import { BuildAndCreatePositionMacro } from "./Presets/PositionMacro";
+import { BuildRegistryId, DebugRegistry, RegisterObject } from "./Core/Registry";
 
 function ReportDiscovery(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
@@ -61,6 +62,60 @@ function TestGoboPresetBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
 }
 
+function RegisterGoboPresetPlan(discovery: ABEDiscoveredPatch): void {
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.fixtures.length === 0) continue;
+        const fixture = zone.fixtures[0];
+        const steps = BuildGoboPresetPlan(fixture);
+
+        for (let i = 0; i < steps.length; i++) {
+            const step = steps[i];
+            const logicalName = step.attribute + "_" + String(step.index);
+            const id = BuildRegistryId(zone.zone.key, fixture.name, "MASTER", "PRESET", logicalName);
+
+            RegisterObject({
+                id,
+                type: "PRESET",
+                number: "3." + String(step.presetNumber),
+                zone: zone.zone.key,
+                fixtureType: fixture.name,
+                group: "MASTER",
+                attribute: step.attribute,
+                logicalIndex: step.index,
+                name: step.name,
+            });
+        }
+    }
+}
+
+function RegisterGoboRotationPresetPlan(discovery: ABEDiscoveredPatch): void {
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.fixtures.length === 0) continue;
+        const fixture = zone.fixtures[0];
+        const steps = BuildGoboRotationPresetPlan(fixture);
+
+        for (let i = 0; i < steps.length; i++) {
+            const step = steps[i];
+            const logicalName = step.name;
+            const id = BuildRegistryId(zone.zone.key, fixture.name, "MASTER", "PRESET", logicalName);
+
+            RegisterObject({
+                id,
+                type: "PRESET",
+                number: "3." + String(step.presetNumber),
+                zone: zone.zone.key,
+                fixtureType: fixture.name,
+                group: "MASTER",
+                attribute: step.attribute,
+                logicalIndex: step.index,
+                name: step.name,
+            });
+        }
+    }
+}
+
 function TestGoboPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] GOBO PRESET BUILD EXECUTE");
@@ -89,9 +144,12 @@ function TestGoboPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
         totalCreated += ExecuteGoboPresetBuild(fixture);
     }
 
+    RegisterGoboPresetPlan(discovery);
+
     Cmd("ClearAll");
     Echo("[ABE] =======================================");
     Echo("[ABE] GOBO PRESET BUILD COMPLETE -> created=" + String(totalCreated));
+    Echo("[ABE] REGISTRY UPDATED");
     Echo("[ABE] =======================================");
 }
 
@@ -132,9 +190,12 @@ function TestGoboRotationPlaceholderBuild(discovery: ABEDiscoveredPatch): void {
         }
     }
 
+    RegisterGoboRotationPresetPlan(discovery);
+
     Cmd("ClearAll");
     Echo("[ABE] =======================================");
     Echo("[ABE] GOBO ROTATION PLACEHOLDER BUILD COMPLETE -> created=" + String(totalCreated));
+    Echo("[ABE] REGISTRY UPDATED");
     Echo("[ABE] =======================================");
 }
 
@@ -249,6 +310,7 @@ function Main(displayHandle: any, args: any): void {
     if (dbg === "8") { DebugGoboChannelSetPlan(); return; }
     if (dbg === "9") { TestGoboPresetBuildExecute(discovery); return; }
     if (dbg === "10") { TestGoboRotationPlaceholderBuild(discovery); return; }
+    if (dbg === "11") { DebugRegistry(); return; }
 
     Echo("[ABE] UI component context is not available from direct ComponentLua entrypoint.");
     Echo("[ABE] Group Config UI is temporarily disabled until component context is wired correctly.");
