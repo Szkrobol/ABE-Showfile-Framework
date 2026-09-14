@@ -1,5 +1,6 @@
-export const ABE_REGISTRY_VERSION = "1";
+export const ABE_REGISTRY_VERSION = "2";
 export const ABE_REGISTRY_INDEX_VAR = "ABE_Registry_Index";
+export const ABE_REGISTRY_VERSION_VAR = "ABE_Registry_Version";
 export const ABE_REGISTRY_PREFIX = "ABE_Registry_";
 
 export type ABERegistryObjectType =
@@ -49,6 +50,32 @@ function SanitizeIdPart(value: string): string {
     return result.substring(start, end);
 }
 
+/**
+ * Patch fixture names are instance names, e.g. "MAC Viper 1", "Pointe 1"
+ * or "BMFL Spot 1". Registry identity must describe the logical fixture type,
+ * not the physical instance number. Only a trailing numeric token is removed.
+ */
+export function NormalizeFixtureTypeName(value: string): string {
+    let end = value.length;
+
+    while (end > 0 && value.charAt(end - 1) === " ") end--;
+
+    let startDigits = end;
+    while (startDigits > 0) {
+        const code = value.charCodeAt(startDigits - 1);
+        if (code < 48 || code > 57) break;
+        startDigits--;
+    }
+
+    if (startDigits === end) return value.substring(0, end);
+
+    if (startDigits > 0 && value.charAt(startDigits - 1) === " ") {
+        return value.substring(0, startDigits - 1);
+    }
+
+    return value.substring(0, end);
+}
+
 function QuoteGlobalVar(value: string): string {
     let result = "";
 
@@ -84,6 +111,14 @@ function WriteGlobalVar(name: string, value: string): void {
     );
 }
 
+function EnsureRegistryVersion(): void {
+    const currentVersion = ReadGlobalVar(ABE_REGISTRY_VERSION_VAR);
+    if (currentVersion === ABE_REGISTRY_VERSION) return;
+
+    WriteGlobalVar(ABE_REGISTRY_INDEX_VAR, "");
+    WriteGlobalVar(ABE_REGISTRY_VERSION_VAR, ABE_REGISTRY_VERSION);
+}
+
 export function BuildRegistryId(
     zoneKey: string,
     fixtureType: string,
@@ -93,7 +128,7 @@ export function BuildRegistryId(
 ): string {
     return (
         SanitizeIdPart(zoneKey) + "_" +
-        SanitizeIdPart(fixtureType) + "_" +
+        SanitizeIdPart(NormalizeFixtureTypeName(fixtureType)) + "_" +
         SanitizeIdPart(group) + "_" +
         SanitizeIdPart(objectType) + "_" +
         SanitizeIdPart(logicalName)
@@ -101,6 +136,9 @@ export function BuildRegistryId(
 }
 
 export function RegisterObject(entry: ABERegistryEntry): void {
+    EnsureRegistryVersion();
+
+    const normalizedFixtureType = NormalizeFixtureTypeName(entry.fixtureType);
     const id = SanitizeIdPart(entry.id);
     const key = ABE_REGISTRY_PREFIX + id;
     const payload = [
@@ -108,7 +146,7 @@ export function RegisterObject(entry: ABERegistryEntry): void {
         entry.type,
         entry.number,
         entry.zone,
-        entry.fixtureType,
+        normalizedFixtureType,
         entry.group,
         entry.attribute,
         String(entry.logicalIndex),
