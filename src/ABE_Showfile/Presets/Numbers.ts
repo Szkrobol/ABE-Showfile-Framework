@@ -61,6 +61,20 @@ export const PRESET_DIMMER_100 = 20;
  */
 export const PRESET_GOBO_START_OFFSET = 0;
 
+/*
+ * Beam presets currently use a small fixed semantic area after the first 100
+ * slots of the zone block. This is an implementation step toward a future
+ * shared Preset allocator; it is intentionally kept inside the same 1000-slot
+ * zone block and does not create a separate object-pool range.
+ */
+export const PRESET_BEAM_ZOOM_NARROW = 100;
+export const PRESET_BEAM_ZOOM_MID = 101;
+export const PRESET_BEAM_ZOOM_WIDE = 102;
+export const PRESET_BEAM_FROST_OPEN = 103;
+export const PRESET_BEAM_FROST_FULL = 104;
+export const PRESET_BEAM_PRISM_OFF = 105;
+export const PRESET_BEAM_PRISM_ON = 106;
+
 export const PRESET_POSITION_TEMP_START = 900;
 export const PRESET_POSITION_TEMP_END = 903;
 
