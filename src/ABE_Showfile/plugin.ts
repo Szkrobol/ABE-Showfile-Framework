@@ -3,7 +3,7 @@ import { SetupConfigCallbacks } from "./Core/ConfigUI";
 import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI";
 import { BuildGroups } from "./Groups/Manager";
 import { BuildDimmerCapturePlan } from "./Presets/Dimmer";
-import { BuildGoboPresetPlan, ReportGoboPresetPlan, DebugGoboChannelSetPlan } from "./Presets/Gobo";
+import { BuildGoboPresetPlan, ReportGoboPresetPlan, DebugGoboChannelSetPlan, ExecuteGoboPresetBuild } from "./Presets/Gobo";
 import { GetPositionDefinitions } from "./Presets/Definitions";
 import { BuildReferencePositionCaptureStep } from "./Presets/Position";
 import { GetGlobalPositionPresetNumber } from "./Presets/Numbers";
@@ -46,11 +46,9 @@ function TestGoboPresetBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
 
     let planned = 0;
-
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
         if (zone.fixtures.length === 0) continue;
-
         const fixture = zone.fixtures[0];
         const plan = BuildGoboPresetPlan(fixture);
         ReportGoboPresetPlan(fixture);
@@ -60,6 +58,40 @@ function TestGoboPresetBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] GOBO PLAN COMPLETE -> write operations=" + String(planned));
     Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE");
+    Echo("[ABE] =======================================");
+}
+
+function TestGoboPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] GOBO PRESET BUILD EXECUTE");
+    Echo("[ABE] =======================================");
+    Echo("[ABE] WRITES LOGICAL GOBO PRESETS ONLY");
+    Echo("[ABE] ROTATION IS NOT WRITTEN YET");
+    Echo("[ABE] =======================================");
+
+    Cmd("ClearAll");
+    let totalCreated = 0;
+
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.fixtures.length === 0) continue;
+
+        const fixture = zone.fixtures[0];
+        const plan = BuildGoboPresetPlan(fixture);
+        if (plan.length === 0) continue;
+
+        Echo(
+            "[ABE] BUILD " + zone.zone.key +
+            " -> " + String(plan.length) + " gobo presets starting at 3." +
+            String(plan[0].presetNumber),
+        );
+
+        totalCreated += ExecuteGoboPresetBuild(fixture);
+    }
+
+    Cmd("ClearAll");
+    Echo("[ABE] =======================================");
+    Echo("[ABE] GOBO PRESET BUILD COMPLETE -> created=" + String(totalCreated));
     Echo("[ABE] =======================================");
 }
 
@@ -172,7 +204,7 @@ function Main(displayHandle: any, args: any): void {
     if (dbg === "6") { TestPositionMacroBuild(discovery); return; }
     if (dbg === "7") { TestGoboPresetBuild(discovery); return; }
     if (dbg === "8") { DebugGoboChannelSetPlan(); return; }
-    if (dbg === "9") { DebugGoboChannelSetPlan(); return; }
+    if (dbg === "9") { TestGoboPresetBuildExecute(discovery); return; }
 
     Echo("[ABE] UI component context is not available from direct ComponentLua entrypoint.");
     Echo("[ABE] Group Config UI is temporarily disabled until component context is wired correctly.");
