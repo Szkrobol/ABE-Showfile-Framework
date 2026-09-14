@@ -6,6 +6,13 @@ import {
 } from "./Types";
 import {
     GetZonePresetNumber,
+    PRESET_BEAM_ZOOM_NARROW,
+    PRESET_BEAM_ZOOM_MID,
+    PRESET_BEAM_ZOOM_WIDE,
+    PRESET_BEAM_FROST_OPEN,
+    PRESET_BEAM_FROST_FULL,
+    PRESET_BEAM_PRISM_OFF,
+    PRESET_BEAM_PRISM_ON,
 } from "./Numbers";
 import {
     GetZoneGroupNumber,
@@ -24,14 +31,6 @@ import {
  * promoted to a ChannelSet-driven beam module later without changing the
  * Registry identity model.
  */
-export const PRESET_BEAM_ZOOM_NARROW = 100;
-export const PRESET_BEAM_ZOOM_MID = 101;
-export const PRESET_BEAM_ZOOM_WIDE = 102;
-export const PRESET_BEAM_FROST_OPEN = 103;
-export const PRESET_BEAM_FROST_FULL = 104;
-export const PRESET_BEAM_PRISM_OFF = 105;
-export const PRESET_BEAM_PRISM_ON = 106;
-
 interface ABEBeamDefinition {
     key: string;
     attribute: string;
