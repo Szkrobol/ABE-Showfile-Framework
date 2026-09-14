@@ -15,6 +15,25 @@ export interface ABEGoboBuildStep {
     command: string;
 }
 
+export interface ABEGoboChannelSetEntry {
+    attribute: string;
+    channelSetIndex: number;
+    wheelSlotIndex: number;
+    dmxFrom: string;
+    dmxTo: string;
+    physicalFrom: string;
+    physicalTo: string;
+    name: string;
+    address: string;
+}
+
+export interface ABEGoboChannelSetPlan {
+    fixtureNumber: number;
+    fixtureName: string;
+    presetStart: number;
+    entries: ABEGoboChannelSetEntry[];
+}
+
 export function BuildGoboPresetPlan(
     fixture: ABEFixture,
 ): ABEGoboBuildStep[] {
@@ -57,161 +76,219 @@ export function ReportGoboPresetPlan(
     Echo("[ABE]     " + steps[0].command);
 }
 
-/**
- * Read-only MA3 probe.
- *
- * GetUIChannels() exposes the UI channels, but ChannelSet is not a direct
- * UIChannel property. The useful MA3 object is the ChannelFunction returned
- * by GetChannelFunction(UIChannelIndex, AttributeIndex).
- *
- * IMPORTANT: Dump is an Object API function. With TypeScriptToLua we call the
- * object function explicitly with the handle as its first argument. This is
- * equivalent to MA3's documented `channelFunction:Dump()` call.
- */
-export function DebugGoboChannelSets(): void {
-    const context = GetPatchContext();
-    if (context === null) {
-        Echo("[ABE] GOBO CHANNEL DEBUG: patch unavailable");
-        return;
+function GetStringProperty(handle: any, property: string): string {
+    try {
+        const value = handle.Get(handle, property);
+        if (value !== null && value !== undefined) return String(value);
     }
-
-    const grouping = FindGroupingFixture(context.fixtures, 1000);
-    if (grouping === null) {
-        Echo("[ABE] GOBO CHANNEL DEBUG: grouping Fixture 1000 not found");
-        return;
+    catch (err) {
+        // Read-only probe: missing properties are ignored.
     }
+    return "";
+}
 
-    const children = GetObjectChildren(grouping);
-    let fixtureHandle: any = null;
+function GetNamedAddress(handle: any): string {
+    try {
+        const address = handle.ToAddr(handle, true);
+        if (address !== null && address !== undefined) return String(address);
+    }
+    catch (err) {
+        // Read-only probe: address is optional.
+    }
+    return "";
+}
 
-    for (let i = 0; i < children.length; i++) {
-        const child = children[i];
-        if (GetPatchedFixtureNumber(child) === 1001) {
-            fixtureHandle = child;
-            break;
+function GetChannelSetName(handle: any, fallbackIndex: number): string {
+    const name = GetStringProperty(handle, "NAME");
+    if (name.length > 0) return name;
+
+    const address = GetNamedAddress(handle);
+    if (address.length > 0) {
+        const slash = address.lastIndexOf("/");
+        if (slash >= 0 && slash + 1 < address.length) {
+            return address.substring(slash + 1);
         }
     }
 
-    if (fixtureHandle === null) {
-        Echo("[ABE] GOBO CHANNEL DEBUG: Fixture 1001 not found");
-        return;
-    }
+    return "#" + String(fallbackIndex);
+}
 
-    const name = GetPatchedFixtureName(fixtureHandle);
-
-    Echo("[ABE] =======================================");
-    Echo("[ABE] GOBO CHANNEL FUNCTION / CHANNELSET DEBUG");
-    Echo("[ABE] =======================================");
-    Echo("[ABE] FIXTURE: 1001 " + String(name));
-    Echo("[ABE] IMPORTANT: READ ONLY - NOTHING IS WRITTEN");
-    Echo("[ABE] ---------------------------------------");
-
+function BuildChannelSetPlanForFixture(
+    fixtureHandle: any,
+    fixtureNumber: number,
+    fixtureName: string,
+): ABEGoboChannelSetPlan {
+    const entries: ABEGoboChannelSetEntry[] = [];
+    const zoneStart = Math.floor(fixtureNumber / 1000) * 1000;
+    const presetStart = zoneStart + 100;
     const channels: any = GetUIChannels(fixtureHandle, true);
-    if (channels === null || channels === undefined) {
-        Echo("[ABE] GetUIChannels(1001, true) returned NIL");
-        return;
-    }
 
-    let inspected = 0;
+    if (channels === null || channels === undefined) {
+        return {
+            fixtureNumber,
+            fixtureName,
+            presetStart,
+            entries,
+        };
+    }
 
     for (const key in channels) {
         const channel: any = channels[key];
         if (channel === null || channel === undefined) continue;
 
-        const subattribute = String(channel.SUBATTRIBUTE);
-        if (subattribute !== "Gobo1" && subattribute !== "Gobo2") continue;
+        const attribute = String(channel.SUBATTRIBUTE);
+        if (attribute !== "Gobo1" && attribute !== "Gobo2") continue;
 
-        inspected++;
         const uiIndexRaw: any = channel.INDEX;
         const uiIndex = typeof uiIndexRaw === "number" ? uiIndexRaw - 1 : null;
+        if (uiIndex === null) continue;
 
-        Echo("[ABE] ---------------------------------------");
-        Echo("[ABE] GOBO UI CHANNEL #" + String(key));
-        Echo("[ABE]   SUBATTRIBUTE=" + subattribute);
-        Echo("[ABE]   UI CHANNEL INDEX(raw)=" + String(uiIndexRaw));
-        Echo("[ABE]   UI CHANNEL INDEX(api)=" + String(uiIndex));
+        let attributeIndex: any = null;
+        try {
+            attributeIndex = GetAttributeIndex(attribute);
+        }
+        catch (err) {
+            attributeIndex = null;
+        }
 
-        if (uiIndex === null) {
-            Echo("[ABE]   ERROR: invalid UI channel index");
-        } else {
-            let attributeIndex: any = null;
-            try {
-                attributeIndex = GetAttributeIndex(subattribute);
-            }
-            catch (err) {
-                attributeIndex = null;
-            }
+        if (attributeIndex === null || attributeIndex === undefined) continue;
 
-            Echo("[ABE]   ATTRIBUTE INDEX=" + String(attributeIndex));
+        let channelFunction: any = null;
+        try {
+            channelFunction = GetChannelFunction(uiIndex, attributeIndex);
+        }
+        catch (err) {
+            channelFunction = null;
+        }
 
-            if (attributeIndex === null || attributeIndex === undefined) {
-                Echo("[ABE]   ERROR: GetAttributeIndex failed");
-            } else {
-                let functionIndex: any = null;
-                try {
-                    functionIndex = GetChannelFunctionIndex(uiIndex, attributeIndex);
-                }
-                catch (err) {
-                    functionIndex = null;
-                }
+        if (channelFunction === null || channelFunction === undefined) continue;
 
-                Echo("[ABE]   CHANNEL FUNCTION INDEX=" + String(functionIndex));
+        let channelSets: any[] = [];
+        try {
+            channelSets = GetObjectChildren(channelFunction);
+        }
+        catch (err) {
+            channelSets = [];
+        }
 
-                let channelFunction: any = null;
-                try {
-                    channelFunction = GetChannelFunction(uiIndex, attributeIndex);
-                }
-                catch (err) {
-                    channelFunction = null;
-                }
+        for (let setIndex = 0; setIndex < channelSets.length; setIndex++) {
+            const channelSet: any = channelSets[setIndex];
+            if (channelSet === null || channelSet === undefined) continue;
 
-                if (channelFunction === null || channelFunction === undefined) {
-                    Echo("[ABE]   ERROR: GetChannelFunction returned NIL");
-                } else {
-                    Echo("[ABE]   CHANNEL FUNCTION DUMP:");
-                    try {
-                        channelFunction.Dump(channelFunction);
-                    }
-                    catch (err) {
-                        Echo("[ABE]   Dump(channelFunction) failed: " + String(err));
-                    }
+            const wheelSlot = Number(GetStringProperty(channelSet, "WHEELSLOTINDEX"));
+            const wheelSlotIndex = Number.isFinite(wheelSlot) ? wheelSlot : setIndex + 1;
 
-                    Echo("[ABE]   CHANNEL SET CHILDREN:");
-                    let channelSets: any[] = [];
-                    let childrenOk = true;
-                    try {
-                        channelSets = GetObjectChildren(channelFunction);
-                    }
-                    catch (err) {
-                        childrenOk = false;
-                        Echo("[ABE]     GetObjectChildren(ChannelFunction) failed: " + String(err));
-                    }
-
-                    if (childrenOk) {
-                        Echo("[ABE]     COUNT=" + String(channelSets.length));
-
-                        for (let setIndex = 0; setIndex < channelSets.length; setIndex++) {
-                            const channelSet: any = channelSets[setIndex];
-                            if (channelSet !== null && channelSet !== undefined) {
-                                Echo("[ABE]     CHANNEL SET #" + String(setIndex + 1));
-                                try {
-                                    channelSet.Dump(channelSet);
-                                }
-                                catch (err) {
-                                    Echo("[ABE]       Dump(ChannelSet) failed: " + String(err));
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            entries.push({
+                attribute,
+                channelSetIndex: setIndex + 1,
+                wheelSlotIndex,
+                dmxFrom: GetStringProperty(channelSet, "DMXFROM"),
+                dmxTo: GetStringProperty(channelSet, "DMXTO"),
+                physicalFrom: GetStringProperty(channelSet, "PHYSICALFROM"),
+                physicalTo: GetStringProperty(channelSet, "PHYSICALTO"),
+                name: GetChannelSetName(channelSet, setIndex + 1),
+                address: GetNamedAddress(channelSet),
+            });
         }
     }
 
-    Echo("[ABE] ---------------------------------------");
-    Echo("[ABE] GOBO CHANNEL FUNCTION DEBUG COMPLETE");
-    Echo("[ABE] INSPECTED GOBO CHANNELS=" + String(inspected));
-    Echo("[ABE] =======================================");
+    return {
+        fixtureNumber,
+        fixtureName,
+        presetStart,
+        entries,
+    };
+}
+
+/**
+ * Universal read-only planner for fixture-defined gobo ChannelSets.
+ *
+ * No Cmd(), Store, AutoCreate or other write operation is executed here.
+ * The planner reads the actual ChannelFunction -> ChannelSet hierarchy from
+ * every directly patched fixture and produces the exact source data that a
+ * later gobo preset builder can consume.
+ */
+export function BuildGoboChannelSetPlan(
+    fixtureHandle: any,
+    fixtureNumber: number,
+    fixtureName: string,
+): ABEGoboChannelSetPlan {
+    return BuildChannelSetPlanForFixture(fixtureHandle, fixtureNumber, fixtureName);
+}
+
+export function DebugGoboChannelSetPlan(): void {
+    const context = GetPatchContext();
+    if (context === null) {
+        Echo("[ABE] GOBO CHANNEL SET PLAN: patch unavailable");
+        return;
+    }
+
+    const grouping = FindGroupingFixture(context.fixtures, 1000);
+    if (grouping === null) {
+        Echo("[ABE] GOBO CHANNEL SET PLAN: grouping Fixture 1000 not found");
+        return;
+    }
+
+    const children = GetObjectChildren(grouping);
+
+    Echo("[ABE] ==========================================");
+    Echo("[ABE] GOBO CHANNEL SET PLAN / READ-ONLY");
+    Echo("[ABE] ==========================================");
+    Echo("[ABE] IMPORTANT: NOTHING IS WRITTEN");
+
+    let fixtureCount = 0;
+    let entryCount = 0;
+
+    for (let i = 0; i < children.length; i++) {
+        const fixtureHandle = children[i];
+        if (fixtureHandle === null || fixtureHandle === undefined) continue;
+
+        const fixtureNumber = GetPatchedFixtureNumber(fixtureHandle);
+        if (fixtureNumber === null || fixtureNumber < 1001) continue;
+
+        const fixtureNameValue = GetPatchedFixtureName(fixtureHandle);
+        const fixtureName = fixtureNameValue === null ? "Fixture " + String(fixtureNumber) : fixtureNameValue;
+        const plan = BuildGoboChannelSetPlanForFixture(
+            fixtureHandle,
+            fixtureNumber,
+            fixtureName,
+        );
+
+        if (plan.entries.length === 0) continue;
+
+        fixtureCount++;
+        entryCount += plan.entries.length;
+
+        Echo("[ABE] ------------------------------------------");
+        Echo(
+            "[ABE] FIXTURE " + String(plan.fixtureNumber) +
+            " " + plan.fixtureName,
+        );
+        Echo("[ABE]   GOBO PRESET BASE: 3." + String(plan.presetStart));
+        Echo("[ABE]   CHANNEL SET COUNT: " + String(plan.entries.length));
+
+        for (let e = 0; e < plan.entries.length; e++) {
+            const entry = plan.entries[e];
+            Echo(
+                "[ABE]   " + entry.attribute +
+                " #" + String(entry.channelSetIndex) +
+                " | wheel=" + String(entry.wheelSlotIndex) +
+                " | name=" + entry.name,
+            );
+            Echo(
+                "[ABE]       DMX=" + entry.dmxFrom + "-" + entry.dmxTo +
+                " | PHYS=" + entry.physicalFrom + "-" + entry.physicalTo,
+            );
+            Echo("[ABE]       ADDR=" + entry.address);
+        }
+    }
+
+    Echo("[ABE] ------------------------------------------");
+    Echo("[ABE] GOBO CHANNEL SET PLAN COMPLETE");
+    Echo("[ABE] FIXTURES WITH GOBO=" + String(fixtureCount));
+    Echo("[ABE] CHANNEL SET ENTRIES=" + String(entryCount));
+    Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE");
+    Echo("[ABE] ==========================================");
 }
 
 export function ExecuteGoboPresetBuild(
