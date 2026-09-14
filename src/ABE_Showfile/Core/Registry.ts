@@ -76,6 +76,44 @@ export function NormalizeFixtureTypeName(value: string): string {
     return value.substring(0, end);
 }
 
+function GetStablePresetFixtureName(value: string): string {
+    const normalized = NormalizeFixtureTypeName(value);
+    const upper = normalized.toUpperCase();
+
+    if (upper.indexOf("MAC ") === 0) {
+        return upper.substring(4);
+    }
+
+    return upper;
+}
+
+function Pad2(value: number): string {
+    if (value < 10) return "0" + String(value);
+    return String(value);
+}
+
+function GetStablePresetName(entry: ABERegistryEntry): string {
+    if (entry.type !== "PRESET") return entry.name;
+
+    const fixtureName = GetStablePresetFixtureName(entry.fixtureType);
+    const prefix = entry.zone.toUpperCase() + " " + fixtureName + " " + entry.group.toUpperCase();
+
+    if (entry.attribute.indexOf("Gobo") === 0 && entry.attribute.indexOf("Pos") < 0) {
+        const wheel = entry.attribute.substring(4);
+        return prefix + " G" + wheel + "-" + Pad2(entry.logicalIndex);
+    }
+
+    if (entry.attribute.indexOf("Gobo") === 0 && entry.attribute.indexOf("Pos") >= 0) {
+        const wheel = entry.attribute.substring(4, entry.attribute.length - 3);
+        const marker = " ROT ";
+        const markerIndex = entry.name.indexOf(marker);
+        const slot = markerIndex >= 0 ? entry.name.substring(markerIndex + marker.length) : "";
+        if (slot.length > 0) return prefix + " G" + wheel + marker + slot;
+    }
+
+    return entry.name;
+}
+
 function QuoteGlobalVar(value: string): string {
     let result = "";
 
@@ -139,6 +177,7 @@ export function RegisterObject(entry: ABERegistryEntry): void {
     EnsureRegistryVersion();
 
     const normalizedFixtureType = NormalizeFixtureTypeName(entry.fixtureType);
+    const stableName = GetStablePresetName(entry);
     const id = SanitizeIdPart(entry.id);
     const key = ABE_REGISTRY_PREFIX + id;
     const payload = [
@@ -150,10 +189,14 @@ export function RegisterObject(entry: ABERegistryEntry): void {
         entry.group,
         entry.attribute,
         String(entry.logicalIndex),
-        entry.name,
+        stableName,
     ].join("|");
 
     WriteGlobalVar(key, payload);
+
+    if (entry.type === "PRESET" && stableName.length > 0) {
+        Cmd("Label Preset " + entry.number + " \"" + stableName + "\"");
+    }
 
     const currentIndex = ReadGlobalVar(ABE_REGISTRY_INDEX_VAR);
     const ids = currentIndex.length > 0 ? currentIndex.split(",") : [];
