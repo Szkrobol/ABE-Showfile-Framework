@@ -45,26 +45,21 @@ function TestBeamPresetBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] BEAM PRESET PLAN / READ-ONLY TEST");
     Echo("[ABE] =======================================");
     Echo("[ABE] VALUES: ZOOM 0/50/100, FROST 0/100, PRISM 0/100");
-    Echo("[ABE] ONLY ATTRIBUTES PRESENT IN FIXTURE CAPABILITIES ARE PLANNED");
+    Echo("[ABE] ATTRIBUTE NAMES COME FROM DISCOVERY");
     Echo("[ABE] =======================================");
 
     let planned = 0;
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
         if (zone.fixtures.length === 0) continue;
-
         const fixture = zone.fixtures[0];
         const steps = BuildBeamCapturePlan(fixture);
         Echo("[ABE] " + zone.zone.key + " " + fixture.name + " -> " + String(steps.length) + " beam presets");
-
         for (let i = 0; i < steps.length; i++) {
-            const step = steps[i];
-            Echo("[ABE]   " + step.name);
-            Echo("[ABE]     SELECT: " + String(step.selectionCommand));
-            Echo("[ABE]     VALUE: " + String(step.valueCommand));
-            Echo("[ABE]     STORE: " + String(step.storeCommand));
+            Echo("[ABE]   " + steps[i].name);
+            Echo("[ABE]     VALUE: " + String(steps[i].valueCommand));
+            Echo("[ABE]     STORE: " + String(steps[i].storeCommand));
         }
-
         planned += steps.length;
     }
 
@@ -74,26 +69,38 @@ function TestBeamPresetBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
 }
 
+function GetPresetNumberFromStoreCommand(command: string): string {
+    const marker = "Store Preset 3.";
+    const start = command.indexOf(marker);
+    if (start < 0) return "";
+    const valueStart = start + marker.length;
+    const valueEnd = command.indexOf(" \"", valueStart);
+    if (valueEnd < 0) return "";
+    return "3." + command.substring(valueStart, valueEnd);
+}
+
 function RegisterBeamPresetPlan(discovery: ABEDiscoveredPatch): void {
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
         if (zone.fixtures.length === 0) continue;
-
         const fixture = zone.fixtures[0];
         const steps = BuildBeamCapturePlan(fixture);
 
         for (let i = 0; i < steps.length; i++) {
             const step = steps[i];
             const id = BuildRegistryId(zone.zone.key, fixture.name, "MASTER", "PRESET", step.key);
+            const attribute = step.key.indexOf("ZOOM") === 0 ? fixture.capabilities.zoomAttribute :
+                step.key.indexOf("FROST") === 0 ? fixture.capabilities.frostAttribute :
+                fixture.capabilities.prismAttribute;
 
             RegisterObject({
                 id,
                 type: "PRESET",
-                number: String(step.storeCommand).substring(14, String(step.storeCommand).indexOf(" \"")),
+                number: GetPresetNumberFromStoreCommand(step.storeCommand),
                 zone: zone.zone.key,
                 fixtureType: fixture.name,
                 group: "MASTER",
-                attribute: step.key.indexOf("ZOOM") === 0 ? "Zoom" : step.key.indexOf("FROST") === 0 ? "Frost" : "Prism",
+                attribute: attribute !== null ? attribute : "",
                 logicalIndex: i,
                 name: step.name,
             });
@@ -113,7 +120,6 @@ function TestBeamPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
         if (zone.fixtures.length === 0) continue;
-
         const fixture = zone.fixtures[0];
         const steps = BuildBeamCapturePlan(fixture);
         if (steps.length === 0) {
@@ -128,7 +134,6 @@ function TestBeamPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
     }
 
     RegisterBeamPresetPlan(discovery);
-
     Cmd("ClearAll");
     Echo("[ABE] =======================================");
     Echo("[ABE] BEAM PRESET BUILD COMPLETE -> executed=" + String(totalCreated) + " failed=" + String(totalFailed));
@@ -142,7 +147,6 @@ function TestGoboPresetBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] IMPORTANT: NO GOBO OBJECTS ARE CREATED");
     Echo("[ABE] =======================================");
-
     let planned = 0;
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
@@ -152,7 +156,6 @@ function TestGoboPresetBuild(discovery: ABEDiscoveredPatch): void {
         ReportGoboPresetPlan(fixture);
         planned += plan.length;
     }
-
     Echo("[ABE] =======================================");
     Echo("[ABE] GOBO PLAN COMPLETE -> write operations=" + String(planned));
     Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE");
@@ -165,23 +168,11 @@ function RegisterGoboPresetPlan(discovery: ABEDiscoveredPatch): void {
         if (zone.fixtures.length === 0) continue;
         const fixture = zone.fixtures[0];
         const steps = BuildGoboPresetPlan(fixture);
-
         for (let i = 0; i < steps.length; i++) {
             const step = steps[i];
             const logicalName = step.attribute + "_" + String(step.index);
             const id = BuildRegistryId(zone.zone.key, fixture.name, "MASTER", "PRESET", logicalName);
-
-            RegisterObject({
-                id,
-                type: "PRESET",
-                number: "3." + String(step.presetNumber),
-                zone: zone.zone.key,
-                fixtureType: fixture.name,
-                group: "MASTER",
-                attribute: step.attribute,
-                logicalIndex: step.index,
-                name: step.name,
-            });
+            RegisterObject({ id, type: "PRESET", number: "3." + String(step.presetNumber), zone: zone.zone.key, fixtureType: fixture.name, group: "MASTER", attribute: step.attribute, logicalIndex: step.index, name: step.name });
         }
     }
 }
@@ -192,23 +183,10 @@ function RegisterGoboRotationPresetPlan(discovery: ABEDiscoveredPatch): void {
         if (zone.fixtures.length === 0) continue;
         const fixture = zone.fixtures[0];
         const steps = BuildGoboRotationPresetPlan(fixture);
-
         for (let i = 0; i < steps.length; i++) {
             const step = steps[i];
-            const logicalName = step.name;
-            const id = BuildRegistryId(zone.zone.key, fixture.name, "MASTER", "PRESET", logicalName);
-
-            RegisterObject({
-                id,
-                type: "PRESET",
-                number: "3." + String(step.presetNumber),
-                zone: zone.zone.key,
-                fixtureType: fixture.name,
-                group: "MASTER",
-                attribute: step.attribute,
-                logicalIndex: step.index,
-                name: step.name,
-            });
+            const id = BuildRegistryId(zone.zone.key, fixture.name, "MASTER", "PRESET", step.name);
+            RegisterObject({ id, type: "PRESET", number: "3." + String(step.presetNumber), zone: zone.zone.key, fixtureType: fixture.name, group: "MASTER", attribute: step.attribute, logicalIndex: step.index, name: step.name });
         }
     }
 }
@@ -220,29 +198,18 @@ function TestGoboPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] WRITES LOGICAL GOBO PRESETS ONLY");
     Echo("[ABE] ROTATION IS NOT WRITTEN YET");
     Echo("[ABE] =======================================");
-
     Cmd("ClearAll");
     let totalCreated = 0;
-
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
         if (zone.fixtures.length === 0) continue;
-
         const fixture = zone.fixtures[0];
         const plan = BuildGoboPresetPlan(fixture);
         if (plan.length === 0) continue;
-
-        Echo(
-            "[ABE] BUILD " + zone.zone.key +
-            " -> " + String(plan.length) + " gobo presets starting at 3." +
-            String(plan[0].presetNumber),
-        );
-
+        Echo("[ABE] BUILD " + zone.zone.key + " -> " + String(plan.length) + " gobo presets starting at 3." + String(plan[0].presetNumber));
         totalCreated += ExecuteGoboPresetBuild(fixture);
     }
-
     RegisterGoboPresetPlan(discovery);
-
     Cmd("ClearAll");
     Echo("[ABE] =======================================");
     Echo("[ABE] GOBO PRESET BUILD COMPLETE -> created=" + String(totalCreated));
@@ -258,37 +225,29 @@ function TestGoboRotationPlaceholderBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] VALUES: EMPTY - NO ROTATION VALUE IS GUESSED");
     Echo("[ABE] ONE SET OF FIVE PER DETECTED GOBOXPOS WHEEL");
     Echo("[ABE] =======================================");
-
     Cmd("ClearAll");
     let totalCreated = 0;
-
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
         if (zone.fixtures.length === 0) continue;
-
         const fixture = zone.fixtures[0];
         const steps = BuildGoboRotationPresetPlan(fixture);
         if (steps.length === 0) {
             Echo("[ABE] " + zone.zone.key + " -> no GoboXPos rotation channels detected");
             continue;
         }
-
         Echo("[ABE] BUILD " + zone.zone.key + " -> " + String(steps.length) + " rotation placeholders");
-
         for (let i = 0; i < steps.length; i++) {
             const step = steps[i];
             Echo("[ABE]   CREATE 3." + String(step.presetNumber) + " -> " + step.name);
             Echo("[ABE]     VALUE: EMPTY");
             Echo("[ABE]     STORE: " + step.storeCommand);
-
             Cmd("ClearAll");
             Cmd(step.storeCommand);
             totalCreated++;
         }
     }
-
     RegisterGoboRotationPresetPlan(discovery);
-
     Cmd("ClearAll");
     Echo("[ABE] =======================================");
     Echo("[ABE] GOBO ROTATION PLACEHOLDER BUILD COMPLETE -> created=" + String(totalCreated));
@@ -302,23 +261,19 @@ function TestGlobalPositionBuildPlan(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] SELECTION: ZONE MASTER GROUP");
     Echo("[ABE] CALIBRATION: 1 STRAIGHT LOW / 2 STRAIGHT MID / 3 STRAIGHT HIGH / 11 CENTER MID");
     Echo("[ABE] =======================================");
-
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
         const fixtures = zone.fixtures;
         if (fixtures.length === 0) continue;
-
         const definitions = GetPositionDefinitions(fixtures[0]);
         for (let d = 0; d < definitions.length; d++) {
             const definition = definitions[d];
             if (!definition.enabled) continue;
-
             const presetNumber = GetGlobalPositionPresetNumber(definition.offset);
             if (presetNumber === 1 || presetNumber === 2 || presetNumber === 3 || presetNumber === 11) {
                 Echo("[ABE] " + zone.zone.key + " -> " + definition.name + " = USER CALIBRATION / PRESERVE");
                 continue;
             }
-
             const step = BuildReferencePositionCaptureStep(fixtures, definition, presetNumber);
             Echo("[ABE] " + zone.zone.key + " -> " + definition.name);
             Echo("[ABE]   SELECT: " + step.selectionCommand);
@@ -326,7 +281,6 @@ function TestGlobalPositionBuildPlan(discovery: ABEDiscoveredPatch): void {
             Echo("[ABE]   STORE: " + String(step.storeCommand));
         }
     }
-
     Cmd("ClearAll");
 }
 
@@ -336,67 +290,46 @@ function TestDerivedGlobalPositionBuildExecute(discovery: ABEDiscoveredPatch): v
     Echo("[ABE] SELECTION: ZONE MASTER GROUP");
     Echo("[ABE] KEEPING CALIBRATION PRESETS 1 / 2 / 3 / 11");
     Echo("[ABE] =======================================");
-
     Cmd("ClearAll");
     let totalExecuted = 0;
     let totalFailed = 0;
-
     for (let z = 0; z < discovery.zones.length; z++) {
-        const fixtures = discovery.zones[z].fixtures;
+        const zone = discovery.zones[z];
+        const fixtures = zone.fixtures;
         if (fixtures.length === 0) continue;
-
         const definitions = GetPositionDefinitions(fixtures[0]);
         for (let d = 0; d < definitions.length; d++) {
             const definition = definitions[d];
             if (!definition.enabled) continue;
-
             const presetNumber = GetGlobalPositionPresetNumber(definition.offset);
             if (presetNumber === 1 || presetNumber === 2 || presetNumber === 3 || presetNumber === 11) continue;
-
             const step = BuildReferencePositionCaptureStep(fixtures, definition, presetNumber);
-            Echo("[ABE] BUILD " + discovery.zones[z].zone.key + " -> " + definition.name + " (#" + String(presetNumber) + ")");
-            Echo("[ABE]   SELECT: " + step.selectionCommand);
-            Echo("[ABE]   VALUE: " + String(step.valueCommand));
             const result = ExecutePresetCapturePlan([step]);
             totalExecuted += result.executed;
             totalFailed += result.failed;
         }
     }
-
     Cmd("ClearAll");
-    Echo("[ABE] DERIVED POSITION BUILD COMPLETE -> executed=" + String(totalExecuted) + " failed=" + String(totalFailed));
+    Echo("[ABE] POSITION BUILD COMPLETE -> executed=" + String(totalExecuted) + " failed=" + String(totalFailed));
 }
 
 function TestPositionMacroBuild(discovery: ABEDiscoveredPatch): void {
-    Echo("[ABE] =======================================");
-    Echo("[ABE] GLOBAL POSITION MACRO BUILD");
-    Echo("[ABE] SELECTION: ZONE MASTER GROUP");
-    Echo("[ABE] CALIBRATION: 1 / 2 / 3 / 11");
-    Echo("[ABE] =======================================");
-
-    const created = BuildAndCreatePositionMacro(discovery);
-    Cmd("ClearAll");
-    Echo("[ABE] GLOBAL POSITION MACRO BUILD COMPLETE -> created=" + String(created));
-    Echo("[ABE] Run Macro 1000 to build the derived global position presets.");
-    Echo("[ABE] STRAIGHT LOW/MID/HIGH and CENTER MID are preserved for manual calibration.");
-    Echo("[ABE] After manual Pan/Tilt correction, use Store Offset to save fixture-specific mounting offsets in the patch.");
+    Echo("[ABE] POSITION MACRO BUILD");
+    BuildAndCreatePositionMacro(discovery);
 }
 
-function Main(displayHandle: any, args: any): void {
-    void displayHandle;
-    void args;
-    Echo("=====================================");
-    Echo("ABE SHOWFILE");
-    Echo("=====================================");
+function Main(): void {
+    Echo(": =======================================");
+    Echo(": ABE SHOWFILE");
+    Echo(": =======================================");
+
+    SetupConfigCallbacks();
+    SetupGroupConfigCallbacks();
+
+    const discovery = DiscoverPatch();
+    if (discovery === null) return;
 
     const dbg: string | undefined = GetVar(GlobalVars(), "ABE_Debug");
-    const discovery = DiscoverPatch();
-    if (discovery === null) {
-        Echo("[ABE] Patch discovery failed.");
-        return;
-    }
-    ReportDiscovery(discovery);
-
     if (dbg === "1") { Echo("[ABE] DEBUG subfixture probe ON"); DebugSubfixtures(); return; }
     if (dbg === "2") { TestDimmerPresetBuild(discovery); return; }
     if (dbg === "3") { TestGlobalPositionBuildPlan(discovery); return; }
@@ -411,12 +344,7 @@ function Main(displayHandle: any, args: any): void {
     if (dbg === "12") { TestBeamPresetBuild(discovery); return; }
     if (dbg === "13") { TestBeamPresetBuildExecute(discovery); return; }
 
-    Echo("[ABE] UI component context is not available from direct ComponentLua entrypoint.");
-    Echo("[ABE] Group Config UI is temporarily disabled until component context is wired correctly.");
-    void SetupConfigCallbacks;
-    void SetupGroupConfigCallbacks;
-    void ShowGroupConfigUI;
-    void BuildGroups;
+    ShowGroupConfigUI();
 }
 
-export = Main;
+return Main;
