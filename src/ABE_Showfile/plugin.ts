@@ -69,14 +69,15 @@ function TestBeamPresetBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
 }
 
-function GetPresetNumberFromStoreCommand(command: string): string {
+function GetPresetNumberFromStoreCommand(command: string | string[]): string {
+    const value = Array.isArray(command) ? (command.length > 0 ? command[0] : "") : command;
     const marker = "Store Preset 3.";
-    const start = command.indexOf(marker);
+    const start = value.indexOf(marker);
     if (start < 0) return "";
     const valueStart = start + marker.length;
-    const valueEnd = command.indexOf(" \"", valueStart);
+    const valueEnd = value.indexOf(" \"", valueStart);
     if (valueEnd < 0) return "";
-    return "3." + command.substring(valueStart, valueEnd);
+    return "3." + value.substring(valueStart, valueEnd);
 }
 
 function RegisterBeamPresetPlan(discovery: ABEDiscoveredPatch): void {
@@ -318,13 +319,15 @@ function TestPositionMacroBuild(discovery: ABEDiscoveredPatch): void {
     BuildAndCreatePositionMacro(discovery);
 }
 
-function Main(): void {
+function Main(displayHandle?: number, argument?: any): void {
     Echo(": =======================================");
     Echo(": ABE SHOWFILE");
     Echo(": =======================================");
 
-    SetupConfigCallbacks();
-    SetupGroupConfigCallbacks();
+    const signalTable: any = {};
+    const pluginComponent: any = CurrentPlugin();
+    SetupConfigCallbacks(signalTable, pluginComponent);
+    SetupGroupConfigCallbacks(signalTable, pluginComponent);
 
     const discovery = DiscoverPatch();
     if (discovery === null) return;
@@ -344,7 +347,9 @@ function Main(): void {
     if (dbg === "12") { TestBeamPresetBuild(discovery); return; }
     if (dbg === "13") { TestBeamPresetBuildExecute(discovery); return; }
 
-    ShowGroupConfigUI();
+    ShowGroupConfigUI(discovery, (_config, _zoneId) => {
+        BuildGroups(discovery);
+    });
 }
 
 return Main;
