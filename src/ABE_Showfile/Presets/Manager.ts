@@ -1,5 +1,5 @@
 import { ABEFixture } from "../Fixtures/Types";
-import { ABEPresetBuildResult, ABEPresetDefinition, ABEPresetPlan, ABEDimmerCaptureStep } from "./Types";
+import { ABEPresetBuildResult, ABEPresetDefinition, ABEPresetPlan, ABEDimmerCaptureStep, ABEPresetCaptureStep } from "./Types";
 import { GetPositionDefinitions } from "./Definitions";
 import {
     GetGlobalPositionPresetNumber,
@@ -11,6 +11,7 @@ import {
 } from "./Numbers";
 import { ABEPositionCaptureStep, BuildPositionCaptureStep, BuildReferencePositionCaptureStep } from "./Position";
 import { BuildDimmerCapturePlan } from "./Dimmer";
+import { BuildBeamCapturePlan } from "./Beam";
 import { ABEPresetExecutionResult, ExecutePresetCapturePlan } from "./Builder";
 import { ResolvePositionPreset } from "./PositionResolver";
 
@@ -106,6 +107,16 @@ export function BuildDimmerPresetPlan(fixture: ABEFixture): ABEDimmerCaptureStep
 export function ExecuteDimmerPresetBuild(fixture: ABEFixture): ABEPresetExecutionResult {
     const steps = BuildDimmerPresetPlan(fixture);
     Echo("[ABE] EXECUTE DIMMER PRESETS -> " + fixture.name + " / " + String(steps.length) + " steps");
+    return ExecutePresetCapturePlan(steps);
+}
+
+export function BuildBeamPresetPlan(fixture: ABEFixture): ABEPresetCaptureStep[] {
+    return BuildBeamCapturePlan(fixture);
+}
+
+export function ExecuteBeamPresetBuild(fixture: ABEFixture): ABEPresetExecutionResult {
+    const steps = BuildBeamPresetPlan(fixture);
+    Echo("[ABE] EXECUTE BEAM PRESETS -> " + fixture.name + " / " + String(steps.length) + " steps");
     return ExecutePresetCapturePlan(steps);
 }
 
