@@ -171,7 +171,7 @@ function Main(displayHandle: any, args: any): void {
     if (dbg === "5") { TestPositionMacroBuild(discovery); return; }
     if (dbg === "6") { TestPositionMacroBuild(discovery); return; }
     if (dbg === "7") { TestGoboPresetBuild(discovery); return; }
-    if (dbg === "8") { DebugGoboChannelSets(); return; }
+    if (dbg === "8") { DebugGoboChannelSetPlan(); return; }
     if (dbg === "9") { DebugGoboChannelSetPlan(); return; }
 
     Echo("[ABE] UI component context is not available from direct ComponentLua entrypoint.");
