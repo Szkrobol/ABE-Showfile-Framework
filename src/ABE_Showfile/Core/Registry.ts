@@ -114,6 +114,14 @@ function GetStablePresetName(entry: ABERegistryEntry): string {
         if (slot.length > 0) return prefix + " G" + wheel + marker + slot;
     }
 
+    if (
+        entry.attribute === "Zoom" ||
+        entry.attribute === "Frost" ||
+        entry.attribute === "Prism"
+    ) {
+        return prefix + " " + entry.name;
+    }
+
     return entry.name;
 }
 
