@@ -35,22 +35,29 @@ writeFileSync(xmlPath, xml, "utf8");
 console.log("XML Path fixed back to /ABE_Showfile.");
 
 /*
- * Rewrite the bundle tail so the file returns the entry function.
- * typescript-to-lua bundles the entry and ends with `return ____entry`.
- * MA3 expects the Lua to return the main function, so we keep that.
+ * grandMA3 expects the first return value of the ComponentLua file to be
+ * the plugin Main function. With the current TSTL bundle entry, the plugin
+ * module can be returned as an export table ({ Main = Main }). Normalize
+ * that table at the final bundle boundary so MA3 receives Main itself.
  */
 const luaPath = `${target}/main.lua`;
 let lua = readFileSync(luaPath, "utf8");
 
-if (lua.includes("local ____entry = require")) {
+const entryTail = /local ____entry = require\("ABE_Showfile\.plugin", \.\.\.\)\s*\nreturn ____entry\s*$/m;
+
+if (entryTail.test(lua)) {
     lua = lua.replace(
-        /local ____entry = require\(\\s*"ABE_Showfile\.plugin"\\s*,\s*\.\.\.\s*\)\s*\nreturn ____entry\s*$/m,
-        'local ____entry = require("ABE_Showfile.plugin", ...)\nreturn ____entry',
+        entryTail,
+        'local ____entry = require("ABE_Showfile.plugin", ...)\n' +
+        'if type(____entry) == "table" and ____entry.Main ~= nil then\n' +
+        '    return ____entry.Main\n' +
+        'end\n' +
+        'return ____entry',
     );
     writeFileSync(luaPath, lua, "utf8");
-    console.log("main.lua tail normalized (return ____entry).");
+    console.log("main.lua entry normalized (table.Main -> Main when needed).");
 } else {
-    console.log("WARNING: could not locate bundle tail; main() not patched.");
+    console.log("WARNING: could not locate final bundle entry tail.");
 }
 
 console.log("================================");
