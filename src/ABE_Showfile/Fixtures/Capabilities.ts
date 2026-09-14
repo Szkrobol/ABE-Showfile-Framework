@@ -13,7 +13,13 @@ function ContainsAttribute(source: string, tokens: string[]): boolean {
 
 function IsZoomAttribute(name: string): boolean {
     const normalized = name.trim().toLowerCase();
-    return normalized === "zoom" || /^zoom\d+$/.test(normalized);
+    if (normalized === "zoom") return true;
+    if (normalized.indexOf("zoom") !== 0) return false;
+    for (let i = 4; i < normalized.length; i++) {
+        const code = normalized.charCodeAt(i);
+        if (code < 48 || code > 57) return false;
+    }
+    return normalized.length > 4;
 }
 
 export function ApplyAttributeName(caps: ABECapabilities, name: string): void {
