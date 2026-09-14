@@ -104,7 +104,12 @@ function GetChannelSetName(handle: any, fallbackIndex: number): string {
 
     const address = GetNamedAddress(handle);
     if (address.length > 0) {
-        const slash = address.lastIndexOf("/");
+        // TSTL does not support String.lastIndexOf(). Find the final slash
+        // using a simple character scan instead.
+        let slash = -1;
+        for (let i = 0; i < address.length; i++) {
+            if (address.substring(i, i + 1) === "/") slash = i;
+        }
         if (slash >= 0 && slash + 1 < address.length) {
             return address.substring(slash + 1);
         }
@@ -202,11 +207,7 @@ function BuildChannelSetPlanForFixture(
 
 /**
  * Universal read-only planner for fixture-defined gobo ChannelSets.
- *
  * No Cmd(), Store, AutoCreate or other write operation is executed here.
- * The planner reads the actual ChannelFunction -> ChannelSet hierarchy from
- * every directly patched fixture and produces the exact source data that a
- * later gobo preset builder can consume.
  */
 export function BuildGoboChannelSetPlan(
     fixtureHandle: any,
@@ -248,7 +249,7 @@ export function DebugGoboChannelSetPlan(): void {
 
         const fixtureNameValue = GetPatchedFixtureName(fixtureHandle);
         const fixtureName = fixtureNameValue === null ? "Fixture " + String(fixtureNumber) : fixtureNameValue;
-        const plan = BuildGoboChannelSetPlanForFixture(
+        const plan = BuildChannelSetPlanForFixture(
             fixtureHandle,
             fixtureNumber,
             fixtureName,
@@ -260,10 +261,7 @@ export function DebugGoboChannelSetPlan(): void {
         entryCount += plan.entries.length;
 
         Echo("[ABE] ------------------------------------------");
-        Echo(
-            "[ABE] FIXTURE " + String(plan.fixtureNumber) +
-            " " + plan.fixtureName,
-        );
+        Echo("[ABE] FIXTURE " + String(plan.fixtureNumber) + " " + plan.fixtureName);
         Echo("[ABE]   GOBO PRESET BASE: 3." + String(plan.presetStart));
         Echo("[ABE]   CHANNEL SET COUNT: " + String(plan.entries.length));
 
