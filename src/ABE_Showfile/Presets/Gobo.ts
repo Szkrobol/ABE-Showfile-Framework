@@ -104,8 +104,6 @@ function GetChannelSetName(handle: any, fallbackIndex: number): string {
 
     const address = GetNamedAddress(handle);
     if (address.length > 0) {
-        // TSTL does not support String.lastIndexOf(). Find the final slash
-        // using a simple character scan instead.
         let slash = -1;
         for (let i = 0; i < address.length; i++) {
             if (address.substring(i, i + 1) === "/") slash = i;
@@ -205,10 +203,6 @@ function BuildChannelSetPlanForFixture(
     };
 }
 
-/**
- * Universal read-only planner for fixture-defined gobo ChannelSets.
- * No Cmd(), Store, AutoCreate or other write operation is executed here.
- */
 export function BuildGoboChannelSetPlan(
     fixtureHandle: any,
     fixtureNumber: number,
@@ -217,28 +211,158 @@ export function BuildGoboChannelSetPlan(
     return BuildChannelSetPlanForFixture(fixtureHandle, fixtureNumber, fixtureName);
 }
 
+function IsGoboRelatedAttribute(attribute: string): boolean {
+    // Match every UI channel whose subattribute contains "Gobo".
+    // This intentionally includes variants such as Gobo1Pos/Gobo2Pos
+    // instead of assuming that only Gobo1/Gobo2 are relevant.
+    for (let i = 0; i <= attribute.length - 4; i++) {
+        if (
+            attribute.substring(i, i + 1) === "G" &&
+            attribute.substring(i + 1, i + 2) === "o" &&
+            attribute.substring(i + 2, i + 3) === "b" &&
+            attribute.substring(i + 3, i + 4) === "o"
+        ) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function DebugGoboUIChannelsForFixture(
+    fixtureHandle: any,
+    fixtureNumber: number,
+    fixtureName: string,
+): number {
+    const channels: any = GetUIChannels(fixtureHandle, true);
+    if (channels === null || channels === undefined) return 0;
+
+    let relatedCount = 0;
+
+    Echo("[ABE] ========================================");
+    Echo("[ABE] FIXTURE " + String(fixtureNumber) + " " + fixtureName);
+    Echo("[ABE] GOBO-RELATED UI CHANNELS");
+    Echo("[ABE] ========================================");
+
+    for (const key in channels) {
+        const channel: any = channels[key];
+        if (channel === null || channel === undefined) continue;
+
+        const attribute = String(channel.SUBATTRIBUTE);
+        if (!IsGoboRelatedAttribute(attribute)) continue;
+
+        relatedCount++;
+
+        const rawIndex: any = channel.INDEX;
+        const rawIndexText = String(rawIndex);
+        const apiIndex = typeof rawIndex === "number" ? rawIndex - 1 : -1;
+        const name = String(channel.NAME);
+
+        Echo("[ABE] UI CHANNEL #" + String(relatedCount));
+        Echo("[ABE]   KEY=" + String(key));
+        Echo("[ABE]   INDEX(raw)=" + rawIndexText);
+        Echo("[ABE]   INDEX(api)=" + String(apiIndex));
+        Echo("[ABE]   SUBATTRIBUTE=" + attribute);
+        Echo("[ABE]   NAME=" + name);
+
+        let attributeIndex: any = null;
+        try {
+            attributeIndex = GetAttributeIndex(attribute);
+        }
+        catch (err) {
+            attributeIndex = null;
+        }
+        Echo("[ABE]   ATTRIBUTE INDEX=" + String(attributeIndex));
+
+        if (apiIndex < 0 || attributeIndex === null || attributeIndex === undefined) {
+            Echo("[ABE]   CHANNEL FUNCTION: UNAVAILABLE");
+            Echo("[ABE] ----------------------------------------");
+            continue;
+        }
+
+        let channelFunction: any = null;
+        try {
+            channelFunction = GetChannelFunction(apiIndex, attributeIndex);
+        }
+        catch (err) {
+            channelFunction = null;
+        }
+
+        if (channelFunction === null || channelFunction === undefined) {
+            Echo("[ABE]   CHANNEL FUNCTION: UNAVAILABLE");
+            Echo("[ABE] ----------------------------------------");
+            continue;
+        }
+
+        Echo("[ABE]   CHANNEL FUNCTION");
+        Echo("[ABE]     NAME=" + GetStringProperty(channelFunction, "NAME"));
+        Echo("[ABE]     ATTRIBUTE=" + GetStringProperty(channelFunction, "ATTRIBUTE"));
+        Echo("[ABE]     INDEX=" + GetStringProperty(channelFunction, "INDEX"));
+        Echo("[ABE]     COUNT=" + GetStringProperty(channelFunction, "COUNT"));
+        Echo("[ABE]     WHEEL=" + GetStringProperty(channelFunction, "WHEEL"));
+        Echo("[ABE]     DMXFROM=" + GetStringProperty(channelFunction, "DMXFROM"));
+        Echo("[ABE]     DMXTO=" + GetStringProperty(channelFunction, "DMXTO"));
+        Echo("[ABE]     PHYSICALFROM=" + GetStringProperty(channelFunction, "PHYSICALFROM"));
+        Echo("[ABE]     PHYSICALTO=" + GetStringProperty(channelFunction, "PHYSICALTO"));
+        Echo("[ABE]     ADDRESS=" + GetNamedAddress(channelFunction));
+
+        let channelSets: any[] = [];
+        try {
+            channelSets = GetObjectChildren(channelFunction);
+        }
+        catch (err) {
+            channelSets = [];
+        }
+
+        Echo("[ABE]   CHANNEL SETS=" + String(channelSets.length));
+        for (let s = 0; s < channelSets.length; s++) {
+            const channelSet: any = channelSets[s];
+            if (channelSet === null || channelSet === undefined) continue;
+
+            Echo("[ABE]     SET #" + String(s + 1));
+            Echo("[ABE]       NAME=" + GetChannelSetName(channelSet, s + 1));
+            Echo("[ABE]       WHEELSLOTINDEX=" + GetStringProperty(channelSet, "WHEELSLOTINDEX"));
+            Echo("[ABE]       DMXFROM=" + GetStringProperty(channelSet, "DMXFROM"));
+            Echo("[ABE]       DMXTO=" + GetStringProperty(channelSet, "DMXTO"));
+            Echo("[ABE]       PHYSICALFROM=" + GetStringProperty(channelSet, "PHYSICALFROM"));
+            Echo("[ABE]       PHYSICALTO=" + GetStringProperty(channelSet, "PHYSICALTO"));
+            Echo("[ABE]       ADDRESS=" + GetNamedAddress(channelSet));
+        }
+
+        Echo("[ABE] ----------------------------------------");
+    }
+
+    Echo("[ABE] GOBO UI CHANNELS FOUND=" + String(relatedCount));
+    return relatedCount;
+}
+
+/**
+ * DEBUG ONLY. Inspects every gobo-related UI Channel, its ChannelFunction
+ * and its ChannelSet children. No Cmd(), Store or AutoCreate is executed.
+ */
 export function DebugGoboChannelSetPlan(): void {
     const context = GetPatchContext();
     if (context === null) {
-        Echo("[ABE] GOBO CHANNEL SET PLAN: patch unavailable");
+        Echo("[ABE] GOBO UI CHANNEL DEBUG: patch unavailable");
         return;
     }
 
     const grouping = FindGroupingFixture(context.fixtures, 1000);
     if (grouping === null) {
-        Echo("[ABE] GOBO CHANNEL SET PLAN: grouping Fixture 1000 not found");
+        Echo("[ABE] GOBO UI CHANNEL DEBUG: grouping Fixture 1000 not found");
         return;
     }
 
     const children = GetObjectChildren(grouping);
 
-    Echo("[ABE] ==========================================");
-    Echo("[ABE] GOBO CHANNEL SET PLAN / READ-ONLY");
-    Echo("[ABE] ==========================================");
-    Echo("[ABE] IMPORTANT: NOTHING IS WRITTEN");
+    Echo("[ABE] ========================================");
+    Echo("[ABE] GOBO UI CHANNEL / CHANNEL FUNCTION DEBUG");
+    Echo("[ABE] ========================================");
+    Echo("[ABE] IMPORTANT: READ ONLY - NOTHING IS WRITTEN");
+    Echo("[ABE] TARGET: ALL GOBO-RELATED UI CHANNELS");
+    Echo("[ABE] ========================================");
 
     let fixtureCount = 0;
-    let entryCount = 0;
+    let uiChannelCount = 0;
 
     for (let i = 0; i < children.length; i++) {
         const fixtureHandle = children[i];
@@ -249,44 +373,25 @@ export function DebugGoboChannelSetPlan(): void {
 
         const fixtureNameValue = GetPatchedFixtureName(fixtureHandle);
         const fixtureName = fixtureNameValue === null ? "Fixture " + String(fixtureNumber) : fixtureNameValue;
-        const plan = BuildChannelSetPlanForFixture(
+
+        const count = DebugGoboUIChannelsForFixture(
             fixtureHandle,
             fixtureNumber,
             fixtureName,
         );
 
-        if (plan.entries.length === 0) continue;
-
-        fixtureCount++;
-        entryCount += plan.entries.length;
-
-        Echo("[ABE] ------------------------------------------");
-        Echo("[ABE] FIXTURE " + String(plan.fixtureNumber) + " " + plan.fixtureName);
-        Echo("[ABE]   GOBO PRESET BASE: 3." + String(plan.presetStart));
-        Echo("[ABE]   CHANNEL SET COUNT: " + String(plan.entries.length));
-
-        for (let e = 0; e < plan.entries.length; e++) {
-            const entry = plan.entries[e];
-            Echo(
-                "[ABE]   " + entry.attribute +
-                " #" + String(entry.channelSetIndex) +
-                " | wheel=" + String(entry.wheelSlotIndex) +
-                " | name=" + entry.name,
-            );
-            Echo(
-                "[ABE]       DMX=" + entry.dmxFrom + "-" + entry.dmxTo +
-                " | PHYS=" + entry.physicalFrom + "-" + entry.physicalTo,
-            );
-            Echo("[ABE]       ADDR=" + entry.address);
+        if (count > 0) {
+            fixtureCount++;
+            uiChannelCount += count;
         }
     }
 
-    Echo("[ABE] ------------------------------------------");
-    Echo("[ABE] GOBO CHANNEL SET PLAN COMPLETE");
-    Echo("[ABE] FIXTURES WITH GOBO=" + String(fixtureCount));
-    Echo("[ABE] CHANNEL SET ENTRIES=" + String(entryCount));
+    Echo("[ABE] ========================================");
+    Echo("[ABE] GOBO UI CHANNEL DEBUG COMPLETE");
+    Echo("[ABE] FIXTURES WITH GOBO UI CHANNELS=" + String(fixtureCount));
+    Echo("[ABE] GOBO-RELATED UI CHANNELS=" + String(uiChannelCount));
     Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE");
-    Echo("[ABE] ==========================================");
+    Echo("[ABE] ========================================");
 }
 
 export function ExecuteGoboPresetBuild(
