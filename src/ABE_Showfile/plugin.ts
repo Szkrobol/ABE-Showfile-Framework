@@ -12,8 +12,6 @@ import { ExecutePresetCapturePlan } from "./Presets/Builder";
 import { BuildAndCreatePositionMacro } from "./Presets/PositionMacro";
 import { BuildRegistryId, DebugRegistry, RegisterObject } from "./Core/Registry";
 
-declare function CurrentPlugin(): any;
-
 function ReportDiscovery(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] DISCOVERY REPORT");
@@ -119,49 +117,60 @@ function TestBeamPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
     Cmd("ClearAll");
     let totalCreated = 0;
     let totalFailed = 0;
-
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
-        if (zone.fixtures.length === 0) continue;
-        const fixture = zone.fixtures[0];
-        const steps = BuildBeamCapturePlan(fixture);
-        if (steps.length === 0) {
-            Echo("[ABE] " + zone.zone.key + " -> no Beam-capable attributes detected");
-            continue;
-        }
-
-        Echo("[ABE] BUILD " + zone.zone.key + " -> " + String(steps.length) + " beam presets");
+        const fixtures = zone.fixtures;
+        if (fixtures.length === 0) continue;
+        const steps = BuildBeamCapturePlan(fixtures[0]);
         const result = ExecutePresetCapturePlan(steps);
         totalCreated += result.executed;
         totalFailed += result.failed;
     }
-
     RegisterBeamPresetPlan(discovery);
     Cmd("ClearAll");
-    Echo("[ABE] =======================================");
-    Echo("[ABE] BEAM PRESET BUILD COMPLETE -> executed=" + String(totalCreated) + " failed=" + String(totalFailed));
+    Echo("[ABE] BEAM BUILD COMPLETE -> created=" + String(totalCreated) + " failed=" + String(totalFailed));
     Echo("[ABE] REGISTRY UPDATED");
     Echo("[ABE] =======================================");
 }
 
 function TestGoboPresetBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
-    Echo("[ABE] GOBO PRESET PLAN / READ-ONLY TEST");
+    Echo("[ABE] GOBO PRESET BUILD PLAN / READ-ONLY TEST");
     Echo("[ABE] =======================================");
-    Echo("[ABE] IMPORTANT: NO GOBO OBJECTS ARE CREATED");
-    Echo("[ABE] =======================================");
-    let planned = 0;
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
         if (zone.fixtures.length === 0) continue;
         const fixture = zone.fixtures[0];
-        const plan = BuildGoboPresetPlan(fixture);
-        ReportGoboPresetPlan(fixture);
-        planned += plan.length;
+        const steps = BuildGoboPresetPlan(fixture);
+        ReportGoboPresetPlan(fixture, steps);
     }
     Echo("[ABE] =======================================");
-    Echo("[ABE] GOBO PLAN COMPLETE -> write operations=" + String(planned));
+    Echo("[ABE] GOBO PLAN COMPLETE");
     Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE");
+    Echo("[ABE] =======================================");
+}
+
+function TestGoboPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] GOBO PRESET BUILD EXECUTE");
+    Echo("[ABE] =======================================");
+    Cmd("ClearAll");
+    let totalCreated = 0;
+    let totalFailed = 0;
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.fixtures.length === 0) continue;
+        const fixture = zone.fixtures[0];
+        const steps = BuildGoboPresetPlan(fixture);
+        const result = ExecuteGoboPresetBuild(fixture, steps);
+        totalCreated += result.executed;
+        totalFailed += result.failed;
+    }
+    RegisterGoboPresetPlan(discovery);
+    Cmd("ClearAll");
+    Echo("[ABE] =======================================");
+    Echo("[ABE] GOBO BUILD COMPLETE -> created=" + String(totalCreated) + " failed=" + String(totalFailed));
+    Echo("[ABE] REGISTRY UPDATED");
     Echo("[ABE] =======================================");
 }
 
@@ -173,9 +182,17 @@ function RegisterGoboPresetPlan(discovery: ABEDiscoveredPatch): void {
         const steps = BuildGoboPresetPlan(fixture);
         for (let i = 0; i < steps.length; i++) {
             const step = steps[i];
-            const logicalName = step.attribute + "_" + String(step.index);
-            const id = BuildRegistryId(zone.zone.key, fixture.name, "MASTER", "PRESET", logicalName);
-            RegisterObject({ id, type: "PRESET", number: "3." + String(step.presetNumber), zone: zone.zone.key, fixtureType: fixture.name, group: "MASTER", attribute: step.attribute, logicalIndex: step.index, name: step.name });
+            RegisterObject({
+                id: BuildRegistryId(zone.zone.key, fixture.name, "MASTER", "PRESET", step.key),
+                type: "PRESET",
+                number: GetPresetNumberFromStoreCommand(step.storeCommand),
+                zone: zone.zone.key,
+                fixtureType: fixture.name,
+                group: "MASTER",
+                attribute: step.attribute,
+                logicalIndex: i,
+                name: step.name,
+            });
         }
     }
 }
@@ -188,67 +205,36 @@ function RegisterGoboRotationPresetPlan(discovery: ABEDiscoveredPatch): void {
         const steps = BuildGoboRotationPresetPlan(fixture);
         for (let i = 0; i < steps.length; i++) {
             const step = steps[i];
-            const id = BuildRegistryId(zone.zone.key, fixture.name, "MASTER", "PRESET", step.name);
-            RegisterObject({ id, type: "PRESET", number: "3." + String(step.presetNumber), zone: zone.zone.key, fixtureType: fixture.name, group: "MASTER", attribute: step.attribute, logicalIndex: step.index, name: step.name });
+            RegisterObject({
+                id: BuildRegistryId(zone.zone.key, fixture.name, "MASTER", "PRESET", step.key),
+                type: "PRESET",
+                number: GetPresetNumberFromStoreCommand(step.storeCommand),
+                zone: zone.zone.key,
+                fixtureType: fixture.name,
+                group: "MASTER",
+                attribute: step.attribute,
+                logicalIndex: i,
+                name: step.name,
+            });
         }
     }
-}
-
-function TestGoboPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
-    Echo("[ABE] =======================================");
-    Echo("[ABE] GOBO PRESET BUILD EXECUTE");
-    Echo("[ABE] =======================================");
-    Echo("[ABE] WRITES LOGICAL GOBO PRESETS ONLY");
-    Echo("[ABE] ROTATION IS NOT WRITTEN YET");
-    Echo("[ABE] =======================================");
-    Cmd("ClearAll");
-    let totalCreated = 0;
-    for (let z = 0; z < discovery.zones.length; z++) {
-        const zone = discovery.zones[z];
-        if (zone.fixtures.length === 0) continue;
-        const fixture = zone.fixtures[0];
-        const plan = BuildGoboPresetPlan(fixture);
-        if (plan.length === 0) continue;
-        Echo("[ABE] BUILD " + zone.zone.key + " -> " + String(plan.length) + " gobo presets starting at 3." + String(plan[0].presetNumber));
-        totalCreated += ExecuteGoboPresetBuild(fixture);
-    }
-    RegisterGoboPresetPlan(discovery);
-    Cmd("ClearAll");
-    Echo("[ABE] =======================================");
-    Echo("[ABE] GOBO PRESET BUILD COMPLETE -> created=" + String(totalCreated));
-    Echo("[ABE] REGISTRY UPDATED");
-    Echo("[ABE] =======================================");
 }
 
 function TestGoboRotationPlaceholderBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] GOBO ROTATION PLACEHOLDER BUILD");
     Echo("[ABE] =======================================");
-    Echo("[ABE] SLOTS: STOP / SLOW / MID / FAST / SYMMETRICAL");
-    Echo("[ABE] VALUES: EMPTY - NO ROTATION VALUE IS GUESSED");
-    Echo("[ABE] ONE SET OF FIVE PER DETECTED GOBOXPOS WHEEL");
-    Echo("[ABE] =======================================");
     Cmd("ClearAll");
     let totalCreated = 0;
+    let totalFailed = 0;
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
         if (zone.fixtures.length === 0) continue;
         const fixture = zone.fixtures[0];
         const steps = BuildGoboRotationPresetPlan(fixture);
-        if (steps.length === 0) {
-            Echo("[ABE] " + zone.zone.key + " -> no GoboXPos rotation channels detected");
-            continue;
-        }
-        Echo("[ABE] BUILD " + zone.zone.key + " -> " + String(steps.length) + " rotation placeholders");
-        for (let i = 0; i < steps.length; i++) {
-            const step = steps[i];
-            Echo("[ABE]   CREATE 3." + String(step.presetNumber) + " -> " + step.name);
-            Echo("[ABE]     VALUE: EMPTY");
-            Echo("[ABE]     STORE: " + step.storeCommand);
-            Cmd("ClearAll");
-            Cmd(step.storeCommand);
-            totalCreated++;
-        }
+        const result = ExecutePresetCapturePlan(steps);
+        totalCreated += result.executed;
+        totalFailed += result.failed;
     }
     RegisterGoboRotationPresetPlan(discovery);
     Cmd("ClearAll");
@@ -321,13 +307,13 @@ function TestPositionMacroBuild(discovery: ABEDiscoveredPatch): void {
     BuildAndCreatePositionMacro(discovery);
 }
 
-function Main(displayHandle?: number, argument?: any): void {
+function Main(...context: any[]): void {
     Echo(": =======================================");
     Echo(": ABE SHOWFILE");
     Echo(": =======================================");
 
-    const signalTable: any = {};
-    const pluginComponent: any = CurrentPlugin();
+    const signalTable: any = context.length >= 3 ? context[2] : {};
+    const pluginComponent: any = context.length >= 4 ? context[3] : null;
     SetupConfigCallbacks(signalTable, pluginComponent);
     SetupGroupConfigCallbacks(signalTable, pluginComponent);
 
