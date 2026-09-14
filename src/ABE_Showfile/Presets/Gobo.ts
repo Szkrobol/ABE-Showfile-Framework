@@ -33,20 +33,14 @@ function GetDMXPercent(value:string):number {
     const percent=(number/16777215)*100;
     if(percent<0)return 0;
     if(percent>100)return 100;
-    return percent;
+    return Math.round(percent*10000)/10000;
 }
 
 function GetChannelSetValuePercent(dmxFrom:string,dmxTo:string,isFirstChannelSet:boolean):number {
     const from=Number(dmxFrom);
     const to=Number(dmxTo);
     if(!Number.isFinite(from)||!Number.isFinite(to))return 0;
-
-    // OPEN starts at 0% and must be stored at the start of its range.
-    // This prevents OPEN from landing in the first real gobo range.
     if(isFirstChannelSet&&from===0)return 0;
-
-    // For real gobos use the middle of the ChannelSet range. This matches
-    // the value seen when selecting the gobos manually on the Viper.
     const midpoint=(from+to)/2;
     return Math.round(GetDMXPercent(String(midpoint))*100)/100;
 }
@@ -97,7 +91,32 @@ function DebugGoboUIChannelsForFixture(fixtureHandle:any,fixtureNumber:number,fi
     const plan=BuildGoboChannelSetPlan(fixtureHandle,fixtureNumber,fixtureName); const channels:any=GetUIChannels(fixtureHandle,true); if(channels===null||channels===undefined)return 0; let relatedCount=0;
     Echo("[ABE] ========================================"); Echo("[ABE] FIXTURE "+String(fixtureNumber)+" "+fixtureName); Echo("[ABE] GOBO / ROTATION CHANNELS"); Echo("[ABE] ========================================");
     for(const key in channels){const channel:any=channels[key];if(channel===null||channel===undefined)continue;const attribute=String(channel.SUBATTRIBUTE);if(!IsGoboRelatedAttribute(attribute))continue;relatedCount++;Echo("[ABE] UI CHANNEL #"+String(relatedCount));Echo("[ABE]   KEY="+String(key));Echo("[ABE]   INDEX(raw)="+String(channel.INDEX));Echo("[ABE]   SUBATTRIBUTE="+attribute);Echo("[ABE]   NAME="+String(channel.NAME));}
-    Echo("[ABE] LOGICAL GOBO SLOTS"); for(let i=0;i<plan.logicalGobos.length;i++){const logical=plan.logicalGobos[i];Echo("[ABE]   "+logical.attribute+" SLOT "+String(logical.wheelSlotIndex)+" -> "+logical.name+" | ChannelSets="+String(logical.channelSets.length)+" | VALUE="+String(logical.valuePercent)+"%");}
+
+    Echo("[ABE] ========================================");
+    Echo("[ABE] LOGICAL GOBO CALIBRATION DETAILS");
+    Echo("[ABE] Each logical slot below lists ALL ChannelSets that were collapsed into it.");
+    Echo("[ABE] This is read-only diagnostic output; no values are written.");
+    for(let i=0;i<plan.logicalGobos.length;i++){
+        const logical=plan.logicalGobos[i];
+        Echo("[ABE] SLOT "+String(logical.wheelSlotIndex)+" -> "+logical.name+" | LOGICAL VALUE="+String(logical.valuePercent)+"%");
+        Echo("[ABE]   ATTRIBUTE="+logical.attribute+" | CHANNELSETS="+String(logical.channelSets.length));
+        for(let s=0;s<logical.channelSets.length;s++){
+            const entry=logical.channelSets[s];
+            const fromNumber=Number(entry.dmxFrom);
+            const toNumber=Number(entry.dmxTo);
+            let midpointText="n/a";
+            let midpointPercentText="n/a";
+            if(Number.isFinite(fromNumber)&&Number.isFinite(toNumber)){
+                const midpoint=(fromNumber+toNumber)/2;
+                midpointText=String(midpoint);
+                midpointPercentText=String(GetDMXPercent(String(midpoint)))+"%";
+            }
+            Echo("[ABE]   SET #"+String(entry.channelSetIndex)+" NAME="+entry.name+" WHEELSLOTINDEX="+String(entry.wheelSlotIndex));
+            Echo("[ABE]     DMX="+entry.dmxFrom+" - "+entry.dmxTo+" | MIDPOINT="+midpointText+" | MIDPOINT%="+midpointPercentText);
+            Echo("[ABE]     PHYSICAL="+entry.physicalFrom+" - "+entry.physicalTo+" | ADDR="+entry.address);
+        }
+    }
+
     Echo("[ABE] GOBO ROTATION CHANNEL SETS (DISCOVERY ONLY)"); for(let i=0;i<plan.rotations.length;i++){const rotation=plan.rotations[i];Echo("[ABE]   "+rotation.attribute+" SET "+String(rotation.channelSetIndex)+" -> "+rotation.name+" DMX="+rotation.dmxFrom+"-"+rotation.dmxTo+" VALUE="+String(rotation.valuePercent)+"%");}
     const goboSteps=BuildGoboPresetPlan({number:fixtureNumber,name:fixtureName,zone:{id:Math.floor(fixtureNumber/1000),key:"Z"+String(Math.floor(fixtureNumber/1000),),name:"",start:Math.floor(fixtureNumber/1000)*1000,end:Math.floor(fixtureNumber/1000)*1000+999},capabilities:{gobo1:true,gobo2:true} as any} as ABEFixture);
     Echo("[ABE] GOBO PRESET COMMANDS"); for(let i=0;i<goboSteps.length;i++)Echo("[ABE]   "+goboSteps[i].storeCommand+" | "+goboSteps[i].valueCommand); Echo("[ABE] GOBO UI CHANNELS FOUND="+String(relatedCount)); return relatedCount;
