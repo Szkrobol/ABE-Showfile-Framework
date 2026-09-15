@@ -5,6 +5,8 @@ import {
     CreateEmptyCapabilities,
 } from "./Types";
 
+import { GetObjectChildren } from "./Patch";
+
 function ContainsAttribute(source: string, tokens: string[]): boolean {
     const lower = source.toLowerCase();
     for (let i = 0; i < tokens.length; i++) {
@@ -165,9 +167,8 @@ function ReadUIChannels(fixture: any): any[] {
 
     if (channels.length > 0) return channels;
 
-    // ABE works with the parent fixture handle for multi-instance fixtures,
-    // but MA3's UI-channel API is defined for a fixture/subfixture handle.
-    // Resolve the actual subfixture handle when the parent has no UI channels.
+    // MA3 exposes UI channels on a fixture/subfixture handle. For a parent
+    // multi-instance fixture the patch object can legitimately have none.
     let fixtureNumber: number | null = null;
     try {
         const rawNo = fixture.no;
@@ -186,14 +187,10 @@ function ReadUIChannels(fixture: any): any[] {
 
     if (channels.length > 0) return channels;
 
-    // Last fallback: walk down the fixture hierarchy until we find a real
-    // subfixture exposing UI channels. This keeps discovery data-driven and
-    // avoids hardcoding fixture types or instance layouts.
+    // Last fallback: find the first actual subfixture exposing UI channels.
     function FindChannels(parent: any, depth: number): any[] {
         if (depth > 4 || parent === null || parent === undefined) return [];
-        const children: any[] = (() => {
-            try { return GetObjectChildren(parent); } catch (err) { return []; }
-        })();
+        const children: any[] = GetObjectChildren(parent);
         for (let i = 0; i < children.length; i++) {
             const child = children[i];
             try {
