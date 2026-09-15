@@ -264,6 +264,113 @@ export function GetZoneSubfixtureCount(zone: ABEDiscoveredZone): number {
     return count;
 }
 
+function ReadDebugProperty(handle: any, property: string): string {
+    try {
+        const value = handle[property];
+        if (value !== null && value !== undefined) return String(value);
+    }
+    catch (err) {}
+
+    try {
+        const value = handle.Get(handle, property);
+        if (value !== null && value !== undefined) return String(value);
+    }
+    catch (err) {}
+
+    return "";
+}
+
+function DebugAttributeTree(attributeHandle: any, attributeName: string, uiIndex: number | null): void {
+    if (attributeHandle === null || attributeHandle === undefined) return;
+
+    let address = "";
+    try {
+        const value = attributeHandle.ToAddr(attributeHandle, true);
+        if (value !== null && value !== undefined) address = String(value);
+    }
+    catch (err) {}
+
+    Echo("[ABE] ATTRIBUTE HANDLE " + attributeName + " UI=" + (uiIndex !== null ? String(uiIndex) : "?") +
+        (address.length > 0 ? " ADDR=" + address : ""));
+
+    const properties = [
+        "NAME",
+        "NO",
+        "INDEX",
+        "SUBATTRIBUTE",
+        "ATTRIBUTE",
+        "FEATURE",
+        "FEATUREGROUP",
+        "Feature",
+        "FeatureGroup",
+        "PARENT",
+        "PARENTNO",
+    ];
+
+    for (let p = 0; p < properties.length; p++) {
+        const property = properties[p];
+        const value = ReadDebugProperty(attributeHandle, property);
+        if (value.length > 0) Echo("[ABE]   PROP " + property + " = " + value);
+    }
+
+    let children: any[] = [];
+    try { children = GetObjectChildren(attributeHandle); } catch (err) { children = []; }
+    Echo("[ABE]   CHILDREN=" + String(children.length));
+
+    for (let i = 0; i < children.length && i < 20; i++) {
+        const child = children[i];
+        if (child === null || child === undefined) continue;
+        let childAddress = "";
+        let childName = "";
+        try { const value = child.ToAddr(child, true); if (value !== null && value !== undefined) childAddress = String(value); } catch (err) {}
+        childName = ReadDebugProperty(child, "NAME");
+        Echo("[ABE]     CHILD " + String(i + 1) +
+            (childName.length > 0 ? " NAME=" + childName : "") +
+            (childAddress.length > 0 ? " ADDR=" + childAddress : ""));
+
+        const grandChildren = GetObjectChildren(child);
+        for (let g = 0; g < grandChildren.length && g < 10; g++) {
+            const grand = grandChildren[g];
+            if (grand === null || grand === undefined) continue;
+            let grandAddress = "";
+            let grandName = "";
+            try { const value = grand.ToAddr(grand, true); if (value !== null && value !== undefined) grandAddress = String(value); } catch (err) {}
+            grandName = ReadDebugProperty(grand, "NAME");
+            Echo("[ABE]       GRANDCHILD " + String(g + 1) +
+                (grandName.length > 0 ? " NAME=" + grandName : "") +
+                (grandAddress.length > 0 ? " ADDR=" + grandAddress : ""));
+        }
+    }
+}
+
+function DebugFeatureGroupHandles(fixture: any, detectedAttributes: any[]): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] ATTRIBUTE / FEATURE GROUP HANDLE DEBUG");
+    Echo("[ABE] =======================================");
+
+    const wanted = ["Shutter1", "Frost1", "Iris", "Zoom", "Focus1", "Focus2"];
+    let dumped = 0;
+
+    for (let i = 0; i < detectedAttributes.length; i++) {
+        const attribute = detectedAttributes[i];
+        let selected = false;
+        for (let w = 0; w < wanted.length; w++) {
+            if (attribute.name === wanted[w]) selected = true;
+        }
+        if (!selected) continue;
+
+        let handle: any = null;
+        if (attribute.uiChannelIndex !== null) {
+            try { handle = GetAttributeByUIChannel(attribute.uiChannelIndex - 1); } catch (err) { handle = null; }
+        }
+        DebugAttributeTree(handle, attribute.name, attribute.uiChannelIndex);
+        dumped++;
+    }
+
+    Echo("[ABE] HANDLE DEBUG COMPLETE: " + String(dumped) + " attributes");
+    Echo("[ABE] =======================================");
+}
+
 export function DebugSubfixtures(): void {
     const context = GetPatchContext();
     if (context === null) {
@@ -277,6 +384,7 @@ export function DebugSubfixtures(): void {
 
     const fixtures = GetPatchFixtures(context.fixtures);
     let inspected = 0;
+    let featureGroupDebugDone = false;
 
     function PrintChildren(parent: any, parentAddress: string, depth: number): void {
         const children = GetObjectChildren(parent);
@@ -316,6 +424,11 @@ export function DebugSubfixtures(): void {
                 " -> " + (attribute.featureGroup.length > 0 ? attribute.featureGroup : "UNKNOWN") +
                 " UI=" + (attribute.uiChannelIndex !== null ? String(attribute.uiChannelIndex) : "?")
             );
+        }
+
+        if (!featureGroupDebugDone && detected.attributes.length > 0) {
+            DebugFeatureGroupHandles(fixture, detected.attributes);
+            featureGroupDebugDone = true;
         }
         inspected++;
     }
