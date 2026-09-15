@@ -247,7 +247,7 @@ function DiscoverZone(fixturesHandle: any, zone: ABEZone): ABEDiscoveredZone {
         if (fixture === null) continue;
         discoveredFixtures.push(fixture);
         Echo(
-            "[ABE] " + zone.key + " fixture: " + String(fixture.number) +
+            "[ABE] " + zone.zone.key + " fixture: " + String(fixture.number) +
             " " + fixture.name + " (" + String(fixture.subfixtureCount) +
             " cells, depth=" + String(fixture.profile.maxDepth) +
             ", domains=" + String(fixture.profile.domainKeys.length) +
@@ -306,6 +306,17 @@ export function DebugSubfixtures(): void {
         const name = GetPatchedFixtureName(fixture);
         Echo("[ABE] FIXTURE " + String(number) + (name !== null ? " " + name : "") + " children=" + String(children.length));
         PrintChildren(fixture, String(number), 1);
+
+        const detected = DetectCapabilities(fixture);
+        Echo("[ABE] FEATURE GROUPS " + String(number));
+        for (let a = 0; a < detected.attributes.length; a++) {
+            const attribute = detected.attributes[a];
+            Echo(
+                "[ABE]   " + attribute.name +
+                " -> " + (attribute.featureGroup.length > 0 ? attribute.featureGroup : "UNKNOWN") +
+                " UI=" + (attribute.uiChannelIndex !== null ? String(attribute.uiChannelIndex) : "?")
+            );
+        }
         inspected++;
     }
 
