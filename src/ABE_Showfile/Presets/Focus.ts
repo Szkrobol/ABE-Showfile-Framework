@@ -1,12 +1,12 @@
 import { ABEFixture } from "../Fixtures/Types";
 import { ABEPresetCaptureStep } from "./Types";
 import { GetPatchContext, FindGroupingFixture, GetObjectChildren, GetPatchedFixtureNumber } from "../Fixtures/Patch";
-import { GetZonePresetNumber, PRESET_BEAM_EFFECT_START } from "./Numbers";
+import { GetZonePresetNumber } from "./Numbers";
 import { GetZoneGroupNumber, GROUP_ROLE_MASTER } from "../Groups/Numbers";
 
 interface ABEFocusChannelSet { index:number; name:string; }
 interface ABEFocusAttributeInfo { attribute:string; channelSets:ABEFocusChannelSet[]; }
-interface ABEFocusDefinition { key:string; attribute:string; name:string; channelSetIndex:number; offset:number; }
+interface ABEFocusDefinition { key:string; goboAttribute:string; zoomAttribute:string; name:string; channelSetIndex:number; offset:number; }
 
 function GetStringProperty(handle:any,property:string):string {
     try { const value=handle.Get(handle,property); if(value!==null&&value!==undefined)return String(value); } catch(err){}
@@ -78,43 +78,74 @@ function GetAttributeChannelSets(fixtureHandle:any,attributeName:string):ABEFocu
     return null;
 }
 
-function DiscoverFocusAttributes(fixture:ABEFixture,fixtureHandle:any):ABEFocusAttributeInfo[] {
-    const result:ABEFocusAttributeInfo[]=[];
+function DiscoverZoomAttribute(fixture:ABEFixture,fixtureHandle:any):ABEFocusAttributeInfo|null {
     for(let i=0;i<fixture.attributes.length;i++){
         const discovered=fixture.attributes[i];
         if(discovered.featureGroup!=="FOCUS")continue;
+        const normalized=discovered.name.trim().toLowerCase();
+        if(normalized!=="zoom" && normalized.indexOf("zoom")!==0)continue;
         const plan=GetAttributeChannelSets(fixtureHandle,discovered.name);
-        if(plan===null)continue;
-        let exists=false;
-        for(let r=0;r<result.length;r++)if(result[r].attribute===plan.attribute)exists=true;
-        if(!exists)result.push(plan);
+        if(plan!==null)return plan;
     }
+    return null;
+}
+
+function DiscoverGoboAttributes(fixture:ABEFixture):string[] {
+    const result:string[]=[];
+    for(let i=0;i<fixture.attributes.length;i++){
+        const discovered=fixture.attributes[i];
+        if(discovered.featureGroup!=="GOBO")continue;
+        const normalized=discovered.name.trim().toLowerCase();
+        if(normalized.indexOf("gobo")!==0)continue;
+        if(normalized.indexOf("pos")>=0)continue;
+        let exists=false;
+        for(let r=0;r<result.length;r++)if(result[r]===discovered.name)exists=true;
+        if(!exists)result.push(discovered.name);
+    }
+    return result;
+}
+
+function NormalizeName(value:string):string {
+    return value.trim().toLowerCase();
+}
+
+function IsNarrow(name:string):boolean {
+    return NormalizeName(name).indexOf("narrow")>=0;
+}
+
+function IsWide(name:string):boolean {
+    return NormalizeName(name).indexOf("wide")>=0;
+}
+
+function IsMid(name:string):boolean {
+    const value=NormalizeName(name);
+    return value.indexOf("normal")>=0 || value.indexOf("mid")>=0 || value.indexOf("medium")>=0;
+}
+
+function GetUsefulZoomSets(info:ABEFocusAttributeInfo):ABEFocusChannelSet[] {
+    const result:ABEFocusChannelSet[]=[];
+    let narrow:ABEFocusChannelSet|null=null;
+    let mid:ABEFocusChannelSet|null=null;
+    let wide:ABEFocusChannelSet|null=null;
+    for(let i=0;i<info.channelSets.length;i++){
+        const cs=info.channelSets[i];
+        if(narrow===null&&IsNarrow(cs.name))narrow=cs;
+        if(mid===null&&IsMid(cs.name))mid=cs;
+        if(wide===null&&IsWide(cs.name))wide=cs;
+    }
+    if(narrow!==null)result.push(narrow);
+    if(mid!==null)result.push(mid);
+    if(wide!==null)result.push(wide);
     return result;
 }
 
 function SanitizeKey(value:string):string {
     let result="";
-    const normalized=value.trim().toLowerCase();
+    const normalized=NormalizeName(value);
     for(let i=0;i<normalized.length;i++){
         const code=normalized.charCodeAt(i);
         const ok=(code>=97&&code<=122)||(code>=48&&code<=57)||code===95;
         result=result+(ok?normalized.substring(i,i+1):"_");
-    }
-    return result;
-}
-
-function GetDefinitions(fixture:ABEFixture,fixtureHandle:any):ABEFocusDefinition[] {
-    const result:ABEFocusDefinition[]=[];
-    const attributes=DiscoverFocusAttributes(fixture,fixtureHandle);
-    let offset=PRESET_BEAM_EFFECT_START+100;
-    for(let a=0;a<attributes.length;a++){
-        const info=attributes[a];
-        const safeAttribute=SanitizeKey(info.attribute);
-        for(let s=0;s<info.channelSets.length;s++){
-            const cs=info.channelSets[s];
-            result.push({key:"FOCUS_"+safeAttribute+"_"+String(cs.index),attribute:info.attribute,name:"FOCUS "+info.attribute+" - "+cs.name,channelSetIndex:cs.index,offset});
-            offset++;
-        }
     }
     return result;
 }
@@ -132,6 +163,34 @@ function FindFixtureHandle(fixture:ABEFixture):any|null {
     return null;
 }
 
+function GetDefinitions(fixture:ABEFixture,fixtureHandle:any):ABEFocusDefinition[] {
+    const result:ABEFocusDefinition[]=[];
+    const zoom=DiscoverZoomAttribute(fixture,fixtureHandle);
+    if(zoom===null)return result;
+    const zoomSets=GetUsefulZoomSets(zoom);
+    if(zoomSets.length===0)return result;
+
+    const gobos=DiscoverGoboAttributes(fixture);
+    let offset=0;
+    for(let g=0;g<gobos.length;g++){
+        const goboAttribute=gobos[g];
+        const safeGobo=SanitizeKey(goboAttribute);
+        for(let z=0;z<zoomSets.length;z++){
+            const zoomSet=zoomSets[z];
+            result.push({
+                key:"FOCUS_"+safeGobo+"_ZOOM_"+SanitizeKey(zoomSet.name),
+                goboAttribute,
+                zoomAttribute:zoom.attribute,
+                name:"FOCUS "+goboAttribute+" ZOOM - "+zoomSet.name,
+                channelSetIndex:zoomSet.index,
+                offset,
+            });
+            offset++;
+        }
+    }
+    return result;
+}
+
 export function BuildFocusCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[] {
     const result:ABEPresetCaptureStep[]=[];
     const handle=FindFixtureHandle(fixture);
@@ -144,7 +203,7 @@ export function BuildFocusCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[]
             key:d.key,
             name:d.name,
             selectionCommand:"ClearAll; Group "+String(masterGroup),
-            valueCommand:"Attribute \""+d.attribute+"\" At ChannelSet "+String(d.channelSetIndex),
+            valueCommand:"Attribute \""+d.zoomAttribute+"\" At ChannelSet "+String(d.channelSetIndex),
             storeCommand:"Store Preset 6."+String(GetZonePresetNumber(fixture.zone,d.offset))+" \""+d.name+"\" /Overwrite /NoConfirmation",
             clearCommand:"ClearAll"
         });
@@ -157,11 +216,13 @@ export function ReportFocusCapturePlan(fixture:ABEFixture):void {
     const steps=BuildFocusCapturePlan(fixture);
     Echo("[ABE] FOCUS PRESET PLAN -> "+fixture.name+" ("+String(fixture.number)+")");
     if(handle===null){ Echo("[ABE]   FIXTURE HANDLE = NIL"); return; }
-    const attrs=DiscoverFocusAttributes(fixture,handle);
-    for(let i=0;i<attrs.length;i++){
-        Echo("[ABE]   ATTRIBUTE="+attrs[i].attribute+" CHANNELSETS="+String(attrs[i].channelSets.length));
-        for(let s=0;s<attrs[i].channelSets.length;s++)Echo("[ABE]     SET "+String(attrs[i].channelSets[s].index)+" = "+attrs[i].channelSets[s].name);
+    const zoom=DiscoverZoomAttribute(fixture,handle);
+    if(zoom!==null){
+        Echo("[ABE]   ZOOM ATTRIBUTE="+zoom.attribute+" CHANNELSETS="+String(zoom.channelSets.length));
+        for(let i=0;i<zoom.channelSets.length;i++)Echo("[ABE]     SET "+String(zoom.channelSets[i].index)+" = "+zoom.channelSets[i].name);
     }
+    const gobos=DiscoverGoboAttributes(fixture);
+    for(let i=0;i<gobos.length;i++)Echo("[ABE]   GOBO WHEEL="+gobos[i]);
     for(let i=0;i<steps.length;i++)Echo("[ABE]   "+steps[i].name+" -> "+String(steps[i].valueCommand)+" | "+String(steps[i].storeCommand));
     Echo("[ABE]   TOTAL FOCUS PRESETS="+String(steps.length));
 }
