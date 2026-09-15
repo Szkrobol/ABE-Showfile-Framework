@@ -112,6 +112,8 @@ export function CreateFixture(
 
         channelCount: 0,
 
+        attributes: [],
+
         profile:
             CreateEmptyFixtureProfile(),
 
