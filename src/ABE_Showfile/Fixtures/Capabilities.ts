@@ -83,14 +83,15 @@ function ReadFeatureGroupValue(valueHandle: any, property: string): string {
 
 function ReadParentHandle(handle: any): any {
     if (handle === null || handle === undefined) return null;
-    try {
-        const parent = handle.Parent();
-        if (parent !== null && parent !== undefined) return parent;
-    } catch (err) {}
+
+    // MA3 Obj.Parent is an API function with the object handle as parameter:
+    // Obj.Parent(handle). Calling handle.Parent() is invalid and produces
+    // "Wrong parameter #1" in the MA3 Lua runtime.
     try {
         const parent = handle.Parent(handle);
         if (parent !== null && parent !== undefined) return parent;
     } catch (err) {}
+
     return null;
 }
 
