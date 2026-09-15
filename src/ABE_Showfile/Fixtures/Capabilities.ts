@@ -35,6 +35,20 @@ function NormalizeFeatureGroup(value: string): ABEFeatureGroup {
     if (normalized === "beam") return "BEAM";
     if (normalized === "focus") return "FOCUS";
     if (normalized === "control") return "CONTROL";
+
+    const groups: { token: string; group: ABEFeatureGroup }[] = [
+        { token: "dimmer", group: "DIMMER" },
+        { token: "position", group: "POSITION" },
+        { token: "gobo", group: "GOBO" },
+        { token: "color", group: "COLOR" },
+        { token: "colour", group: "COLOR" },
+        { token: "beam", group: "BEAM" },
+        { token: "focus", group: "FOCUS" },
+        { token: "control", group: "CONTROL" },
+    ];
+    for (let i = 0; i < groups.length; i++) {
+        if (normalized.indexOf(groups[i].token) >= 0) return groups[i].group;
+    }
     return "";
 }
 
@@ -54,19 +68,16 @@ function ReadObjectName(value: any): string {
 
 function ReadFeatureGroupValue(valueHandle: any, property: string): string {
     if (valueHandle === null || valueHandle === undefined) return "";
-
     try {
         const value = valueHandle[property];
         const name = ReadObjectName(value);
         if (name.length > 0) return name;
     } catch (err) {}
-
     try {
         const value = valueHandle.Get(valueHandle, property);
         const name = ReadObjectName(value);
         if (name.length > 0) return name;
     } catch (err) {}
-
     return "";
 }
 
@@ -86,7 +97,6 @@ function ReadParentHandle(handle: any): any {
 function ResolveFeatureGroupFromAttributeHierarchy(attributeHandle: any): ABEFeatureGroup {
     if (attributeHandle === null || attributeHandle === undefined) return "";
 
-    // Canonical MA3 hierarchy: Attribute -> Feature -> Feature Group.
     let feature: any = null;
     try { feature = attributeHandle.Feature; } catch (err) { feature = null; }
     if (feature === null || feature === undefined) {
@@ -94,10 +104,16 @@ function ResolveFeatureGroupFromAttributeHierarchy(attributeHandle: any): ABEFea
     }
     if (feature === null || feature === undefined) return "";
 
-    const featureGroup = ReadParentHandle(feature);
-    if (featureGroup === null || featureGroup === undefined) return "";
+    const featureText = ReadObjectName(feature);
+    const textGroup = NormalizeFeatureGroup(featureText);
+    if (textGroup !== "") return textGroup;
 
-    return NormalizeFeatureGroup(ReadObjectName(featureGroup));
+    const featureGroup = ReadParentHandle(feature);
+    if (featureGroup !== null && featureGroup !== undefined) {
+        const parentGroup = NormalizeFeatureGroup(ReadObjectName(featureGroup));
+        if (parentGroup !== "") return parentGroup;
+    }
+    return "";
 }
 
 function ResolveFeatureGroupFromHandle(handle: any): ABEFeatureGroup {
@@ -107,13 +123,8 @@ function ResolveFeatureGroupFromHandle(handle: any): ABEFeatureGroup {
     if (hierarchyGroup !== "") return hierarchyGroup;
 
     const groupProperties = [
-        "FEATUREGROUP",
-        "FeatureGroup",
-        "featureGroup",
-        "FEATURE_GROUP",
-        "feature_group",
+        "FEATUREGROUP", "FeatureGroup", "featureGroup", "FEATURE_GROUP", "feature_group",
     ];
-
     for (let i = 0; i < groupProperties.length; i++) {
         const name = ReadFeatureGroupValue(handle, groupProperties[i]);
         const group = NormalizeFeatureGroup(name);
@@ -129,6 +140,9 @@ function ResolveFeatureGroupFromHandle(handle: any): ABEFeatureGroup {
         }
         if (feature === null || feature === undefined) continue;
 
+        const featureTextGroup = NormalizeFeatureGroup(ReadObjectName(feature));
+        if (featureTextGroup !== "") return featureTextGroup;
+
         const featureGroup = ReadParentHandle(feature);
         const parentGroup = NormalizeFeatureGroup(ReadObjectName(featureGroup));
         if (parentGroup !== "") return parentGroup;
@@ -139,17 +153,14 @@ function ResolveFeatureGroupFromHandle(handle: any): ABEFeatureGroup {
             if (group !== "") return group;
         }
     }
-
     return "";
 }
 
 function ResolveFeatureGroup(channelHandle: any, attributeHandle: any): ABEFeatureGroup {
     const fromAttribute = ResolveFeatureGroupFromAttributeHierarchy(attributeHandle);
     if (fromAttribute !== "") return fromAttribute;
-
     const fromChannel = ResolveFeatureGroupFromHandle(channelHandle);
     if (fromChannel !== "") return fromChannel;
-
     const fromAttributeProperties = ResolveFeatureGroupFromHandle(attributeHandle);
     if (fromAttributeProperties !== "") return fromAttributeProperties;
 
@@ -165,7 +176,6 @@ function ResolveFeatureGroup(channelHandle: any, attributeHandle: any): ABEFeatu
             if (group !== "") return group;
         }
     }
-
     return "";
 }
 
