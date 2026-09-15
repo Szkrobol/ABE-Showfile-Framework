@@ -221,6 +221,7 @@ function DiscoverFixture(zone: ABEZone, fixtureHandle: any): ABEFixture | null {
         subfixtureCount: subfixtures.length,
         capabilities: capability.caps,
         channelCount: capability.channels,
+        attributes: capability.attributes,
         profile,
         position,
     };
