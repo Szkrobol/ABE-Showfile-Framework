@@ -50,15 +50,17 @@ function ReadObjectName(value: any): string {
     return "";
 }
 
-function ReadFeatureGroupValue(handle: any, property: string): string {
+function ReadFeatureGroupValue(valueHandle: any, property: string): string {
+    if (valueHandle === null || valueHandle === undefined) return "";
+
     try {
-        const value = handle[property];
+        const value = valueHandle[property];
         const name = ReadObjectName(value);
         if (name.length > 0) return name;
     } catch (err) {}
 
     try {
-        const value = handle.Get(handle, property);
+        const value = valueHandle.Get(valueHandle, property);
         const name = ReadObjectName(value);
         if (name.length > 0) return name;
     } catch (err) {}
@@ -66,10 +68,10 @@ function ReadFeatureGroupValue(handle: any, property: string): string {
     return "";
 }
 
-function ResolveFeatureGroup(handle: any): ABEFeatureGroup {
+function ResolveFeatureGroupFromHandle(handle: any): ABEFeatureGroup {
     if (handle === null || handle === undefined) return "";
 
-    const properties = [
+    const groupProperties = [
         "FEATUREGROUP",
         "FeatureGroup",
         "featureGroup",
@@ -77,8 +79,8 @@ function ResolveFeatureGroup(handle: any): ABEFeatureGroup {
         "feature_group",
     ];
 
-    for (let i = 0; i < properties.length; i++) {
-        const name = ReadFeatureGroupValue(handle, properties[i]);
+    for (let i = 0; i < groupProperties.length; i++) {
+        const name = ReadFeatureGroupValue(handle, groupProperties[i]);
         const group = NormalizeFeatureGroup(name);
         if (group !== "") return group;
     }
@@ -92,9 +94,32 @@ function ResolveFeatureGroup(handle: any): ABEFeatureGroup {
         }
         if (feature === null || feature === undefined) continue;
 
-        for (let p = 0; p < properties.length; p++) {
-            const name = ReadFeatureGroupValue(feature, properties[p]);
+        for (let p = 0; p < groupProperties.length; p++) {
+            const name = ReadFeatureGroupValue(feature, groupProperties[p]);
             const group = NormalizeFeatureGroup(name);
+            if (group !== "") return group;
+        }
+    }
+
+    return "";
+}
+
+function ResolveFeatureGroup(channelHandle: any, attributeHandle: any): ABEFeatureGroup {
+    const fromChannel = ResolveFeatureGroupFromHandle(channelHandle);
+    if (fromChannel !== "") return fromChannel;
+
+    const fromAttribute = ResolveFeatureGroupFromHandle(attributeHandle);
+    if (fromAttribute !== "") return fromAttribute;
+
+    if (channelHandle !== null && channelHandle !== undefined) {
+        const attributeProperties = ["ATTRIBUTE", "Attribute", "attribute"];
+        for (let i = 0; i < attributeProperties.length; i++) {
+            let attribute: any = null;
+            try { attribute = channelHandle[attributeProperties[i]]; } catch (err) { attribute = null; }
+            if (attribute === null || attribute === undefined) {
+                try { attribute = channelHandle.Get(channelHandle, attributeProperties[i]); } catch (err) { attribute = null; }
+            }
+            const group = ResolveFeatureGroupFromHandle(attribute);
             if (group !== "") return group;
         }
     }
@@ -130,6 +155,62 @@ function GetUIChannelIndex(channel: any): number | null {
     return null;
 }
 
+function ReadUIChannels(fixture: any): any[] {
+    let channels: any[] = [];
+
+    try {
+        const returned: any = GetUIChannels(fixture, true);
+        if (returned !== null && returned !== undefined) channels = returned as any[];
+    } catch (err) {}
+
+    if (channels.length > 0) return channels;
+
+    // ABE works with the parent fixture handle for multi-instance fixtures,
+    // but MA3's UI-channel API is defined for a fixture/subfixture handle.
+    // Resolve the actual subfixture handle when the parent has no UI channels.
+    let fixtureNumber: number | null = null;
+    try {
+        const rawNo = fixture.no;
+        if (typeof rawNo === "number") fixtureNumber = rawNo;
+    } catch (err) {}
+
+    if (fixtureNumber !== null) {
+        try {
+            const subfixture = GetSubfixture(fixtureNumber);
+            if (subfixture !== null && subfixture !== undefined) {
+                const returned: any = GetUIChannels(subfixture, true);
+                if (returned !== null && returned !== undefined) channels = returned as any[];
+            }
+        } catch (err) {}
+    }
+
+    if (channels.length > 0) return channels;
+
+    // Last fallback: walk down the fixture hierarchy until we find a real
+    // subfixture exposing UI channels. This keeps discovery data-driven and
+    // avoids hardcoding fixture types or instance layouts.
+    function FindChannels(parent: any, depth: number): any[] {
+        if (depth > 4 || parent === null || parent === undefined) return [];
+        const children: any[] = (() => {
+            try { return GetObjectChildren(parent); } catch (err) { return []; }
+        })();
+        for (let i = 0; i < children.length; i++) {
+            const child = children[i];
+            try {
+                const returned: any = GetUIChannels(child, true);
+                if (returned !== null && returned !== undefined && (returned as any[]).length > 0) {
+                    return returned as any[];
+                }
+            } catch (err) {}
+            const nested = FindChannels(child, depth + 1);
+            if (nested.length > 0) return nested;
+        }
+        return [];
+    }
+
+    return FindChannels(fixture, 0);
+}
+
 function DetectFromChannels(channels: any[], caps: ABECapabilities): { checked: number; attributes: ABEDiscoveredAttribute[] } {
     let checked = 0;
     const attributes: ABEDiscoveredAttribute[] = [];
@@ -146,7 +227,7 @@ function DetectFromChannels(channels: any[], caps: ABECapabilities): { checked: 
             try { attributeHandle = GetAttributeByUIChannel(uiChannelIndex - 1); } catch (err) { attributeHandle = null; }
         }
 
-        const featureGroup = ResolveFeatureGroup(attributeHandle);
+        const featureGroup = ResolveFeatureGroup(channel, attributeHandle);
         let exists = false;
         for (let a = 0; a < attributes.length; a++) {
             if (attributes[a].name === name && attributes[a].uiChannelIndex === uiChannelIndex) {
@@ -192,12 +273,7 @@ export function DetectCapabilities(fixture: any): { caps: ABECapabilities; chann
     const caps = CreateEmptyCapabilities();
     if (fixture == null) return { caps, channels: 0, attributes: [] };
 
-    let channels: any[] = [];
-    try {
-        const returned: any = GetUIChannels(fixture, true);
-        if (Array.isArray(returned)) channels = returned;
-    } catch (err) {}
-
+    const channels = ReadUIChannels(fixture);
     const detected = DetectFromChannels(channels, caps);
     return { caps, channels: detected.checked, attributes: detected.attributes };
 }
