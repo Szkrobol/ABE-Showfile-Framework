@@ -35,29 +35,26 @@ export const PRESET_POSITION_CALIBRATION_MID = PRESET_POSITION_STRAIGHT_MID;
 export const PRESET_POSITION_CALIBRATION_HIGH = PRESET_POSITION_STRAIGHT_UP;
 export const PRESET_POSITION_CALIBRATION_CENTER = PRESET_POSITION_CENTER_MID;
 
-export const PRESET_DIMMER_0 = 10;
-export const PRESET_DIMMER_10 = 11;
-export const PRESET_DIMMER_20 = 12;
-export const PRESET_DIMMER_30 = 13;
-export const PRESET_DIMMER_40 = 14;
-export const PRESET_DIMMER_50 = 15;
-export const PRESET_DIMMER_60 = 16;
-export const PRESET_DIMMER_70 = 17;
-export const PRESET_DIMMER_80 = 18;
-export const PRESET_DIMMER_90 = 19;
-export const PRESET_DIMMER_100 = 20;
-
 /*
- * Gobo presets are zone-local.
- * The first gobo of a zone starts exactly at the beginning of that zone's
- * 1000-number block. The number of generated gobo presets is discovery-driven.
+ * Every preset pool has its own zone-local 1000-number block.
+ * Therefore the first generated preset of a zone is exactly zone.start.
  */
+export const PRESET_DIMMER_0 = 0;
+export const PRESET_DIMMER_10 = 1;
+export const PRESET_DIMMER_20 = 2;
+export const PRESET_DIMMER_30 = 3;
+export const PRESET_DIMMER_40 = 4;
+export const PRESET_DIMMER_50 = 5;
+export const PRESET_DIMMER_60 = 6;
+export const PRESET_DIMMER_70 = 7;
+export const PRESET_DIMMER_80 = 8;
+export const PRESET_DIMMER_90 = 9;
+export const PRESET_DIMMER_100 = 10;
+
+/* Gobo presets start at the beginning of the zone block. */
 export const PRESET_GOBO_START_OFFSET = 0;
 
-/*
- * Beam presets stay inside the same zone-local 1000 block.
- * Fixed semantic slots are followed by a discovery-driven EFFECT area.
- */
+/* Dynamic Beam presets start at the beginning of the zone block. */
 export const PRESET_BEAM_ZOOM_NARROW = 100;
 export const PRESET_BEAM_ZOOM_MID = 101;
 export const PRESET_BEAM_ZOOM_WIDE = 102;
@@ -75,7 +72,7 @@ export const PRESET_BEAM_SHUTTER_OPEN = 113;
 export const PRESET_BEAM_SHUTTER_CLOSED = 114;
 export const PRESET_BEAM_STROBE_OPEN = 115;
 export const PRESET_BEAM_STROBE_FULL = 116;
-export const PRESET_BEAM_EFFECT_START = 120;
+export const PRESET_BEAM_EFFECT_START = 0;
 
 export const PRESET_POSITION_TEMP_START = 900;
 export const PRESET_POSITION_TEMP_END = 903;
