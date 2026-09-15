@@ -247,7 +247,7 @@ function DiscoverZone(fixturesHandle: any, zone: ABEZone): ABEDiscoveredZone {
         if (fixture === null) continue;
         discoveredFixtures.push(fixture);
         Echo(
-            "[ABE] " + zone.zone.key + " fixture: " + String(fixture.number) +
+            "[ABE] " + zone.key + " fixture: " + String(fixture.number) +
             " " + fixture.name + " (" + String(fixture.subfixtureCount) +
             " cells, depth=" + String(fixture.profile.maxDepth) +
             ", domains=" + String(fixture.profile.domainKeys.length) +
