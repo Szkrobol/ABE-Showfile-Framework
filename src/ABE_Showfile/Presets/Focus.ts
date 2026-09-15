@@ -145,7 +145,7 @@ export function BuildFocusCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[]
             name:d.name,
             selectionCommand:"ClearAll; Group "+String(masterGroup),
             valueCommand:"Attribute \""+d.attribute+"\" At ChannelSet "+String(d.channelSetIndex),
-            storeCommand:"Store Preset 3."+String(GetZonePresetNumber(fixture.zone,d.offset))+" \""+d.name+"\" /Overwrite /NoConfirmation",
+            storeCommand:"Store Preset 6."+String(GetZonePresetNumber(fixture.zone,d.offset))+" \""+d.name+"\" /Overwrite /NoConfirmation",
             clearCommand:"ClearAll"
         });
     }
