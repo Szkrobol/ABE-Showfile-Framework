@@ -2,6 +2,22 @@ import {
     ABEZone,
 } from "../Core/Zones";
 
+export type ABEFeatureGroup =
+    | "DIMMER"
+    | "POSITION"
+    | "GOBO"
+    | "COLOR"
+    | "BEAM"
+    | "FOCUS"
+    | "CONTROL"
+    | "";
+
+export interface ABEDiscoveredAttribute {
+    name: string;
+    featureGroup: ABEFeatureGroup;
+    uiChannelIndex: number | null;
+}
+
 export interface ABECapabilities {
     dimmer: boolean;
     pan: boolean;
@@ -96,6 +112,7 @@ export interface ABEFixture {
     subfixtureCount: number;
     capabilities: ABECapabilities;
     channelCount: number;
+    attributes: ABEDiscoveredAttribute[];
     profile: ABEFixtureProfile;
     position: ABEFixturePosition;
 }
