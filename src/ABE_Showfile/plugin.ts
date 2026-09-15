@@ -4,6 +4,7 @@ import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI"
 import { BuildGroups } from "./Groups/Manager";
 import { BuildDimmerCapturePlan } from "./Presets/Dimmer";
 import { BuildBeamCapturePlan } from "./Presets/Beam";
+import { BuildFocusCapturePlan, ReportFocusCapturePlan } from "./Presets/Focus";
 import { BuildGoboPresetPlan, BuildGoboRotationPresetPlan, ReportGoboPresetPlan, DebugGoboChannelSetPlan, ExecuteGoboPresetBuild } from "./Presets/Gobo";
 import { GetPositionDefinitions } from "./Presets/Definitions";
 import { BuildReferencePositionCaptureStep } from "./Presets/Position";
@@ -66,6 +67,53 @@ function TestBeamPresetBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] BEAM PLAN COMPLETE -> write operations=" + String(planned));
     Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE");
+    Echo("[ABE] =======================================");
+}
+
+function TestFocusPresetBuild(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] FOCUS PRESET PLAN / READ-ONLY TEST");
+    Echo("[ABE] =======================================");
+    Echo("[ABE] ATTRIBUTE NAMES AND CHANNELSETS COME FROM DISCOVERY / MA3");
+    Echo("[ABE] =======================================");
+
+    let planned = 0;
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.fixtures.length === 0) continue;
+        const fixture = zone.fixtures[0];
+        ReportFocusCapturePlan(fixture);
+        const steps = BuildFocusCapturePlan(fixture);
+        planned += steps.length;
+    }
+
+    Echo("[ABE] =======================================");
+    Echo("[ABE] FOCUS PLAN COMPLETE -> write operations=" + String(planned));
+    Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE");
+    Echo("[ABE] =======================================");
+}
+
+function TestFocusPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] FOCUS PRESET BUILD EXECUTE");
+    Echo("[ABE] =======================================");
+
+    Cmd("ClearAll");
+    let totalCreated = 0;
+    let totalFailed = 0;
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.fixtures.length === 0) continue;
+        const fixture = zone.fixtures[0];
+        const steps = BuildFocusCapturePlan(fixture);
+        const result = ExecutePresetCapturePlan(steps);
+        totalCreated += result.executed;
+        totalFailed += result.failed;
+    }
+    Cmd("ClearAll");
+
+    Echo("[ABE] =======================================");
+    Echo("[ABE] FOCUS BUILD COMPLETE -> created=" + String(totalCreated) + " failed=" + String(totalFailed));
     Echo("[ABE] =======================================");
 }
 
@@ -339,6 +387,8 @@ function Main(...context: any[]): void {
     if (dbg === "11") { DebugRegistry(); return; }
     if (dbg === "12") { TestBeamPresetBuild(discovery); return; }
     if (dbg === "13") { TestBeamPresetBuildExecute(discovery); return; }
+    if (dbg === "14") { TestFocusPresetBuild(discovery); return; }
+    if (dbg === "15") { TestFocusPresetBuildExecute(discovery); return; }
 
     ShowGroupConfigUI(discovery, (_config, _zoneId) => {
         BuildGroups(discovery);
