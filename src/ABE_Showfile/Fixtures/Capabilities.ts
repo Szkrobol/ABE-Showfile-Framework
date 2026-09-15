@@ -70,8 +70,41 @@ function ReadFeatureGroupValue(valueHandle: any, property: string): string {
     return "";
 }
 
+function ReadParentHandle(handle: any): any {
+    if (handle === null || handle === undefined) return null;
+    try {
+        const parent = handle.Parent();
+        if (parent !== null && parent !== undefined) return parent;
+    } catch (err) {}
+    try {
+        const parent = handle.Parent(handle);
+        if (parent !== null && parent !== undefined) return parent;
+    } catch (err) {}
+    return null;
+}
+
+function ResolveFeatureGroupFromAttributeHierarchy(attributeHandle: any): ABEFeatureGroup {
+    if (attributeHandle === null || attributeHandle === undefined) return "";
+
+    // Canonical MA3 hierarchy: Attribute -> Feature -> Feature Group.
+    let feature: any = null;
+    try { feature = attributeHandle.Feature; } catch (err) { feature = null; }
+    if (feature === null || feature === undefined) {
+        try { feature = attributeHandle.Get(attributeHandle, "Feature"); } catch (err) { feature = null; }
+    }
+    if (feature === null || feature === undefined) return "";
+
+    const featureGroup = ReadParentHandle(feature);
+    if (featureGroup === null || featureGroup === undefined) return "";
+
+    return NormalizeFeatureGroup(ReadObjectName(featureGroup));
+}
+
 function ResolveFeatureGroupFromHandle(handle: any): ABEFeatureGroup {
     if (handle === null || handle === undefined) return "";
+
+    const hierarchyGroup = ResolveFeatureGroupFromAttributeHierarchy(handle);
+    if (hierarchyGroup !== "") return hierarchyGroup;
 
     const groupProperties = [
         "FEATUREGROUP",
@@ -96,6 +129,10 @@ function ResolveFeatureGroupFromHandle(handle: any): ABEFeatureGroup {
         }
         if (feature === null || feature === undefined) continue;
 
+        const featureGroup = ReadParentHandle(feature);
+        const parentGroup = NormalizeFeatureGroup(ReadObjectName(featureGroup));
+        if (parentGroup !== "") return parentGroup;
+
         for (let p = 0; p < groupProperties.length; p++) {
             const name = ReadFeatureGroupValue(feature, groupProperties[p]);
             const group = NormalizeFeatureGroup(name);
@@ -107,11 +144,14 @@ function ResolveFeatureGroupFromHandle(handle: any): ABEFeatureGroup {
 }
 
 function ResolveFeatureGroup(channelHandle: any, attributeHandle: any): ABEFeatureGroup {
+    const fromAttribute = ResolveFeatureGroupFromAttributeHierarchy(attributeHandle);
+    if (fromAttribute !== "") return fromAttribute;
+
     const fromChannel = ResolveFeatureGroupFromHandle(channelHandle);
     if (fromChannel !== "") return fromChannel;
 
-    const fromAttribute = ResolveFeatureGroupFromHandle(attributeHandle);
-    if (fromAttribute !== "") return fromAttribute;
+    const fromAttributeProperties = ResolveFeatureGroupFromHandle(attributeHandle);
+    if (fromAttributeProperties !== "") return fromAttributeProperties;
 
     if (channelHandle !== null && channelHandle !== undefined) {
         const attributeProperties = ["ATTRIBUTE", "Attribute", "attribute"];
@@ -121,7 +161,7 @@ function ResolveFeatureGroup(channelHandle: any, attributeHandle: any): ABEFeatu
             if (attribute === null || attribute === undefined) {
                 try { attribute = channelHandle.Get(channelHandle, attributeProperties[i]); } catch (err) { attribute = null; }
             }
-            const group = ResolveFeatureGroupFromHandle(attribute);
+            const group = ResolveFeatureGroupFromAttributeHierarchy(attribute);
             if (group !== "") return group;
         }
     }
@@ -131,12 +171,10 @@ function ResolveFeatureGroup(channelHandle: any, attributeHandle: any): ABEFeatu
 
 function GetUIChannelAttributeName(channel: any): string | null {
     if (channel == null) return null;
-
     try {
         const subAttr: unknown = channel.SUBATTRIBUTE;
         if (typeof subAttr === "string" && subAttr.trim().length > 0) return subAttr.trim();
     } catch (err) {}
-
     try {
         const index: unknown = channel.INDEX;
         if (typeof index === "number") {
@@ -145,7 +183,6 @@ function GetUIChannelAttributeName(channel: any): string | null {
             if (typeof attributeName === "string" && attributeName.trim().length > 0) return attributeName.trim();
         }
     } catch (err) {}
-
     return null;
 }
 
@@ -159,16 +196,12 @@ function GetUIChannelIndex(channel: any): number | null {
 
 function ReadUIChannels(fixture: any): any[] {
     let channels: any[] = [];
-
     try {
         const returned: any = GetUIChannels(fixture, true);
         if (returned !== null && returned !== undefined) channels = returned as any[];
     } catch (err) {}
-
     if (channels.length > 0) return channels;
 
-    // MA3 exposes UI channels on a fixture/subfixture handle. For a parent
-    // multi-instance fixture the patch object can legitimately have none.
     let fixtureNumber: number | null = null;
     try {
         const rawNo = fixture.no;
@@ -184,10 +217,8 @@ function ReadUIChannels(fixture: any): any[] {
             }
         } catch (err) {}
     }
-
     if (channels.length > 0) return channels;
 
-    // Last fallback: find the first actual subfixture exposing UI channels.
     function FindChannels(parent: any, depth: number): any[] {
         if (depth > 4 || parent === null || parent === undefined) return [];
         const children: any[] = GetObjectChildren(parent);
@@ -195,48 +226,37 @@ function ReadUIChannels(fixture: any): any[] {
             const child = children[i];
             try {
                 const returned: any = GetUIChannels(child, true);
-                if (returned !== null && returned !== undefined && (returned as any[]).length > 0) {
-                    return returned as any[];
-                }
+                if (returned !== null && returned !== undefined && (returned as any[]).length > 0) return returned as any[];
             } catch (err) {}
             const nested = FindChannels(child, depth + 1);
             if (nested.length > 0) return nested;
         }
         return [];
     }
-
     return FindChannels(fixture, 0);
 }
 
 function DetectFromChannels(channels: any[], caps: ABECapabilities): { checked: number; attributes: ABEDiscoveredAttribute[] } {
     let checked = 0;
     const attributes: ABEDiscoveredAttribute[] = [];
-
     for (let i = 0; i < channels.length; i++) {
         const channel = channels[i];
         const name = GetUIChannelAttributeName(channel);
         if (name === null) continue;
         checked++;
-
         const uiChannelIndex = GetUIChannelIndex(channel);
         let attributeHandle: any = null;
         if (uiChannelIndex !== null) {
             try { attributeHandle = GetAttributeByUIChannel(uiChannelIndex - 1); } catch (err) { attributeHandle = null; }
         }
-
         const featureGroup = ResolveFeatureGroup(channel, attributeHandle);
         let exists = false;
         for (let a = 0; a < attributes.length; a++) {
-            if (attributes[a].name === name && attributes[a].uiChannelIndex === uiChannelIndex) {
-                exists = true;
-                break;
-            }
+            if (attributes[a].name === name && attributes[a].uiChannelIndex === uiChannelIndex) { exists = true; break; }
         }
         if (!exists) attributes.push({ name, featureGroup, uiChannelIndex });
-
         ApplyAttributeName(caps, name);
     }
-
     return { checked, attributes };
 }
 
@@ -245,31 +265,18 @@ export function ApplyAttributeName(caps: ABECapabilities, name: string): void {
     if (ContainsAttribute(name, ["pan"])) { caps.pan = true; return; }
     if (ContainsAttribute(name, ["tilt"])) { caps.tilt = true; return; }
     if (ContainsAttribute(name, ["colorrgb", "cto", "color"])) { caps.color = true; return; }
-    if (IsZoomAttribute(name)) {
-        caps.zoom = true;
-        if (caps.zoomAttribute === null) caps.zoomAttribute = name;
-        return;
-    }
+    if (IsZoomAttribute(name)) { caps.zoom = true; if (caps.zoomAttribute === null) caps.zoomAttribute = name; return; }
     if (ContainsAttribute(name, ["focus"])) { caps.focus = true; return; }
     if (ContainsAttribute(name, ["gobo1"])) { caps.gobo1 = true; return; }
     if (ContainsAttribute(name, ["gobo2"])) { caps.gobo2 = true; return; }
-    if (ContainsAttribute(name, ["prism"])) {
-        caps.prism = true;
-        if (caps.prismAttribute === null) caps.prismAttribute = name;
-        return;
-    }
-    if (ContainsAttribute(name, ["frost"])) {
-        caps.frost = true;
-        if (caps.frostAttribute === null) caps.frostAttribute = name;
-        return;
-    }
+    if (ContainsAttribute(name, ["prism"])) { caps.prism = true; if (caps.prismAttribute === null) caps.prismAttribute = name; return; }
+    if (ContainsAttribute(name, ["frost"])) { caps.frost = true; if (caps.frostAttribute === null) caps.frostAttribute = name; return; }
     if (ContainsAttribute(name, ["shutter", "strobe", "stro"])) { caps.strobe = true; return; }
 }
 
 export function DetectCapabilities(fixture: any): { caps: ABECapabilities; channels: number; attributes: ABEDiscoveredAttribute[] } {
     const caps = CreateEmptyCapabilities();
     if (fixture == null) return { caps, channels: 0, attributes: [] };
-
     const channels = ReadUIChannels(fixture);
     const detected = DetectFromChannels(channels, caps);
     return { caps, channels: detected.checked, attributes: detected.attributes };
