@@ -30,6 +30,10 @@ function GetChannelSetName(handle:any,index:number):string {
     return "#"+String(index);
 }
 
+function IsNoFeatureChannelSet(name:string):boolean {
+    return name.trim().toLowerCase()==="no feature";
+}
+
 function GetUIChannelAttribute(channel:any):string {
     if(channel===null||channel===undefined)return "";
     try { const sub=channel.SUBATTRIBUTE; if(typeof sub==="string"&&sub.trim().length>0)return sub.trim(); } catch(err){}
@@ -65,7 +69,9 @@ function GetAttributeChannelSets(fixtureHandle:any,attributeName:string):ABEFocu
         for(let i=0;i<children.length;i++){
             const cs=children[i];
             if(cs===null||cs===undefined)continue;
-            channelSets.push({index:i+1,name:GetChannelSetName(cs,i+1)});
+            const name=GetChannelSetName(cs,i+1);
+            if(IsNoFeatureChannelSet(name))continue;
+            channelSets.push({index:i+1,name});
         }
         if(channelSets.length>0)return{attribute:attributeName,channelSets};
     }
