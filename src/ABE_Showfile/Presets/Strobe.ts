@@ -9,6 +9,16 @@ export interface ABEStrobeChannelSet {
     name: string;
 }
 
+export interface ABEStrobePhaserPlan {
+    attribute: string;
+    offChannelSet: string | null;
+    activeChannelSet: string | null;
+    stepCount: number;
+    rate: string;
+    random: boolean;
+    implementation: string;
+}
+
 export interface ABEStrobePlanStep {
     key: string;
     name: string;
@@ -19,6 +29,7 @@ export interface ABEStrobePlanStep {
     selectionCommand: string;
     valueCommand: string;
     fallback: boolean;
+    phaser: ABEStrobePhaserPlan | null;
 }
 
 function Normalize(value: string): string {
@@ -117,6 +128,14 @@ function FindStrobeOff(channelSets: ABEStrobeChannelSet[]): ABEStrobeChannelSet 
     return FindNamedChannelSet(channelSets, ["off", "open", "no strobe"]);
 }
 
+function FindShutterOpen(channelSets: ABEStrobeChannelSet[]): ABEStrobeChannelSet | null {
+    return FindNamedChannelSet(channelSets, ["open"]);
+}
+
+function FindShutterClosed(channelSets: ABEStrobeChannelSet[]): ABEStrobeChannelSet | null {
+    return FindNamedChannelSet(channelSets, ["closed", "close"]);
+}
+
 function BuildNativeStep(
     fixture: ABEFixture,
     effect: ABEStrobeEffect,
@@ -138,27 +157,95 @@ function BuildNativeStep(
         selectionCommand: "ClearAll; Group " + String(group),
         valueCommand,
         fallback: false,
+        phaser: null,
     };
 }
 
 function BuildFallbackStep(
     fixture: ABEFixture,
     effect: ABEStrobeEffect,
+    handle: any,
 ): ABEStrobePlanStep {
     const group = GetZoneGroupNumber(fixture.zone, GROUP_ROLE_MASTER);
-    const attribute = fixture.capabilities.strobeMode === "SHUTTER"
-        ? fixture.capabilities.shutterAttribute
-        : "Dimmer";
+    const mode = fixture.capabilities.strobeMode;
+    const attribute = mode === "SHUTTER" ? fixture.capabilities.shutterAttribute : "Dimmer";
+
+    if (mode === "SHUTTER" && attribute !== null) {
+        const channelSets = GetAttributeChannelSets(handle, attribute);
+        const open = FindShutterOpen(channelSets);
+        const closed = FindShutterClosed(channelSets);
+
+        if (effect === "OFF") {
+            return {
+                key: "STROBE_OFF", name: "STROBE OFF", effect, mode, attribute,
+                channelSetName: open !== null ? open.name : null,
+                selectionCommand: "ClearAll; Group " + String(group),
+                valueCommand: open !== null ? "Attribute \"" + attribute + "\" At ChannelSet \"" + open.name + "\"" : "",
+                fallback: true, phaser: null,
+            };
+        }
+
+        const random = effect === "RANDOM";
+        return {
+            key: "STROBE_" + effect,
+            name: "STROBE " + effect,
+            effect, mode, attribute,
+            channelSetName: null,
+            selectionCommand: "ClearAll; Group " + String(group),
+            valueCommand: "",
+            fallback: true,
+            phaser: {
+                attribute,
+                offChannelSet: open !== null ? open.name : null,
+                activeChannelSet: closed !== null ? closed.name : null,
+                stepCount: 2,
+                rate: "TO BE CALIBRATED",
+                random,
+                implementation: random ? "PHASER OPEN/CLOSED + PER-FIXTURE RANDOMIZATION" : "PHASER OPEN/CLOSED",
+            },
+        };
+    }
+
+    if (mode === "DIMMER") {
+        if (effect === "OFF") {
+            return {
+                key: "STROBE_OFF", name: "STROBE OFF", effect, mode, attribute,
+                channelSetName: null,
+                selectionCommand: "ClearAll; Group " + String(group),
+                valueCommand: "Attribute \"Dimmer\" At 100",
+                fallback: true, phaser: null,
+            };
+        }
+        const random = effect === "RANDOM";
+        return {
+            key: "STROBE_" + effect,
+            name: "STROBE " + effect,
+            effect, mode, attribute,
+            channelSetName: null,
+            selectionCommand: "ClearAll; Group " + String(group),
+            valueCommand: "",
+            fallback: true,
+            phaser: {
+                attribute: "Dimmer",
+                offChannelSet: "100",
+                activeChannelSet: "0",
+                stepCount: 2,
+                rate: "TO BE CALIBRATED",
+                random,
+                implementation: random ? "PHASER DIMMER 100/0 + PER-FIXTURE RANDOMIZATION" : "PHASER DIMMER 100/0",
+            },
+        };
+    }
+
     return {
         key: "STROBE_" + effect,
         name: "STROBE " + effect,
-        effect,
-        mode: fixture.capabilities.strobeMode,
-        attribute,
+        effect, mode, attribute,
         channelSetName: null,
         selectionCommand: "ClearAll; Group " + String(group),
         valueCommand: "",
         fallback: true,
+        phaser: null,
     };
 }
 
@@ -173,18 +260,17 @@ export function BuildStrobePlan(fixture: ABEFixture): ABEStrobePlanStep[] {
         const off = FindStrobeOff(channelSets);
         const strobe = FindMaxStrobe(channelSets);
         const random = FindRandomStrobe(channelSets);
-
         result.push(BuildNativeStep(fixture, "OFF", off));
         result.push(BuildNativeStep(fixture, "STROBE", strobe));
         if (random !== null) result.push(BuildNativeStep(fixture, "RANDOM", random));
-        else result.push(BuildFallbackStep(fixture, "RANDOM"));
+        else result.push(BuildFallbackStep(fixture, "RANDOM", handle));
         return result;
     }
 
     if (mode === "SHUTTER" || mode === "DIMMER") {
-        result.push(BuildFallbackStep(fixture, "OFF"));
-        result.push(BuildFallbackStep(fixture, "STROBE"));
-        result.push(BuildFallbackStep(fixture, "RANDOM"));
+        result.push(BuildFallbackStep(fixture, "OFF", handle));
+        result.push(BuildFallbackStep(fixture, "STROBE", handle));
+        result.push(BuildFallbackStep(fixture, "RANDOM", handle));
     }
 
     return result;
@@ -201,6 +287,14 @@ export function ReportStrobePlan(fixture: ABEFixture): void {
         Echo("[ABE]   " + step.name + " -> mode=" + step.mode + " fallback=" + String(step.fallback));
         Echo("[ABE]     ATTRIBUTE=" + String(step.attribute) + " CHANNELSET=" + String(step.channelSetName));
         if (step.valueCommand.length > 0) Echo("[ABE]     VALUE=" + step.valueCommand);
-        else Echo("[ABE]     VALUE=<PHASER FALLBACK TO IMPLEMENT>");
+        else if (step.phaser !== null) {
+            Echo("[ABE]     PHASER ATTRIBUTE=" + step.phaser.attribute);
+            Echo("[ABE]     PHASER STEP 1=" + String(step.phaser.offChannelSet));
+            Echo("[ABE]     PHASER STEP 2=" + String(step.phaser.activeChannelSet));
+            Echo("[ABE]     PHASER STEPS=" + String(step.phaser.stepCount));
+            Echo("[ABE]     PHASER RATE=" + step.phaser.rate);
+            Echo("[ABE]     PHASER RANDOM=" + String(step.phaser.random));
+            Echo("[ABE]     IMPLEMENTATION=" + step.phaser.implementation);
+        } else Echo("[ABE]     VALUE=<NO IMPLEMENTATION>");
     }
 }
