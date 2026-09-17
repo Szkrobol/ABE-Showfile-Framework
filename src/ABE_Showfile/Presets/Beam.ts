@@ -226,7 +226,8 @@ function FindFixtureHandle(fixture:ABEFixture):any|null { const context=GetPatch
 
 export function BuildBeamCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[] {
     const result:ABEPresetCaptureStep[]=[];
-    const handle=FindFixtureHandle(fixture);\n    if(fixture.number===1001)DebugPrismResolution(fixture,handle);
+    const handle=FindFixtureHandle(fixture);
+    if(fixture.number===1001)DebugPrismResolution(fixture,handle);
     if(handle===null)return result;
     const masterGroup=GetZoneGroupNumber(fixture.zone,GROUP_ROLE_MASTER);
     const definitions=GetDefinitions(fixture,handle);
