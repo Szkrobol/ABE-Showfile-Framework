@@ -119,13 +119,15 @@ function TestFocusPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
 
 function GetPresetNumberFromStoreCommand(command: string | string[]): string {
     const value = Array.isArray(command) ? (command.length > 0 ? command[0] : "") : command;
-    const marker = "Store Preset 3.";
+    const marker = "Store Preset ";
     const start = value.indexOf(marker);
     if (start < 0) return "";
+
     const valueStart = start + marker.length;
     const valueEnd = value.indexOf(" \"", valueStart);
     if (valueEnd < 0) return "";
-    return "3." + value.substring(valueStart, valueEnd);
+
+    return value.substring(valueStart, valueEnd).trim();
 }
 
 function RegisterBeamPresetPlan(discovery: ABEDiscoveredPatch): void {
@@ -247,18 +249,18 @@ function RegisterGoboPresetPlan(discovery: ABEDiscoveredPatch): void {
 
 function RegisterGoboRotationPresetPlan(discovery: ABEDiscoveredPatch): void {
     for (let z = 0; z < discovery.zones.length; z++) {
-        const zone = discovery.zones[z];
-        if (zone.fixtures.length === 0) continue;
-        const fixture = zone.fixtures[0];
+        const zone = discovery.zones[z].zone;
+        if (discovery.zones[z].fixtures.length === 0) continue;
+        const fixture = discovery.zones[z].fixtures[0];
         const steps = BuildGoboRotationPresetPlan(fixture);
         for (let i = 0; i < steps.length; i++) {
             const step = steps[i];
             const key = "GOBO_ROT_" + step.attribute + "_" + String(step.index);
             RegisterObject({
-                id: BuildRegistryId(zone.zone.key, fixture.name, "MASTER", "PRESET", key),
+                id: BuildRegistryId(zone.key, fixture.name, "MASTER", "PRESET", key),
                 type: "PRESET",
                 number: GetPresetNumberFromStoreCommand(step.storeCommand),
-                zone: zone.zone.key,
+                zone: zone.key,
                 fixtureType: fixture.name,
                 group: "MASTER",
                 attribute: step.attribute,
