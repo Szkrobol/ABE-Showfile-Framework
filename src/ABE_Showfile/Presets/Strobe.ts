@@ -56,7 +56,7 @@ function GetAttributeChannelSets(fixture: ABEFixture, attributeName: string, fix
     for (let i = 0; i < fixture.attributes.length; i++) {
         const discovered = fixture.attributes[i];
         if (discovered.name.trim() !== attributeName.trim() || discovered.uiChannelIndex === null) continue;
-        AddUniqueChannelSets(result, GetAttributeChannelSetsForUIChannel(discovered.uiChannelIndex));
+        AddUniqueChannelSets(result, GetAttributeChannelSetsForUIChannel(discovered.uiChannelIndex - 1));
     }
     if (result.length > 0) return result;
 
@@ -93,16 +93,17 @@ function DebugShutterResolution(fixture: ABEFixture, fixtureHandle: any): void {
         matchCount++;
         Echo("[ABE] MATCH #" + String(matchCount));
         Echo("[ABE]   DISCOVERED NAME=" + discovered.name);
-        Echo("[ABE]   UI CHANNEL INDEX=" + String(discovered.uiChannelIndex));
+        Echo("[ABE]   UI CHANNEL INDEX RAW=" + String(discovered.uiChannelIndex));
         if (discovered.uiChannelIndex === null) continue;
-
-        Echo("[ABE]   MAIN ATTRIBUTE=" + GetMainAttributeName(discovered.uiChannelIndex));
+        const uiIndex = discovered.uiChannelIndex - 1;
+        Echo("[ABE]   UI CHANNEL INDEX USED=" + String(uiIndex));
+        Echo("[ABE]   MAIN ATTRIBUTE=" + GetMainAttributeName(uiIndex));
         let attributeIndex: any = null;
-        try { attributeIndex = GetAttributeIndex(GetMainAttributeName(discovered.uiChannelIndex)); } catch (err) { attributeIndex = null; }
+        try { attributeIndex = GetAttributeIndex(GetMainAttributeName(uiIndex)); } catch (err) { attributeIndex = null; }
         Echo("[ABE]   ATTRIBUTE INDEX=" + String(attributeIndex));
 
         let channelFunction: any = null;
-        try { channelFunction = GetChannelFunction(discovered.uiChannelIndex, attributeIndex); } catch (err) { channelFunction = null; }
+        try { channelFunction = GetChannelFunction(uiIndex, attributeIndex); } catch (err) { channelFunction = null; }
         Echo("[ABE]   CHANNEL FUNCTION=" + (channelFunction === null || channelFunction === undefined ? "<nil>" : "<object>"));
 
         let children: any[] = [];
