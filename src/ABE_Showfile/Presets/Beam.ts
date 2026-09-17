@@ -105,6 +105,72 @@ function GetAttributeChannelSets(fixtureHandle:any,attributeName:string,uiChanne
     return null;
 }
 
+function DebugPrismResolution(fixture:ABEFixture,fixtureHandle:any):void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] DEBUG PRISM RESOLUTION -> "+fixture.name+" ("+String(fixture.number)+")");
+    Echo("[ABE] =======================================");
+
+    const channels:any=GetUIChannels(fixtureHandle,true);
+    if(channels===null||channels===undefined){Echo("[ABE] GetUIChannels = NIL");return;}
+
+    let matches=0;
+    for(const key in channels){
+        const channel=channels[key];
+        if(channel===null||channel===undefined)continue;
+
+        let rawIndex:any=null;
+        let subAttribute="";
+        try { rawIndex=channel.INDEX; } catch(err){rawIndex=null;}
+        try { const value=channel.SUBATTRIBUTE; if(typeof value==="string")subAttribute=value.trim(); } catch(err){}
+
+        let resolvedAttribute="";
+        if(typeof rawIndex==="number"){
+            try {
+                const attribute=GetAttributeByUIChannel(rawIndex-1);
+                if(attribute!==null&&attribute!==undefined){
+                    try { if(typeof attribute.name==="string")resolvedAttribute=attribute.name.trim(); } catch(err){}
+                    if(resolvedAttribute.length===0)resolvedAttribute=GetStringProperty(attribute,"NAME");
+                }
+            } catch(err){}
+        }
+
+        const combined=(subAttribute+" "+resolvedAttribute).toLowerCase();
+        if(combined.indexOf("prism")<0)continue;
+
+        matches++;
+        Echo("[ABE] PRISM MATCH #"+String(matches)+" KEY="+String(key));
+        Echo("[ABE]   RAW INDEX="+String(rawIndex));
+        Echo("[ABE]   SUBATTRIBUTE="+(subAttribute.length>0?subAttribute:"<nil>"));
+        Echo("[ABE]   MAIN ATTRIBUTE="+(resolvedAttribute.length>0?resolvedAttribute:"<nil>"));
+
+        let attributeIndex:any=null;
+        if(resolvedAttribute.length>0){
+            try { attributeIndex=GetAttributeIndex(resolvedAttribute); } catch(err){attributeIndex=null;}
+        }
+        Echo("[ABE]   ATTRIBUTE INDEX="+(attributeIndex===null||attributeIndex===undefined?"<nil>":String(attributeIndex)));
+
+        let channelFunction:any=null;
+        if(typeof rawIndex==="number"&&attributeIndex!==null&&attributeIndex!==undefined){
+            try { channelFunction=GetChannelFunction(rawIndex-1,attributeIndex); } catch(err){channelFunction=null;}
+        }
+        Echo("[ABE]   CHANNEL FUNCTION="+(channelFunction===null||channelFunction===undefined?"<nil>":GetNamedAddress(channelFunction)));
+
+        if(channelFunction!==null&&channelFunction!==undefined){
+            let children:any[]=[];
+            try { children=GetObjectChildren(channelFunction); } catch(err){children=[];}
+            Echo("[ABE]   CHILDREN="+String(children.length));
+            for(let c=0;c<children.length;c++){
+                const child=children[c];
+                if(child===null||child===undefined)continue;
+                Echo("[ABE]     SET "+String(c+1)+" = "+GetChannelSetName(child,c+1));
+            }
+        }
+    }
+
+    Echo("[ABE] PRISM MATCHES="+String(matches));
+    Echo("[ABE] =======================================");
+}
+
 function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAttributeInfo[] {
     const result:ABEBeamAttributeInfo[]=[];
     const channels:any=GetUIChannels(fixtureHandle,true);
@@ -160,7 +226,7 @@ function FindFixtureHandle(fixture:ABEFixture):any|null { const context=GetPatch
 
 export function BuildBeamCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[] {
     const result:ABEPresetCaptureStep[]=[];
-    const handle=FindFixtureHandle(fixture);
+    const handle=FindFixtureHandle(fixture);\n    if(fixture.number===1001)DebugPrismResolution(fixture,handle);
     if(handle===null)return result;
     const masterGroup=GetZoneGroupNumber(fixture.zone,GROUP_ROLE_MASTER);
     const definitions=GetDefinitions(fixture,handle);
