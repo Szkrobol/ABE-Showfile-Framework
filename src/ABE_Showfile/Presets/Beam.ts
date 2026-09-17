@@ -14,7 +14,13 @@ function IsPrismSelectionAttribute(name:string):boolean { const value=NormalizeN
 function IsPrismSelectionName(name:string):boolean { const value=NormalizeName(name); if(value.indexOf("center")>=0||value.indexOf("max")>=0)return false; return true; }
 function IsTechnicalBeamAttribute(name:string):boolean {
     const value=NormalizeName(name);
-    return value.indexOf("effectmacro")>=0 || value.indexOf("effectindex")>=0 || value.indexOf("rate")>=0 || value.indexOf("speed")>=0 || value.indexOf("index")>=0 || value.indexOf("duration")>=0;
+    return value.indexOf("effectmacro")>=0 ||
+        value.indexOf("effectindex")>=0 ||
+        value.indexOf("effectwheel")>=0 ||
+        value.indexOf("rate")>=0 ||
+        value.indexOf("speed")>=0 ||
+        value.indexOf("index")>=0 ||
+        value.indexOf("duration")>=0;
 }
 function IsTechnicalBeamChannelSet(name:string):boolean {
     const value=NormalizeName(name);
