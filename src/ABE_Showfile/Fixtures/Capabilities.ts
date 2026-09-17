@@ -282,7 +282,23 @@ export function ApplyAttributeName(caps: ABECapabilities, name: string): void {
     if (ContainsAttribute(name, ["gobo2"])) { caps.gobo2 = true; return; }
     if (ContainsAttribute(name, ["prism"])) { caps.prism = true; if (caps.prismAttribute === null) caps.prismAttribute = name; return; }
     if (ContainsAttribute(name, ["frost"])) { caps.frost = true; if (caps.frostAttribute === null) caps.frostAttribute = name; return; }
-    if (ContainsAttribute(name, ["shutter", "strobe", "stro"])) { caps.strobe = true; return; }
+    if (ContainsAttribute(name, ["strobe"])) {
+        caps.strobe = true;
+        if (caps.strobeAttribute === null) caps.strobeAttribute = name;
+        return;
+    }
+    if (ContainsAttribute(name, ["shutter"])) {
+        caps.shutter = true;
+        if (caps.shutterAttribute === null) caps.shutterAttribute = name;
+        return;
+    }
+}
+
+export function FinalizeStrobeCapability(caps: ABECapabilities): void {
+    if (caps.strobe) caps.strobeMode = "NATIVE";
+    else if (caps.shutter) caps.strobeMode = "SHUTTER";
+    else if (caps.dimmer) caps.strobeMode = "DIMMER";
+    else caps.strobeMode = "NONE";
 }
 
 export function DetectCapabilities(fixture: any): { caps: ABECapabilities; channels: number; attributes: ABEDiscoveredAttribute[] } {
@@ -290,5 +306,6 @@ export function DetectCapabilities(fixture: any): { caps: ABECapabilities; chann
     if (fixture == null) return { caps, channels: 0, attributes: [] };
     const channels = ReadUIChannels(fixture);
     const detected = DetectFromChannels(channels, caps);
+    FinalizeStrobeCapability(caps);
     return { caps, channels: detected.checked, attributes: detected.attributes };
 }
