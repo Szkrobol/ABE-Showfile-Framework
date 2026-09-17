@@ -50,6 +50,21 @@ function ReadChannelSetName(handle: any, index: number): string {
     return "#" + String(index);
 }
 
+function GetMainAttributeName(uiChannelIndex: number): string {
+    try {
+        const attribute = GetAttributeByUIChannel(uiChannelIndex);
+        if (attribute !== null && attribute !== undefined) {
+            try {
+                const name = attribute.name;
+                if (typeof name === "string" && name.trim().length > 0) return name.trim();
+            } catch (err) {}
+            const name = ReadString(attribute, "NAME");
+            if (name.length > 0) return name;
+        }
+    } catch (err) {}
+    return "";
+}
+
 function GetAttributeChannelSets(fixtureHandle: any, attributeName: string): ABEStrobeChannelSet[] {
     const channels: any = GetUIChannels(fixtureHandle, true);
     if (channels === null || channels === undefined) return [];
@@ -59,18 +74,20 @@ function GetAttributeChannelSets(fixtureHandle: any, attributeName: string): ABE
         const channel = channels[key];
         if (channel === null || channel === undefined) continue;
         const subAttribute = channel.SUBATTRIBUTE;
-        if (typeof subAttribute === "string" && subAttribute.trim() === attributeName.trim()) {
-            const rawIndex = channel.INDEX;
-            if (typeof rawIndex === "number") {
-                uiChannelIndex = rawIndex - 1;
-                break;
-            }
+        if (typeof subAttribute !== "string" || subAttribute.trim() !== attributeName.trim()) continue;
+        const rawIndex = channel.INDEX;
+        if (typeof rawIndex === "number") {
+            uiChannelIndex = rawIndex - 1;
+            break;
         }
     }
     if (uiChannelIndex === null) return [];
 
+    const mainAttributeName = GetMainAttributeName(uiChannelIndex);
+    if (mainAttributeName.length === 0) return [];
+
     let attributeIndex: any = null;
-    try { attributeIndex = GetAttributeIndex(attributeName); } catch (err) { attributeIndex = null; }
+    try { attributeIndex = GetAttributeIndex(mainAttributeName); } catch (err) { attributeIndex = null; }
     if (attributeIndex === null || attributeIndex === undefined) return [];
 
     let channelFunction: any = null;
