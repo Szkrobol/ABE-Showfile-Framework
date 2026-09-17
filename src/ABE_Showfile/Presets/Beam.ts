@@ -15,13 +15,24 @@ function NormalizeName(name:string):string{return name.trim().toLowerCase();}
 function IsNoFeature(name:string):boolean{return NormalizeName(name)==="no feature";}
 function IsPrismSelectionAttribute(name:string):boolean { const value=NormalizeName(name); return value.indexOf("prism")>=0 && value.indexOf("pos")<0 && value.indexOf("rotation")<0; }
 function IsPrismSelectionName(name:string):boolean { const value=NormalizeName(name); if(value.indexOf("center")>=0||value.indexOf("max")>=0)return false; return true; }
+function IsTechnicalBeamAttribute(name:string):boolean {
+    const value=NormalizeName(name);
+    return value.indexOf("effectmacro")>=0 || value.indexOf("effectindex")>=0 || value.indexOf("rate")>=0 || value.indexOf("speed")>=0 || value.indexOf("index")>=0;
+}
+function IsTechnicalBeamChannelSet(name:string):boolean {
+    const value=NormalizeName(name);
+    if(value==="min rate"||value==="max rate")return true;
+    if(value.indexOf("rate ")===0 && value.indexOf("%")>=0)return true;
+    return false;
+}
 function IsBeamName(name:string):boolean {
     const value=NormalizeName(name);
     if(value.indexOf("dimmer")>=0||value==="pan"||value==="tilt"||value.indexOf("color")>=0||value.indexOf("cto")>=0||value.indexOf("gobo")>=0)return false;
     if(value.indexOf("zoom")>=0||value.indexOf("focus")>=0)return false;
+    if(IsTechnicalBeamAttribute(name))return false;
     return value.indexOf("prism")>=0||value.indexOf("frost")>=0||value.indexOf("iris")>=0||value.indexOf("shutter")>=0||value.indexOf("strobe")>=0||value.indexOf("animation")>=0||value.indexOf("effect")>=0;
 }
-function EscapeCommandString(value:string):string { let result=""; for(let i=0;i<value.length;i++){const ch=value.substring(i,i+1);if(ch==="\\\"")result=result+"\\\"";else result=result+ch;} return result; }
+function EscapeCommandString(value:string):string { let result=""; for(let i=0;i<value.length;i++){const ch=value.substring(i,i+1);if(ch==="\"")result=result+"\\\"";else result=result+ch;} return result; }
 function GetUIChannelAttribute(channel:any):string { if(channel===null||channel===undefined)return ""; try { const sub=channel.SUBATTRIBUTE; if(typeof sub==="string"&&sub.trim().length>0)return sub.trim(); } catch(err){} try { const rawIndex=channel.INDEX; if(typeof rawIndex==="number"){const attribute=GetAttributeByUIChannel(rawIndex-1);if(attribute!==null&&attribute!==undefined&&typeof attribute.name==="string"&&attribute.name.trim().length>0)return attribute.name.trim();} } catch(err){} return ""; }
 function GetMainAttributeName(uiChannelIndex:number):string { try { const attribute=GetAttributeByUIChannel(uiChannelIndex); if(attribute!==null&&attribute!==undefined){try{const name=attribute.name;if(typeof name==="string"&&name.trim().length>0)return name.trim();}catch(err){} const name=GetStringProperty(attribute,"NAME");if(name.length>0)return name;} } catch(err){} return ""; }
 function GetAttributeChannelSets(fixtureHandle:any,attributeName:string,uiChannelIndex:number):ABEBeamAttributeInfo|null {
@@ -40,6 +51,7 @@ function GetAttributeChannelSets(fixtureHandle:any,attributeName:string,uiChanne
         const cs=children[i];if(cs===null||cs===undefined)continue;
         const name=GetChannelSetName(cs,i+1);
         if(IsNoFeature(name))continue;
+        if(IsTechnicalBeamChannelSet(name))continue;
         if(IsPrismSelectionAttribute(attributeName) && !IsPrismSelectionName(name))continue;
         channelSets.push({index:i+1,name});
     }
