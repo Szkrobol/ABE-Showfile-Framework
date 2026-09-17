@@ -1,59 +1,35 @@
 import { ABEFixture } from "../Fixtures/Types";
 import { ABEPresetCaptureStep } from "./Types";
-import { GetPatchContext, FindGroupingFixture, GetObjectChildren, GetPatchedFixtureNumber } from "../Fixtures/Patch";
 import { GetZonePresetNumber, PRESET_BEAM_EFFECT_START } from "./Numbers";
-import { GetZoneGroupNumber, GROUP_ROLE_MASTER } from "../Groups/Numbers";
 
-interface ABEBeamChannelSet { index:number; name:string; }
-interface ABEBeamAttributeInfo { attribute:string; channelSets:ABEBeamChannelSet[]; }
-interface ABEBeamDefinition { key:string; attribute:string; name:string; channelSetName:string; offset:number; }
+export function BuildBeamCapturePlan(fixture: ABEFixture): ABEPresetCaptureStep[] {
+    const start = GetZonePresetNumber(fixture.zone, PRESET_BEAM_EFFECT_START);
+    const command =
+        "AutoCreate Fixture " + String(fixture.number) +
+        " At Preset 5." + String(start) +
+        " If FeatureGroup \"Beam\" /ChannelSet /Overwrite";
 
-function GetStringProperty(handle:any,property:string):string { try { const value=handle.Get(handle,property); if(value!==null&&value!==undefined)return String(value); } catch(err){} return ""; }
-function GetNamedAddress(handle:any):string { try { const address=handle.ToAddr(handle,true); if(address!==null&&address!==undefined)return String(address); } catch(err){} return ""; }
-function GetChannelSetName(handle:any,index:number):string { const name=GetStringProperty(handle,"NAME"); if(name.length>0)return name; const address=GetNamedAddress(handle); if(address.length>0){let slash=-1;for(let i=0;i<address.length;i++)if(address.substring(i,i+1)==="/")slash=i;if(slash>=0&&slash+1<address.length)return address.substring(slash+1);} return "#"+String(index); }
-function NormalizeName(name:string):string{return name.trim().toLowerCase();}
-function IsNoFeature(name:string):boolean{return NormalizeName(name)==="no feature";}
-function IsPrismSelectionAttribute(name:string):boolean { const value=NormalizeName(name); return value.indexOf("prism")>=0 && value.indexOf("pos")<0 && value.indexOf("rotation")<0; }
-function IsPrismSelectionName(name:string):boolean { const value=NormalizeName(name); if(value.indexOf("center")>=0||value.indexOf("max")>=0)return false; return true; }
-function IsBeamName(name:string):boolean {
-    const value=NormalizeName(name);
-    if(value.indexOf("dimmer")>=0||value==="pan"||value==="tilt"||value.indexOf("color")>=0||value.indexOf("cto")>=0||value.indexOf("gobo")>=0)return false;
-    if(value.indexOf("zoom")>=0||value.indexOf("focus")>=0)return false;
-    return value.indexOf("prism")>=0||value.indexOf("frost")>=0||value.indexOf("iris")>=0||value.indexOf("shutter")>=0||value.indexOf("strobe")>=0||value.indexOf("animation")>=0||value.indexOf("effect")>=0;
+    return [{
+        key: "BEAM_AUTOCREATE",
+        name: "BEAM ChannelSets - " + fixture.name,
+        selectionCommand: "ClearAll",
+        valueCommand: command,
+        storeCommand: "ClearAll",
+        clearCommand: "ClearAll",
+    }];
 }
-function GetUIChannelAttribute(channel:any):string { if(channel===null||channel===undefined)return ""; try { const sub=channel.SUBATTRIBUTE; if(typeof sub==="string"&&sub.trim().length>0)return sub.trim(); } catch(err){} try { const rawIndex=channel.INDEX; if(typeof rawIndex==="number"){const attribute=GetAttributeByUIChannel(rawIndex-1);if(attribute!==null&&attribute!==undefined&&typeof attribute.name==="string"&&attribute.name.trim().length>0)return attribute.name.trim();} } catch(err){} return ""; }
-function GetMainAttributeName(uiChannelIndex:number):string { try { const attribute=GetAttributeByUIChannel(uiChannelIndex); if(attribute!==null&&attribute!==undefined){try{const name=attribute.name;if(typeof name==="string"&&name.trim().length>0)return name.trim();}catch(err){} const name=GetStringProperty(attribute,"NAME");if(name.length>0)return name;} } catch(err){} return ""; }
-function GetAttributeChannelSets(fixtureHandle:any,attributeName:string,uiChannelIndex:number):ABEBeamAttributeInfo|null {
-    const channels:any=GetUIChannels(fixtureHandle,true);if(channels===null||channels===undefined)return null;
-    let matchedChannel:any=null;
-    for(const key in channels){const channel=channels[key];if(channel===null||channel===undefined)continue;const rawIndex=channel.INDEX;if(typeof rawIndex!=="number")continue;const channelUiIndex=rawIndex-1;if(channelUiIndex===uiChannelIndex){matchedChannel=channel;break;}}
-    if(matchedChannel===null)return null;
-    const mainAttributeName=GetMainAttributeName(uiChannelIndex);if(mainAttributeName.length===0)return null;
-    let attributeIndex:any=null;try{attributeIndex=GetAttributeIndex(mainAttributeName);}catch(err){attributeIndex=null;}
-    if(attributeIndex===null||attributeIndex===undefined)return null;
-    let channelFunction:any=null;try{channelFunction=GetChannelFunction(uiChannelIndex,attributeIndex);}catch(err){channelFunction=null;}
-    if(channelFunction===null||channelFunction===undefined)return null;
-    let children:any[]=[];try{children=GetObjectChildren(channelFunction);}catch(err){children=[];}
-    const channelSets:ABEBeamChannelSet[]=[];
-    for(let i=0;i<children.length;i++){
-        const cs=children[i];if(cs===null||cs===undefined)continue;
-        const name=GetChannelSetName(cs,i+1);
-        if(IsNoFeature(name))continue;
-        if(IsPrismSelectionAttribute(attributeName) && !IsPrismSelectionName(name))continue;
-        channelSets.push({index:i+1,name});
-    }
-    if(channelSets.length>0)return{attribute:attributeName,channelSets};
-    return null;
+
+export function ReportBeamCapturePlan(fixture: ABEFixture): void {
+    const start = GetZonePresetNumber(fixture.zone, PRESET_BEAM_EFFECT_START);
+    const command =
+        "AutoCreate Fixture " + String(fixture.number) +
+        " At Preset 5." + String(start) +
+        " If FeatureGroup \"Beam\" /ChannelSet /Overwrite";
+
+    Echo("[ABE] =======================================");
+    Echo("[ABE] BEAM AUTOCREATE / CHANNELSETS");
+    Echo("[ABE] FIXTURE=" + String(fixture.number) + " " + fixture.name);
+    Echo("[ABE] DESTINATION=Preset 5." + String(start));
+    Echo("[ABE] COMMAND=" + command);
+    Echo("[ABE] =======================================");
 }
-function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAttributeInfo[] {
-    const result:ABEBeamAttributeInfo[]=[];const channels:any=GetUIChannels(fixtureHandle,true);if(channels===null||channels===undefined)return result;
-    for(const key in channels){const channel=channels[key];const attribute=GetUIChannelAttribute(channel);if(attribute.length===0||!IsBeamName(attribute))continue;const rawIndex=channel.INDEX;if(typeof rawIndex!=="number")continue;const uiIndex=rawIndex-1;let exists=false;for(let i=0;i<result.length;i++)if(result[i].attribute===attribute)exists=true;if(exists)continue;const info=GetAttributeChannelSets(fixtureHandle,attribute,uiIndex);if(info!==null)result.push(info);}
-    for(let i=0;i<fixture.attributes.length;i++){const discovered=fixture.attributes[i];if(discovered.featureGroup!=="BEAM"||!IsBeamName(discovered.name)||discovered.uiChannelIndex===null)continue;let exists=false;for(let r=0;r<result.length;r++)if(result[r].attribute===discovered.name)exists=true;if(exists)continue;const info=GetAttributeChannelSets(fixtureHandle,discovered.name,discovered.uiChannelIndex);if(info!==null)result.push(info);}
-    return result;
-}
-function SanitizeKey(value:string):string { let result="";const normalized=NormalizeName(value);for(let i=0;i<normalized.length;i++){const code=normalized.charCodeAt(i);const ok=(code>=97&&code<=122)||(code>=48&&code<=57)||code===95;if(ok)result=result+normalized.substring(i,i+1);else result=result+"_";}return result; }
-function EscapeCommandString(value:string):string { let result="";for(let i=0;i<value.length;i++){const ch=value.substring(i,i+1);if(ch==="\\")result=result+"\\\\";else if(ch==='"')result=result+"\\\"";else result=result+ch;}return result; }
-function GetDefinitions(fixture:ABEFixture,fixtureHandle:any):ABEBeamDefinition[]{const result:ABEBeamDefinition[]=[];const attributes=DiscoverBeamAttributes(fixture,fixtureHandle);let offset=PRESET_BEAM_EFFECT_START;for(let a=0;a<attributes.length;a++){const info=attributes[a];const safeAttribute=SanitizeKey(info.attribute);for(let s=0;s<info.channelSets.length;s++){const cs=info.channelSets[s];result.push({key:"BEAM_"+safeAttribute+"_"+String(cs.index),attribute:info.attribute,name:"BEAM "+info.attribute+" - "+cs.name,channelSetName:cs.name,offset});offset++;}}return result;}
-function FindFixtureHandle(fixture:ABEFixture):any|null { const context=GetPatchContext();if(context===null)return null;const grouping=FindGroupingFixture(context.fixtures,fixture.zone.start);if(grouping===null)return null;const children=GetObjectChildren(grouping);for(let i=0;i<children.length;i++){const child=children[i];if(child!==null&&child!==undefined&&GetPatchedFixtureNumber(child)===fixture.number)return child;}return null; }
-export function BuildBeamCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[] { const result:ABEPresetCaptureStep[]=[];const handle=FindFixtureHandle(fixture);if(handle===null)return result;const masterGroup=GetZoneGroupNumber(fixture.zone,GROUP_ROLE_MASTER);const definitions=GetDefinitions(fixture,handle);for(let i=0;i<definitions.length;i++){const d=definitions[i];result.push({key:d.key,name:d.name,selectionCommand:"ClearAll; Group "+String(masterGroup),valueCommand:"Attribute \""+d.attribute+"\" At ChannelSet \""+EscapeCommandString(d.channelSetName)+"\"",storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,d.offset))+" \""+d.name+"\" /Overwrite /NoConfirmation",clearCommand:"ClearAll"});}return result; }
-export function ReportBeamCapturePlan(fixture:ABEFixture):void { const handle=FindFixtureHandle(fixture);const steps=BuildBeamCapturePlan(fixture);Echo("[ABE] BEAM PRESET PLAN -> "+fixture.name+" ("+String(fixture.number)+")");if(handle===null){Echo("[ABE]   FIXTURE HANDLE = NIL");return;}const attrs=DiscoverBeamAttributes(fixture,handle);for(let i=0;i<attrs.length;i++){Echo("[ABE]   ATTRIBUTE="+attrs[i].attribute+" CHANNELSETS="+String(attrs[i].channelSets.length));for(let s=0;s<attrs[i].channelSets.length;s++){const cs=attrs[i].channelSets[s];Echo("[ABE]     SET "+String(cs.index)+" = "+cs.name);}}const definitions=GetDefinitions(fixture,handle);for(let i=0;i<definitions.length;i++){const d=definitions[i];Echo("[ABE]   "+d.name+" -> "+d.attribute+" ChannelSet \""+d.channelSetName+"\" | STORE 5."+String(GetZonePresetNumber(fixture.zone,d.offset)));}Echo("[ABE]   TOTAL BEAM PRESETS="+String(steps.length)); }
