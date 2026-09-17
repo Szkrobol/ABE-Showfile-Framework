@@ -11,7 +11,6 @@ interface ABEBeamDefinition { key:string; attribute:string; name:string; channel
 function NormalizeName(name:string):string{return name.trim().toLowerCase();}
 function IsNoFeature(name:string):boolean{return NormalizeName(name)==="no feature";}
 function IsPrismSelectionAttribute(name:string):boolean { const value=NormalizeName(name); return value.indexOf("prism")>=0 && value.indexOf("pos")<0 && value.indexOf("rotation")<0; }
-function IsPrismSelectionName(name:string):boolean { const value=NormalizeName(name); if(value.indexOf("center")>=0||value.indexOf("max")>=0)return false; return true; }
 function IsTechnicalBeamAttribute(name:string):boolean {
     const value=NormalizeName(name);
     return value.indexOf("effectmacro")>=0 ||
@@ -48,7 +47,8 @@ function DiscoverBeamAttributes(fixture:ABEFixture):ABEBeamAttributeInfo[] {
             const cs=discovered.channelSets[s];
             if(IsNoFeature(cs.name))continue;
             if(IsTechnicalBeamChannelSet(cs.name))continue;
-            if(IsPrismSelectionAttribute(discovered.name) && !IsPrismSelectionName(cs.name))continue;
+            // Prism is a real Beam control. Keep its actual ChannelSets as discovered by MA3.
+            // Do not discard names such as Center/Max: those are fixture-specific Prism positions.
             let exists=false;
             for(let r=0;r<filtered.length;r++)if(NormalizeName(filtered[r].name)===NormalizeName(cs.name)){exists=true;break;}
             if(!exists)filtered.push(cs);
