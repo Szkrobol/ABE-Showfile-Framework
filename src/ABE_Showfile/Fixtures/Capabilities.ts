@@ -153,7 +153,7 @@ export function ResolveChannelSetsForUIChannel(uiChannelIndex: number): ABEChann
         if (attribute !== null && attribute !== undefined) {
             try { if (typeof attribute.name === "string" && attribute.name.trim().length > 0) mainAttributeName = attribute.name.trim(); } catch (err) {}
             if (mainAttributeName.length === 0) {
-                try { const name = attribute.Get(attribute, "NAME"); if (name !== null && name !== undefined) mainAttributeName = String(name).trim(); } catch (err) {}
+                try { const name = (attribute as any).Get(attribute, "NAME"); if (name !== null && name !== undefined) mainAttributeName = String(name).trim(); } catch (err) {}
             }
         }
     } catch (err) {}
