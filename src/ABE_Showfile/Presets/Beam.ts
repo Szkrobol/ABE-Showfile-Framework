@@ -13,6 +13,8 @@ function GetNamedAddress(handle:any):string { try { const address=handle.ToAddr(
 function GetChannelSetName(handle:any,index:number):string { const name=GetStringProperty(handle,"NAME"); if(name.length>0)return name; const address=GetNamedAddress(handle); if(address.length>0){let slash=-1;for(let i=0;i<address.length;i++)if(address.substring(i,i+1)==="/")slash=i;if(slash>=0&&slash+1<address.length)return address.substring(slash+1);} return "#"+String(index); }
 function NormalizeName(name:string):string{return name.trim().toLowerCase();}
 function IsNoFeature(name:string):boolean{return NormalizeName(name)==="no feature";}
+function IsPrismSelectionAttribute(name:string):boolean { const value=NormalizeName(name); return value.indexOf("prism")>=0 && value.indexOf("pos")<0 && value.indexOf("rotation")<0; }
+function IsPrismSelectionName(name:string):boolean { const value=NormalizeName(name); if(value.indexOf("prism")<0)return false; if(value.indexOf("center")>=0||value.indexOf("max")>=0)return false; return true; }
 function IsBeamName(name:string):boolean {
     const value=NormalizeName(name);
     if(value.indexOf("dimmer")>=0||value==="pan"||value==="tilt"||value.indexOf("color")>=0||value.indexOf("cto")>=0||value.indexOf("gobo")>=0)return false;
@@ -26,47 +28,28 @@ function GetAttributeChannelSets(fixtureHandle:any,attributeName:string,uiChanne
     let matchedChannel:any=null;
     for(const key in channels){const channel=channels[key];if(channel===null||channel===undefined)continue;const rawIndex=channel.INDEX;if(typeof rawIndex!=="number")continue;const channelUiIndex=rawIndex-1;if(channelUiIndex===uiChannelIndex){matchedChannel=channel;break;}}
     if(matchedChannel===null)return null;
-    const mainAttributeName=GetMainAttributeName(uiChannelIndex);
-    if(mainAttributeName.length===0)return null;
+    const mainAttributeName=GetMainAttributeName(uiChannelIndex);if(mainAttributeName.length===0)return null;
     let attributeIndex:any=null;try{attributeIndex=GetAttributeIndex(mainAttributeName);}catch(err){attributeIndex=null;}
     if(attributeIndex===null||attributeIndex===undefined)return null;
     let channelFunction:any=null;try{channelFunction=GetChannelFunction(uiChannelIndex,attributeIndex);}catch(err){channelFunction=null;}
     if(channelFunction===null||channelFunction===undefined)return null;
     let children:any[]=[];try{children=GetObjectChildren(channelFunction);}catch(err){children=[];}
     const channelSets:ABEBeamChannelSet[]=[];
-    for(let i=0;i<children.length;i++){const cs=children[i];if(cs===null||cs===undefined)continue;const name=GetChannelSetName(cs,i+1);if(IsNoFeature(name))continue;channelSets.push({index:i+1,name});}
+    for(let i=0;i<children.length;i++){
+        const cs=children[i];if(cs===null||cs===undefined)continue;
+        const name=GetChannelSetName(cs,i+1);
+        if(IsNoFeature(name))continue;
+        if(IsPrismSelectionAttribute(attributeName) && !IsPrismSelectionName(name))continue;
+        channelSets.push({index:i+1,name});
+    }
     if(channelSets.length>0)return{attribute:attributeName,channelSets};
     return null;
 }
 function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAttributeInfo[] {
-    const result:ABEBeamAttributeInfo[]=[];
-    const channels:any=GetUIChannels(fixtureHandle,true);
-    if(channels===null||channels===undefined)return result;
-    for(const key in channels){
-        const channel=channels[key];
-        const attribute=GetUIChannelAttribute(channel);
-        if(attribute.length===0||!IsBeamName(attribute))continue;
-        const rawIndex=channel.INDEX;
-        if(typeof rawIndex!=="number")continue;
-        const uiIndex=rawIndex-1;
-        let exists=false;for(let i=0;i<result.length;i++)if(result[i].attribute===attribute)exists=true;
-        if(exists)continue;
-        const info=GetAttributeChannelSets(fixtureHandle,attribute,uiIndex);
-        if(info!==null)result.push(info);
-    }
-    /* Keep Discovery FeatureGroup authoritative where it exists, while the
-       UI-channel fallback recovers Beam attributes that MA3 exposes without
-       a resolvable FeatureGroup. For subattributes (e.g. Prism1/Prism1Pos),
-       ChannelFunction lookup uses the MAIN attribute returned by
-       GetAttributeByUIChannel(), not the subattribute text. */
-    for(let i=0;i<fixture.attributes.length;i++){
-        const discovered=fixture.attributes[i];
-        if(discovered.featureGroup!=="BEAM"||!IsBeamName(discovered.name)||discovered.uiChannelIndex===null)continue;
-        let exists=false;for(let r=0;r<result.length;r++)if(result[r].attribute===discovered.name)exists=true;
-        if(exists)continue;
-        const info=GetAttributeChannelSets(fixtureHandle,discovered.name,discovered.uiChannelIndex);
-        if(info!==null)result.push(info);
-    }
+    const result:ABEBeamAttributeInfo[]=[];const channels:any=GetUIChannels(fixtureHandle,true);if(channels===null||channels===undefined)return result;
+    for(const key in channels){const channel=channels[key];const attribute=GetUIChannelAttribute(channel);if(attribute.length===0||!IsBeamName(attribute))continue;const rawIndex=channel.INDEX;if(typeof rawIndex!=="number")continue;const uiIndex=rawIndex-1;let exists=false;for(let i=0;i<result.length;i++)if(result[i].attribute===attribute)exists=true;if(exists)continue;const info=GetAttributeChannelSets(fixtureHandle,attribute,uiIndex);if(info!==null)result.push(info);}
+    /* Keep Discovery FeatureGroup authoritative where it exists, while the UI-channel fallback recovers Beam attributes that MA3 exposes without a resolvable FeatureGroup. For subattributes (e.g. Prism1/Prism1Pos), ChannelFunction lookup uses the MAIN attribute returned by GetAttributeByUIChannel(), not the subattribute text. */
+    for(let i=0;i<fixture.attributes.length;i++){const discovered=fixture.attributes[i];if(discovered.featureGroup!=="BEAM"||!IsBeamName(discovered.name)||discovered.uiChannelIndex===null)continue;let exists=false;for(let r=0;r<result.length;r++)if(result[r].attribute===discovered.name)exists=true;if(exists)continue;const info=GetAttributeChannelSets(fixtureHandle,discovered.name,discovered.uiChannelIndex);if(info!==null)result.push(info);}
     return result;
 }
 function SanitizeKey(value:string):string { let result="";const normalized=NormalizeName(value);for(let i=0;i<normalized.length;i++){const code=normalized.charCodeAt(i);const ok=(code>=97&&code<=122)||(code>=48&&code<=57)||code===95;if(ok)result=result+normalized.substring(i,i+1);else result=result+"_";}return result; }
