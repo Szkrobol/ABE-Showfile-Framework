@@ -20,7 +20,24 @@ function IsBeamName(name:string):boolean {
     return value.indexOf("prism")>=0||value.indexOf("frost")>=0||value.indexOf("iris")>=0||value.indexOf("shutter")>=0||value.indexOf("strobe")>=0||value.indexOf("animation")>=0||value.indexOf("effect")>=0;
 }
 function GetUIChannelAttribute(channel:any):string { if(channel===null||channel===undefined)return ""; try { const sub=channel.SUBATTRIBUTE; if(typeof sub==="string"&&sub.trim().length>0)return sub.trim(); } catch(err){} try { const rawIndex=channel.INDEX; if(typeof rawIndex==="number"){const attribute=GetAttributeByUIChannel(rawIndex-1);if(attribute!==null&&attribute!==undefined&&typeof attribute.name==="string"&&attribute.name.trim().length>0)return attribute.name.trim();} } catch(err){} return ""; }
-function GetAttributeChannelSets(fixtureHandle:any,attributeName:string):ABEBeamAttributeInfo|null { const channels:any=GetUIChannels(fixtureHandle,true);if(channels===null||channels===undefined)return null;for(const key in channels){const channel=channels[key];if(channel===null||channel===undefined)continue;if(GetUIChannelAttribute(channel)!==attributeName)continue;const rawIndex=channel.INDEX;if(typeof rawIndex!=="number")continue;const uiIndex=rawIndex-1;let attributeIndex:any=null;try{attributeIndex=GetAttributeIndex(attributeName);}catch(err){attributeIndex=null;}if(attributeIndex===null||attributeIndex===undefined)continue;let channelFunction:any=null;try{channelFunction=GetChannelFunction(uiIndex,attributeIndex);}catch(err){channelFunction=null;}if(channelFunction===null||channelFunction===undefined)continue;let children:any[]=[];try{children=GetObjectChildren(channelFunction);}catch(err){children=[];}const channelSets:ABEBeamChannelSet[]=[];for(let i=0;i<children.length;i++){const cs=children[i];if(cs===null||cs===undefined)continue;const name=GetChannelSetName(cs,i+1);if(IsNoFeature(name))continue;channelSets.push({index:i+1,name});}if(channelSets.length>0)return{attribute:attributeName,channelSets};}return null; }
+function GetMainAttributeName(uiChannelIndex:number):string { try { const attribute=GetAttributeByUIChannel(uiChannelIndex); if(attribute!==null&&attribute!==undefined){try{const name=attribute.name;if(typeof name==="string"&&name.trim().length>0)return name.trim();}catch(err){} const name=GetStringProperty(attribute,"NAME");if(name.length>0)return name;} } catch(err){} return ""; }
+function GetAttributeChannelSets(fixtureHandle:any,attributeName:string,uiChannelIndex:number):ABEBeamAttributeInfo|null {
+    const channels:any=GetUIChannels(fixtureHandle,true);if(channels===null||channels===undefined)return null;
+    let matchedChannel:any=null;
+    for(const key in channels){const channel=channels[key];if(channel===null||channel===undefined)continue;const rawIndex=channel.INDEX;if(typeof rawIndex!=="number")continue;const channelUiIndex=rawIndex-1;if(channelUiIndex===uiChannelIndex){matchedChannel=channel;break;}}
+    if(matchedChannel===null)return null;
+    const mainAttributeName=GetMainAttributeName(uiChannelIndex);
+    if(mainAttributeName.length===0)return null;
+    let attributeIndex:any=null;try{attributeIndex=GetAttributeIndex(mainAttributeName);}catch(err){attributeIndex=null;}
+    if(attributeIndex===null||attributeIndex===undefined)return null;
+    let channelFunction:any=null;try{channelFunction=GetChannelFunction(uiChannelIndex,attributeIndex);}catch(err){channelFunction=null;}
+    if(channelFunction===null||channelFunction===undefined)return null;
+    let children:any[]=[];try{children=GetObjectChildren(channelFunction);}catch(err){children=[];}
+    const channelSets:ABEBeamChannelSet[]=[];
+    for(let i=0;i<children.length;i++){const cs=children[i];if(cs===null||cs===undefined)continue;const name=GetChannelSetName(cs,i+1);if(IsNoFeature(name))continue;channelSets.push({index:i+1,name});}
+    if(channelSets.length>0)return{attribute:attributeName,channelSets};
+    return null;
+}
 function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAttributeInfo[] {
     const result:ABEBeamAttributeInfo[]=[];
     const channels:any=GetUIChannels(fixtureHandle,true);
@@ -29,20 +46,25 @@ function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAtt
         const channel=channels[key];
         const attribute=GetUIChannelAttribute(channel);
         if(attribute.length===0||!IsBeamName(attribute))continue;
+        const rawIndex=channel.INDEX;
+        if(typeof rawIndex!=="number")continue;
+        const uiIndex=rawIndex-1;
         let exists=false;for(let i=0;i<result.length;i++)if(result[i].attribute===attribute)exists=true;
         if(exists)continue;
-        const info=GetAttributeChannelSets(fixtureHandle,attribute);
+        const info=GetAttributeChannelSets(fixtureHandle,attribute,uiIndex);
         if(info!==null)result.push(info);
     }
     /* Keep Discovery FeatureGroup authoritative where it exists, while the
        UI-channel fallback recovers Beam attributes that MA3 exposes without
-       a resolvable FeatureGroup (notably Prism / Prism rotation). */
+       a resolvable FeatureGroup. For subattributes (e.g. Prism1/Prism1Pos),
+       ChannelFunction lookup uses the MAIN attribute returned by
+       GetAttributeByUIChannel(), not the subattribute text. */
     for(let i=0;i<fixture.attributes.length;i++){
         const discovered=fixture.attributes[i];
-        if(discovered.featureGroup!=="BEAM"||!IsBeamName(discovered.name))continue;
+        if(discovered.featureGroup!=="BEAM"||!IsBeamName(discovered.name)||discovered.uiChannelIndex===null)continue;
         let exists=false;for(let r=0;r<result.length;r++)if(result[r].attribute===discovered.name)exists=true;
         if(exists)continue;
-        const info=GetAttributeChannelSets(fixtureHandle,discovered.name);
+        const info=GetAttributeChannelSets(fixtureHandle,discovered.name,discovered.uiChannelIndex);
         if(info!==null)result.push(info);
     }
     return result;
