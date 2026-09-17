@@ -3,7 +3,6 @@ import { GetPatchContext, FindGroupingFixture, GetObjectChildren, GetPatchedFixt
 import { GetZoneGroupNumber, GROUP_ROLE_MASTER } from "../Groups/Numbers";
 
 export type ABEStrobeEffect = "OFF" | "STROBE" | "RANDOM";
-
 export interface ABEStrobeChannelSet { index: number; name: string; }
 export interface ABEStrobePhaserPlan { attribute: string; offChannelSet: string | null; activeChannelSet: string | null; stepCount: number; rate: string; random: boolean; implementation: string; }
 export interface ABEStrobePlanStep { key: string; name: string; effect: ABEStrobeEffect; mode: ABEStrobeMode; attribute: string | null; channelSetName: string | null; selectionCommand: string; valueCommand: string; fallback: boolean; phaser: ABEStrobePhaserPlan | null; }
@@ -31,7 +30,7 @@ function AddUniqueChannelSets(target: ABEStrobeChannelSet[], source: ABEStrobeCh
     }
 }
 
-function GetAttributeChannelSetsForUIChannel(fixtureHandle: any, uiChannelIndex: number): ABEStrobeChannelSet[] {
+function GetAttributeChannelSetsForUIChannel(uiChannelIndex: number): ABEStrobeChannelSet[] {
     const mainAttributeName = GetMainAttributeName(uiChannelIndex);
     if (mainAttributeName.length === 0) return [];
     let attributeIndex: any = null;
@@ -51,16 +50,28 @@ function GetAttributeChannelSetsForUIChannel(fixtureHandle: any, uiChannelIndex:
     return result;
 }
 
-function GetAttributeChannelSets(fixtureHandle: any, attributeName: string): ABEStrobeChannelSet[] {
-    const channels: any = GetUIChannels(fixtureHandle, true);
-    if (channels === null || channels === undefined) return [];
+function GetAttributeChannelSets(fixture: ABEFixture, attributeName: string, fixtureHandle: any): ABEStrobeChannelSet[] {
     const result: ABEStrobeChannelSet[] = [];
+
+    // Prefer the exact UI channel index already resolved by Discovery.
+    // This is important for multi-instance fixtures where SUBATTRIBUTE on the
+    // parent UI channel is not sufficient to identify the shutter function.
+    for (let i = 0; i < fixture.attributes.length; i++) {
+        const discovered = fixture.attributes[i];
+        if (discovered.name.trim() !== attributeName.trim() || discovered.uiChannelIndex === null) continue;
+        AddUniqueChannelSets(result, GetAttributeChannelSetsForUIChannel(discovered.uiChannelIndex));
+    }
+    if (result.length > 0) return result;
+
+    // Legacy fallback: resolve through all UI channels carrying this subattribute.
+    const channels: any = GetUIChannels(fixtureHandle, true);
+    if (channels === null || channels === undefined) return result;
     for (const key in channels) {
         const channel = channels[key]; if (channel === null || channel === undefined) continue;
         const subAttribute = channel.SUBATTRIBUTE;
         if (typeof subAttribute !== "string" || subAttribute.trim() !== attributeName.trim()) continue;
         const rawIndex = channel.INDEX; if (typeof rawIndex !== "number") continue;
-        AddUniqueChannelSets(result, GetAttributeChannelSetsForUIChannel(fixtureHandle, rawIndex - 1));
+        AddUniqueChannelSets(result, GetAttributeChannelSetsForUIChannel(rawIndex - 1));
     }
     return result;
 }
@@ -94,7 +105,7 @@ function BuildFallbackStep(fixture: ABEFixture, effect: ABEStrobeEffect, handle:
     const group = GetZoneGroupNumber(fixture.zone, GROUP_ROLE_MASTER); const mode = fixture.capabilities.strobeMode;
     const attribute = mode === "SHUTTER" ? fixture.capabilities.shutterAttribute : "Dimmer";
     if (mode === "SHUTTER" && attribute !== null) {
-        const channelSets = GetAttributeChannelSets(handle, attribute); const open = FindShutterOpen(channelSets); const closed = FindShutterClosed(channelSets);
+        const channelSets = GetAttributeChannelSets(fixture, attribute, handle); const open = FindShutterOpen(channelSets); const closed = FindShutterClosed(channelSets);
         if (effect === "OFF") return { key: "STROBE_OFF", name: "STROBE OFF", effect, mode, attribute, channelSetName: open !== null ? open.name : null, selectionCommand: "ClearAll; Group " + String(group), valueCommand: open !== null ? "Attribute \"" + attribute + "\" At ChannelSet \"" + open.name + "\"" : "", fallback: true, phaser: null };
         const random = effect === "RANDOM";
         return { key: "STROBE_" + effect, name: "STROBE " + effect, effect, mode, attribute, channelSetName: null, selectionCommand: "ClearAll; Group " + String(group), valueCommand: "", fallback: true, phaser: { attribute, offChannelSet: open !== null ? open.name : null, activeChannelSet: closed !== null ? closed.name : null, stepCount: 2, rate: "TO BE CALIBRATED", random, implementation: random ? "PHASER OPEN/CLOSED + PER-FIXTURE RANDOMIZATION" : "PHASER OPEN/CLOSED" } };
@@ -111,7 +122,7 @@ export function BuildStrobePlan(fixture: ABEFixture): ABEStrobePlanStep[] {
     const result: ABEStrobePlanStep[] = []; const handle = FindFixtureHandle(fixture); if (handle === null) return result;
     const mode = fixture.capabilities.strobeMode;
     if (mode === "NATIVE" && fixture.capabilities.strobeAttribute !== null) {
-        const channelSets = GetAttributeChannelSets(handle, fixture.capabilities.strobeAttribute); const off = FindStrobeOff(channelSets); const strobe = FindMaxStrobe(channelSets); const random = FindRandomStrobe(channelSets);
+        const channelSets = GetAttributeChannelSets(fixture, fixture.capabilities.strobeAttribute, handle); const off = FindStrobeOff(channelSets); const strobe = FindMaxStrobe(channelSets); const random = FindRandomStrobe(channelSets);
         result.push(BuildNativeStep(fixture, "OFF", off)); result.push(BuildNativeStep(fixture, "STROBE", strobe)); result.push(random !== null ? BuildNativeStep(fixture, "RANDOM", random) : BuildFallbackStep(fixture, "RANDOM", handle)); return result;
     }
     if (mode === "SHUTTER" || mode === "DIMMER") { result.push(BuildFallbackStep(fixture, "OFF", handle)); result.push(BuildFallbackStep(fixture, "STROBE", handle)); result.push(BuildFallbackStep(fixture, "RANDOM", handle)); }
