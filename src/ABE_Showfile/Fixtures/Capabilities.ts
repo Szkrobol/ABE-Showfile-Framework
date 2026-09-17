@@ -1,5 +1,6 @@
 import {
     ABECapabilities,
+    ABEChannelSet,
     ABEDiscoveredAttribute,
     ABEFeatureGroup,
     CreateEmptyCapabilities,
@@ -9,9 +10,7 @@ import { GetObjectChildren } from "./Patch";
 
 function ContainsAttribute(source: string, tokens: string[]): boolean {
     const lower = source.toLowerCase();
-    for (let i = 0; i < tokens.length; i++) {
-        if (lower.indexOf(tokens[i]) >= 0) return true;
-    }
+    for (let i = 0; i < tokens.length; i++) if (lower.indexOf(tokens[i]) >= 0) return true;
     return false;
 }
 
@@ -30,10 +29,7 @@ function IsNativeStrobeAttribute(name: string): boolean {
     const normalized = name.trim().toLowerCase();
     if (normalized === "strobe") return true;
     if (normalized.indexOf("strobe") !== 0) return false;
-    if (normalized.indexOf("duration") >= 0) return false;
-    if (normalized.indexOf("speed") >= 0) return false;
-    if (normalized.indexOf("rate") >= 0) return false;
-    if (normalized.indexOf("phase") >= 0) return false;
+    if (normalized.indexOf("duration") >= 0 || normalized.indexOf("speed") >= 0 || normalized.indexOf("rate") >= 0 || normalized.indexOf("phase") >= 0) return false;
     for (let i = 6; i < normalized.length; i++) {
         const code = normalized.charCodeAt(i);
         if (code < 48 || code > 57) return false;
@@ -144,13 +140,57 @@ function GetUIChannelAttributeName(channel: any): string | null {
 
 function GetUIChannelIndex(channel: any): number | null { try { const index = channel.INDEX; if (typeof index === "number") return index; } catch (err) {} return null; }
 
+function ReadChannelSetName(handle: any, index: number): string {
+    try { const name = handle.name; if (typeof name === "string" && name.trim().length > 0) return name.trim(); } catch (err) {}
+    try { const name = handle.Get(handle, "NAME"); if (name !== null && name !== undefined && String(name).trim().length > 0) return String(name).trim(); } catch (err) {}
+    return "#" + String(index);
+}
+
+export function ResolveChannelSetsForUIChannel(uiChannelIndex: number): ABEChannelSet[] {
+    let mainAttributeName = "";
+    try {
+        const attribute = GetAttributeByUIChannel(uiChannelIndex);
+        if (attribute !== null && attribute !== undefined) {
+            try { if (typeof attribute.name === "string" && attribute.name.trim().length > 0) mainAttributeName = attribute.name.trim(); } catch (err) {}
+            if (mainAttributeName.length === 0) {
+                try { const name = attribute.Get(attribute, "NAME"); if (name !== null && name !== undefined) mainAttributeName = String(name).trim(); } catch (err) {}
+            }
+        }
+    } catch (err) {}
+    if (mainAttributeName.length === 0) return [];
+
+    let attributeIndex: any = null;
+    try { attributeIndex = GetAttributeIndex(mainAttributeName); } catch (err) { attributeIndex = null; }
+    if (attributeIndex === null || attributeIndex === undefined) return [];
+
+    let channelFunction: any = null;
+    try { channelFunction = GetChannelFunction(uiChannelIndex, attributeIndex); } catch (err) { channelFunction = null; }
+    if (channelFunction === null || channelFunction === undefined) return [];
+
+    let children: any[] = [];
+    try { children = GetObjectChildren(channelFunction); } catch (err) { children = []; }
+    const result: ABEChannelSet[] = [];
+    for (let i = 0; i < children.length; i++) {
+        const child = children[i];
+        if (child === null || child === undefined) continue;
+        const name = ReadChannelSetName(child, i + 1);
+        if (name.trim().toLowerCase() === "no feature") continue;
+        let exists = false;
+        for (let r = 0; r < result.length; r++) if (result[r].index === i + 1 || result[r].name.trim().toLowerCase() === name.trim().toLowerCase()) { exists = true; break; }
+        if (!exists) result.push({ index: i + 1, name });
+    }
+    return result;
+}
+
 function ReadUIChannels(fixture: any): any[] {
     let channels: any[] = [];
     try { const returned: any = GetUIChannels(fixture, true); if (returned !== null && returned !== undefined) channels = returned as any[]; } catch (err) {}
     if (channels.length > 0) return channels;
     let fixtureNumber: number | null = null;
     try { const rawNo = fixture.no; if (typeof rawNo === "number") fixtureNumber = rawNo; } catch (err) {}
-    if (fixtureNumber !== null) { try { const subfixture = GetSubfixture(fixtureNumber); if (subfixture !== null && subfixture !== undefined) { const returned: any = GetUIChannels(subfixture, true); if (returned !== null && returned !== undefined) channels = returned as any[]; } } catch (err) {} }
+    if (fixtureNumber !== null) {
+        try { const subfixture = GetSubfixture(fixtureNumber); if (subfixture !== null && subfixture !== undefined) { const returned: any = GetUIChannels(subfixture, true); if (returned !== null && returned !== undefined) channels = returned as any[]; } } catch (err) {}
+    }
     if (channels.length > 0) return channels;
     function FindChannels(parent: any, depth: number): any[] {
         if (depth > 4 || parent === null || parent === undefined) return [];
@@ -166,14 +206,27 @@ function ReadUIChannels(fixture: any): any[] {
 }
 
 function DetectFromChannels(channels: any[], caps: ABECapabilities): { checked: number; attributes: ABEDiscoveredAttribute[] } {
-    let checked = 0; const attributes: ABEDiscoveredAttribute[] = [];
+    let checked = 0;
+    const attributes: ABEDiscoveredAttribute[] = [];
     for (let i = 0; i < channels.length; i++) {
-        const channel = channels[i]; const name = GetUIChannelAttributeName(channel); if (name === null) continue; checked++;
-        const uiChannelIndex = GetUIChannelIndex(channel); let attributeHandle: any = null;
+        const channel = channels[i];
+        const name = GetUIChannelAttributeName(channel);
+        if (name === null) continue;
+        checked++;
+        const uiChannelIndex = GetUIChannelIndex(channel);
+        let attributeHandle: any = null;
         if (uiChannelIndex !== null) { try { attributeHandle = GetAttributeByUIChannel(uiChannelIndex - 1); } catch (err) { attributeHandle = null; } }
-        const featureGroup = ResolveFeatureGroup(channel, attributeHandle); let exists = false;
-        for (let a = 0; a < attributes.length; a++) if (attributes[a].name === name && attributes[a].uiChannelIndex === uiChannelIndex) { exists = true; break; }
-        if (!exists) attributes.push({ name, featureGroup, uiChannelIndex });
+        const featureGroup = ResolveFeatureGroup(channel, attributeHandle);
+        const channelSets = uiChannelIndex !== null ? ResolveChannelSetsForUIChannel(uiChannelIndex - 1) : [];
+        let exists = false;
+        for (let a = 0; a < attributes.length; a++) {
+            if (attributes[a].name === name && attributes[a].uiChannelIndex === uiChannelIndex) {
+                exists = true;
+                if (attributes[a].channelSets.length === 0 && channelSets.length > 0) attributes[a].channelSets = channelSets;
+                break;
+            }
+        }
+        if (!exists) attributes.push({ name, featureGroup, uiChannelIndex, channelSets });
         ApplyAttributeName(caps, name);
     }
     return { checked, attributes };
@@ -204,6 +257,8 @@ export function FinalizeStrobeCapability(caps: ABECapabilities): void {
 export function DetectCapabilities(fixture: any): { caps: ABECapabilities; channels: number; attributes: ABEDiscoveredAttribute[] } {
     const caps = CreateEmptyCapabilities();
     if (fixture == null) return { caps, channels: 0, attributes: [] };
-    const channels = ReadUIChannels(fixture); const detected = DetectFromChannels(channels, caps); FinalizeStrobeCapability(caps);
+    const channels = ReadUIChannels(fixture);
+    const detected = DetectFromChannels(channels, caps);
+    FinalizeStrobeCapability(caps);
     return { caps, channels: detected.checked, attributes: detected.attributes };
 }
