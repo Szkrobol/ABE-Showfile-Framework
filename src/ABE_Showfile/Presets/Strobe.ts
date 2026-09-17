@@ -53,9 +53,6 @@ function GetAttributeChannelSetsForUIChannel(uiChannelIndex: number): ABEStrobeC
 function GetAttributeChannelSets(fixture: ABEFixture, attributeName: string, fixtureHandle: any): ABEStrobeChannelSet[] {
     const result: ABEStrobeChannelSet[] = [];
 
-    // Prefer the exact UI channel index already resolved by Discovery.
-    // This is important for multi-instance fixtures where SUBATTRIBUTE on the
-    // parent UI channel is not sufficient to identify the shutter function.
     for (let i = 0; i < fixture.attributes.length; i++) {
         const discovered = fixture.attributes[i];
         if (discovered.name.trim() !== attributeName.trim() || discovered.uiChannelIndex === null) continue;
@@ -63,7 +60,6 @@ function GetAttributeChannelSets(fixture: ABEFixture, attributeName: string, fix
     }
     if (result.length > 0) return result;
 
-    // Legacy fallback: resolve through all UI channels carrying this subattribute.
     const channels: any = GetUIChannels(fixtureHandle, true);
     if (channels === null || channels === undefined) return result;
     for (const key in channels) {
@@ -82,6 +78,55 @@ function FindFixtureHandle(fixture: ABEFixture): any | null {
     const children = GetObjectChildren(grouping);
     for (let i = 0; i < children.length; i++) { const child = children[i]; if (child !== null && child !== undefined && GetPatchedFixtureNumber(child) === fixture.number) return child; }
     return null;
+}
+
+function DebugShutterResolution(fixture: ABEFixture, fixtureHandle: any): void {
+    Echo("[ABE] ========================================");
+    Echo("[ABE] DEBUG SHUTTER1 RESOLUTION");
+    Echo("[ABE] FIXTURE " + String(fixture.number) + " " + fixture.name);
+    Echo("[ABE] ========================================");
+
+    let matchCount = 0;
+    for (let i = 0; i < fixture.attributes.length; i++) {
+        const discovered = fixture.attributes[i];
+        if (discovered.name.trim() !== "Shutter1") continue;
+        matchCount++;
+        Echo("[ABE] MATCH #" + String(matchCount));
+        Echo("[ABE]   DISCOVERED NAME=" + discovered.name);
+        Echo("[ABE]   UI CHANNEL INDEX=" + String(discovered.uiChannelIndex));
+        if (discovered.uiChannelIndex === null) continue;
+
+        Echo("[ABE]   MAIN ATTRIBUTE=" + GetMainAttributeName(discovered.uiChannelIndex));
+        let attributeIndex: any = null;
+        try { attributeIndex = GetAttributeIndex(GetMainAttributeName(discovered.uiChannelIndex)); } catch (err) { attributeIndex = null; }
+        Echo("[ABE]   ATTRIBUTE INDEX=" + String(attributeIndex));
+
+        let channelFunction: any = null;
+        try { channelFunction = GetChannelFunction(discovered.uiChannelIndex, attributeIndex); } catch (err) { channelFunction = null; }
+        Echo("[ABE]   CHANNEL FUNCTION=" + (channelFunction === null || channelFunction === undefined ? "<nil>" : "<object>"));
+
+        let children: any[] = [];
+        if (channelFunction !== null && channelFunction !== undefined) {
+            try { children = GetObjectChildren(channelFunction); } catch (err) { children = []; }
+        }
+        Echo("[ABE]   CHANNEL FUNCTION CHILDREN=" + String(children.length));
+        for (let c = 0; c < children.length; c++) {
+            const child = children[c];
+            if (child === null || child === undefined) {
+                Echo("[ABE]     CHILD #" + String(c + 1) + "=<nil>");
+                continue;
+            }
+            Echo("[ABE]     CHILD #" + String(c + 1) + " NAME=" + ReadChannelSetName(child, c + 1));
+            Echo("[ABE]     CHILD #" + String(c + 1) + " NAME_RAW=" + ReadString(child, "NAME"));
+        }
+    }
+
+    if (matchCount === 0) Echo("[ABE] NO DISCOVERED Shutter1 ATTRIBUTE");
+
+    const resolved = GetAttributeChannelSets(fixture, "Shutter1", fixtureHandle);
+    Echo("[ABE] RESOLVED CHANNELSETS=" + String(resolved.length));
+    for (let r = 0; r < resolved.length; r++) Echo("[ABE]   RESOLVED #" + String(r + 1) + " INDEX=" + String(resolved[r].index) + " NAME=" + resolved[r].name);
+    Echo("[ABE] ========================================");
 }
 
 function FindNamedChannelSet(channelSets: ABEStrobeChannelSet[], tokens: string[]): ABEStrobeChannelSet | null {
@@ -130,6 +175,8 @@ export function BuildStrobePlan(fixture: ABEFixture): ABEStrobePlanStep[] {
 }
 
 export function ReportStrobePlan(fixture: ABEFixture): void {
+    const handle = FindFixtureHandle(fixture);
+    if (handle !== null && fixture.capabilities.shutterAttribute !== null) DebugShutterResolution(fixture, handle);
     const steps = BuildStrobePlan(fixture); Echo("[ABE] STROBE PLAN -> " + fixture.name + " (" + String(fixture.number) + ")"); Echo("[ABE]   MODE=" + fixture.capabilities.strobeMode); Echo("[ABE]   STROBE ATTRIBUTE=" + String(fixture.capabilities.strobeAttribute)); Echo("[ABE]   SHUTTER ATTRIBUTE=" + String(fixture.capabilities.shutterAttribute));
     for (let i = 0; i < steps.length; i++) { const step = steps[i]; Echo("[ABE]   " + step.name + " -> mode=" + step.mode + " fallback=" + String(step.fallback)); Echo("[ABE]     ATTRIBUTE=" + String(step.attribute) + " CHANNELSET=" + String(step.channelSetName)); if (step.valueCommand.length > 0) Echo("[ABE]     VALUE=" + step.valueCommand); else if (step.phaser !== null) { Echo("[ABE]     PHASER ATTRIBUTE=" + step.phaser.attribute); Echo("[ABE]     PHASER STEP 1=" + String(step.phaser.offChannelSet)); Echo("[ABE]     PHASER STEP 2=" + String(step.phaser.activeChannelSet)); Echo("[ABE]     PHASER STEPS=" + String(step.phaser.stepCount)); Echo("[ABE]     PHASER RATE=" + step.phaser.rate); Echo("[ABE]     PHASER RANDOM=" + String(step.phaser.random)); Echo("[ABE]     IMPLEMENTATION=" + step.phaser.implementation); } else Echo("[ABE]     VALUE=<NO IMPLEMENTATION>"); }
 }
