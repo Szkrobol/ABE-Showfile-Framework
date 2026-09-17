@@ -107,67 +107,69 @@ function GetAttributeChannelSets(fixtureHandle:any,attributeName:string,uiChanne
 
 function DebugPrismResolution(fixture:ABEFixture,fixtureHandle:any):void {
     Echo("[ABE] =======================================");
-    Echo("[ABE] DEBUG PRISM RESOLUTION -> "+fixture.name+" ("+String(fixture.number)+")");
+    Echo("[ABE] DEBUG PRISM RAW UI CHANNELS");
+    Echo("[ABE] FIXTURE "+fixture.name+" ("+String(fixture.number)+")");
     Echo("[ABE] =======================================");
 
     const channels:any=GetUIChannels(fixtureHandle,true);
-    if(channels===null||channels===undefined){Echo("[ABE] GetUIChannels = NIL");return;}
+    if(channels===null||channels===undefined){
+        Echo("[ABE] GetUIChannels = NIL");
+        Echo("[ABE] =======================================");
+        return;
+    }
 
-    let matches=0;
+    let count=0;
     for(const key in channels){
         const channel=channels[key];
         if(channel===null||channel===undefined)continue;
 
+        count++;
+
         let rawIndex:any=null;
         let subAttribute="";
-        try { rawIndex=channel.INDEX; } catch(err){rawIndex=null;}
-        try { const value=channel.SUBATTRIBUTE; if(typeof value==="string")subAttribute=value.trim(); } catch(err){}
-
+        let channelName="";
         let resolvedAttribute="";
+        let featureGroup="";
+
+        try { rawIndex=channel.INDEX; } catch(err){rawIndex=null;}
+        try {
+            const value=channel.SUBATTRIBUTE;
+            if(typeof value==="string")subAttribute=value.trim();
+        } catch(err){}
+
+        try {
+            const value=channel.NAME;
+            if(typeof value==="string")channelName=value.trim();
+        } catch(err){}
+
         if(typeof rawIndex==="number"){
             try {
                 const attribute=GetAttributeByUIChannel(rawIndex-1);
                 if(attribute!==null&&attribute!==undefined){
-                    try { if(typeof attribute.name==="string")resolvedAttribute=attribute.name.trim(); } catch(err){}
+                    try {
+                        if(typeof attribute.name==="string")resolvedAttribute=attribute.name.trim();
+                    } catch(err){}
                     if(resolvedAttribute.length===0)resolvedAttribute=GetStringProperty(attribute,"NAME");
+                    try {
+                        const value=attribute.FEATUREGROUP;
+                        if(typeof value==="string")featureGroup=value.trim();
+                    } catch(err){}
                 }
             } catch(err){}
         }
 
-        const combined=(subAttribute+" "+resolvedAttribute).toLowerCase();
-        if(combined.indexOf("prism")<0)continue;
-
-        matches++;
-        Echo("[ABE] PRISM MATCH #"+String(matches)+" KEY="+String(key));
-        Echo("[ABE]   RAW INDEX="+String(rawIndex));
-        Echo("[ABE]   SUBATTRIBUTE="+(subAttribute.length>0?subAttribute:"<nil>"));
-        Echo("[ABE]   MAIN ATTRIBUTE="+(resolvedAttribute.length>0?resolvedAttribute:"<nil>"));
-
-        let attributeIndex:any=null;
-        if(resolvedAttribute.length>0){
-            try { attributeIndex=GetAttributeIndex(resolvedAttribute); } catch(err){attributeIndex=null;}
-        }
-        Echo("[ABE]   ATTRIBUTE INDEX="+(attributeIndex===null||attributeIndex===undefined?"<nil>":String(attributeIndex)));
-
-        let channelFunction:any=null;
-        if(typeof rawIndex==="number"&&attributeIndex!==null&&attributeIndex!==undefined){
-            try { channelFunction=GetChannelFunction(rawIndex-1,attributeIndex); } catch(err){channelFunction=null;}
-        }
-        Echo("[ABE]   CHANNEL FUNCTION="+(channelFunction===null||channelFunction===undefined?"<nil>":GetNamedAddress(channelFunction)));
-
-        if(channelFunction!==null&&channelFunction!==undefined){
-            let children:any[]=[];
-            try { children=GetObjectChildren(channelFunction); } catch(err){children=[];}
-            Echo("[ABE]   CHILDREN="+String(children.length));
-            for(let c=0;c<children.length;c++){
-                const child=children[c];
-                if(child===null||child===undefined)continue;
-                Echo("[ABE]     SET "+String(c+1)+" = "+GetChannelSetName(child,c+1));
-            }
-        }
+        Echo("[ABE] ---------------------------------------");
+        Echo("[ABE] CHANNEL #"+String(count));
+        Echo("[ABE] KEY="+String(key));
+        Echo("[ABE] RAW INDEX="+(rawIndex===null||rawIndex===undefined?"<nil>":String(rawIndex)));
+        Echo("[ABE] CHANNEL NAME="+(channelName.length>0?channelName:"<nil>"));
+        Echo("[ABE] SUBATTRIBUTE="+(subAttribute.length>0?subAttribute:"<nil>"));
+        Echo("[ABE] MAIN ATTRIBUTE="+(resolvedAttribute.length>0?resolvedAttribute:"<nil>"));
+        Echo("[ABE] FEATURE GROUP="+(featureGroup.length>0?featureGroup:"<nil>"));
     }
 
-    Echo("[ABE] PRISM MATCHES="+String(matches));
+    Echo("[ABE] ---------------------------------------");
+    Echo("[ABE] TOTAL UI CHANNELS="+String(count));
     Echo("[ABE] =======================================");
 }
 
