@@ -12,6 +12,12 @@ export type ABEFeatureGroup =
     | "CONTROL"
     | "";
 
+export type ABEStrobeMode =
+    | "NATIVE"
+    | "SHUTTER"
+    | "DIMMER"
+    | "NONE";
+
 export interface ABEDiscoveredAttribute {
     name: string;
     featureGroup: ABEFeatureGroup;
@@ -30,20 +36,30 @@ export interface ABECapabilities {
     prism: boolean;
     frost: boolean;
     strobe: boolean;
+    shutter: boolean;
     zoomAttribute: string | null;
     frostAttribute: string | null;
     prismAttribute: string | null;
+    strobeAttribute: string | null;
+    shutterAttribute: string | null;
+    strobeMode: ABEStrobeMode;
 }
 
 export function CreateEmptyCapabilities(): ABECapabilities {
     return {
         dimmer: false, pan: false, tilt: false, color: false, zoom: false,
         focus: false, gobo1: false, gobo2: false, prism: false, frost: false, strobe: false,
+        shutter: false,
         zoomAttribute: null, frostAttribute: null, prismAttribute: null,
+        strobeAttribute: null, shutterAttribute: null,
+        strobeMode: "NONE",
     };
 }
 
 export function MergeCapabilities(target: ABECapabilities, source: ABECapabilities): ABECapabilities {
+    const strobeMode: ABEStrobeMode =
+        target.strobeMode !== "NONE" ? target.strobeMode : source.strobeMode;
+
     return {
         dimmer: target.dimmer || source.dimmer,
         pan: target.pan || source.pan,
@@ -56,9 +72,13 @@ export function MergeCapabilities(target: ABECapabilities, source: ABECapabiliti
         prism: target.prism || source.prism,
         frost: target.frost || source.frost,
         strobe: target.strobe || source.strobe,
+        shutter: target.shutter || source.shutter,
         zoomAttribute: target.zoomAttribute !== null ? target.zoomAttribute : source.zoomAttribute,
         frostAttribute: target.frostAttribute !== null ? target.frostAttribute : source.frostAttribute,
         prismAttribute: target.prismAttribute !== null ? target.prismAttribute : source.prismAttribute,
+        strobeAttribute: target.strobeAttribute !== null ? target.strobeAttribute : source.strobeAttribute,
+        shutterAttribute: target.shutterAttribute !== null ? target.shutterAttribute : source.shutterAttribute,
+        strobeMode,
     };
 }
 
