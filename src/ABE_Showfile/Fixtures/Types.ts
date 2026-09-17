@@ -18,10 +18,16 @@ export type ABEStrobeMode =
     | "DIMMER"
     | "NONE";
 
+export interface ABEChannelSet {
+    index: number;
+    name: string;
+}
+
 export interface ABEDiscoveredAttribute {
     name: string;
     featureGroup: ABEFeatureGroup;
     uiChannelIndex: number | null;
+    channelSets: ABEChannelSet[];
 }
 
 export interface ABECapabilities {
