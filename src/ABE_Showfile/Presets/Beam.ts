@@ -10,7 +10,6 @@ interface ABEBeamDefinition { key:string; attribute:string; name:string; channel
 
 function NormalizeName(name:string):string{return name.trim().toLowerCase();}
 function IsNoFeature(name:string):boolean{return NormalizeName(name)==="no feature";}
-function IsPrismSelectionAttribute(name:string):boolean { const value=NormalizeName(name); return value.indexOf("prism")>=0 && value.indexOf("pos")<0 && value.indexOf("rotation")<0; }
 function IsTechnicalBeamAttribute(name:string):boolean {
     const value=NormalizeName(name);
     return value.indexOf("effectmacro")>=0 ||
@@ -34,24 +33,71 @@ function IsBeamName(name:string):boolean {
     if(IsTechnicalBeamAttribute(name))return false;
     return value.indexOf("prism")>=0||value.indexOf("frost")>=0||value.indexOf("iris")>=0||value.indexOf("shutter")>=0||value.indexOf("strobe")>=0||value.indexOf("animation")>=0||value.indexOf("effect")>=0;
 }
+function GetUIChannelAttributeName(channel:any):string {
+    if(channel===null||channel===undefined)return "";
+    try { const sub=channel.SUBATTRIBUTE; if(typeof sub==="string"&&sub.trim().length>0)return sub.trim(); } catch(err){}
+    try { const rawIndex=channel.INDEX; if(typeof rawIndex==="number"){const attribute=GetAttributeByUIChannel(rawIndex-1);if(attribute!==null&&attribute!==undefined&&typeof attribute.name==="string"&&attribute.name.trim().length>0)return attribute.name.trim();} } catch(err){}
+    return "";
+}
 function EscapeCommandString(value:string):string { let result=""; for(let i=0;i<value.length;i++){const ch=value.substring(i,i+1);if(ch==="\"")result=result+"\\\"";else result=result+ch;} return result; }
 
 function DiscoverBeamAttributes(fixture:ABEFixture):ABEBeamAttributeInfo[] {
     const result:ABEBeamAttributeInfo[]=[];
-    for(let i=0;i<fixture.attributes.length;i++){
-        const discovered=fixture.attributes[i];
-        if(!IsBeamName(discovered.name))continue;
-        if(discovered.channelSets.length===0)continue;
+    const fixtureHandle=FindFixtureHandle(fixture);
+    if(fixtureHandle===null)return result;
+
+    // IMPORTANT: Beam must inspect the actual MA3 UI channels, not only the
+    // normalized Discovery attribute list. Prism can be exposed as a
+    // SUBATTRIBUTE (and its ChannelSets can be named things such as E), while
+    // the Discovery FeatureGroup may not classify that channel as BEAM.
+    const channels:any=GetUIChannels(fixtureHandle,true);
+    if(channels===null||channels===undefined)return result;
+
+    for(const key in channels){
+        const channel=channels[key];
+        const attribute=GetUIChannelAttributeName(channel);
+        if(attribute.length===0||!IsBeamName(attribute))continue;
+        const rawIndex=channel.INDEX;
+        if(typeof rawIndex!=="number")continue;
+        const uiIndex=rawIndex-1;
+
+        let exists=false;
+        for(let i=0;i<result.length;i++)if(result[i].attribute===attribute){exists=true;break;}
+        if(exists)continue;
+
+        // Reuse the single Discovery ChannelSet resolver. It resolves the
+        // MAIN attribute behind Prism subattributes correctly.
+        const resolved=ResolveChannelSetsForUIChannel(uiIndex);
+        if(resolved.length===0)continue;
+
         const filtered:ABEChannelSet[]=[];
-        for(let s=0;s<discovered.channelSets.length;s++){
-            const cs=discovered.channelSets[s];
+        for(let s=0;s<resolved.length;s++){
+            const cs=resolved[s];
             if(IsNoFeature(cs.name))continue;
             if(IsTechnicalBeamChannelSet(cs.name))continue;
-            // Prism is a real Beam control. Keep its actual ChannelSets as discovered by MA3.
-            // Do not discard names such as Center/Max: those are fixture-specific Prism positions.
-            let exists=false;
-            for(let r=0;r<filtered.length;r++)if(NormalizeName(filtered[r].name)===NormalizeName(cs.name)){exists=true;break;}
-            if(!exists)filtered.push(cs);
+            let duplicate=false;
+            for(let r=0;r<filtered.length;r++)if(NormalizeName(filtered[r].name)===NormalizeName(cs.name)){duplicate=true;break;}
+            if(!duplicate)filtered.push(cs);
+        }
+        if(filtered.length>0)result.push({attribute,channelSets:filtered});
+    }
+
+    // Keep the normalized Discovery fallback for Beam attributes which MA3
+    // exposes normally but does not expose through the UI-channel enumeration.
+    for(let i=0;i<fixture.attributes.length;i++){
+        const discovered=fixture.attributes[i];
+        if(!IsBeamName(discovered.name)||discovered.uiChannelIndex===null)continue;
+        let exists=false;
+        for(let r=0;r<result.length;r++)if(result[r].attribute===discovered.name){exists=true;break;}
+        if(exists)continue;
+        const resolved=ResolveChannelSetsForUIChannel(discovered.uiChannelIndex);
+        const filtered:ABEChannelSet[]=[];
+        for(let s=0;s<resolved.length;s++){
+            const cs=resolved[s];
+            if(IsNoFeature(cs.name)||IsTechnicalBeamChannelSet(cs.name))continue;
+            let duplicate=false;
+            for(let r=0;r<filtered.length;r++)if(NormalizeName(filtered[r].name)===NormalizeName(cs.name)){duplicate=true;break;}
+            if(!duplicate)filtered.push(cs);
         }
         if(filtered.length>0)result.push({attribute:discovered.name,channelSets:filtered});
     }
