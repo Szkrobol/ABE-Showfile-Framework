@@ -59,6 +59,62 @@ function TestNativeStrobeDiscoveryDebug(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] Z05 NOT FOUND");
 }
 
+function TestStrobeHierarchyDebug(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] GENERIC STROBE/SHUTTER HIERARCHY DEBUG");
+    Echo("[ABE] TARGET=Z06 + Z07 FIRST FIXTURE");
+    Echo("[ABE] =======================================");
+
+    const targets = ["Z06", "Z07"];
+    for (let t = 0; t < targets.length; t++) {
+        const target = targets[t];
+        for (let z = 0; z < discovery.zones.length; z++) {
+            const zone = discovery.zones[z];
+            if (zone.zone.key !== target) continue;
+            if (zone.fixtures.length === 0) {
+                Echo("[ABE] " + target + " HAS NO FIXTURES");
+                continue;
+            }
+
+            const fixture = zone.fixtures[0];
+            Echo("[ABE] TARGET=" + fixture.name + " (" + String(fixture.number) + ")");
+
+            let fixtureHandle: any = null;
+            try {
+                const context = GetPatchContext();
+                if (context !== null) {
+                    const grouping = FindGroupingFixture(
+                        context.fixtures,
+                        target === "Z06" ? 6000 : 7000
+                    );
+                    if (grouping !== null) {
+                        const children = GetObjectChildren(grouping);
+                        for (let i = 0; i < children.length; i++) {
+                            if (GetPatchedFixtureNumber(children[i]) === fixture.number) {
+                                fixtureHandle = children[i];
+                                break;
+                            }
+                        }
+                    }
+                }
+            } catch (err) {
+                fixtureHandle = null;
+            }
+
+            if (fixtureHandle === null || fixtureHandle === undefined) {
+                Echo("[ABE] FAILED TO RESOLVE PATCH FIXTURE HANDLE");
+                continue;
+            }
+
+            DebugShutterHierarchy(fixtureHandle, fixture.number);
+        }
+    }
+
+    Echo("[ABE] =======================================");
+    Echo("[ABE] GENERIC STROBE/SHUTTER DEBUG COMPLETE");
+    Echo("[ABE] =======================================");
+}
+
 function TestShutterDiscoveryDebug(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] SHUTTER DISCOVERY DEBUG");
@@ -601,6 +657,7 @@ function Main(...context: any[]): void {
     if (dbg === "18") { TestFocusPlaceholderBuildExecute(discovery); return; }
     if (dbg === "19") { TestShutterDiscoveryDebug(discovery); return; }
     if (dbg === "20") { TestShutterHierarchyDebug(discovery); return; }
+    if (dbg === "24") { TestStrobeHierarchyDebug(discovery); return; }
     if (dbg === "21") { TestNativeStrobeDiscoveryDebug(discovery); return; }
     if (dbg === "22") { TestStrobePlan(discovery); return; }
     if (dbg === "23") { TestStrobeCommand(discovery); return; }
