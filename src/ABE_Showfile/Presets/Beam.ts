@@ -185,6 +185,45 @@ function DebugFixtureTypeLinks(fixture:ABEFixture,fixtureHandle:any):void {
     Echo("[ABE] =======================================");
 }
 
+function DebugFixtureTypeWheels(fixture:ABEFixture,fixtureHandle:any):void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] DEBUG FIXTURE TYPE WHEELS");
+    Echo("[ABE] FIXTURE "+fixture.name+" ("+String(fixture.number)+")");
+    Echo("[ABE] =======================================");
+    let fixtureType:any=null;
+    try{fixtureType=fixtureHandle.FixtureType;}catch(err){fixtureType=null;}
+    if(fixtureType===null||fixtureType===undefined){Echo("[ABE] FixtureType = NIL");return;}
+    let wheels:any=null;
+    try{wheels=fixtureType.Wheels;}catch(err){wheels=null;}
+    if(wheels===null||wheels===undefined){
+        try{wheels=fixtureType.Get(fixtureType,"Wheels");}catch(err){wheels=null;}
+    }
+    if(wheels===null||wheels===undefined){Echo("[ABE] Wheels = NIL");return;}
+    const wheelChildren=GetObjectChildren(wheels);
+    Echo("[ABE] WHEELS CHILDREN="+String(wheelChildren.length));
+    for(let i=0;i<wheelChildren.length;i++){
+        const wheel=wheelChildren[i];
+        let name="";
+        try{const v=wheel.name;if(typeof v==="string")name=v;}catch(err){}
+        if(name.length===0){try{const v=wheel.Get(wheel,"NAME");if(v!==null&&v!==undefined)name=String(v);}catch(err){}}
+        let addr="";
+        try{const v=wheel.ToAddr(wheel,true);if(v!==null&&v!==undefined)addr=String(v);}catch(err){}
+        Echo("[ABE] WHEEL #"+String(i+1)+" NAME="+(name.length>0?name:"<nil>")+" ADDR="+(addr.length>0?addr:"<nil>"));
+        const slots=GetObjectChildren(wheel);
+        Echo("[ABE]   CHILDREN="+String(slots.length));
+        for(let j=0;j<slots.length;j++){
+            const slot=slots[j];
+            let slotName="";
+            try{const v=slot.name;if(typeof v==="string")slotName=v;}catch(err){}
+            if(slotName.length===0){try{const v=slot.Get(slot,"NAME");if(v!==null&&v!==undefined)slotName=String(v);}catch(err){}}
+            let slotAddr="";
+            try{const v=slot.ToAddr(slot,true);if(v!==null&&v!==undefined)slotAddr=String(v);}catch(err){}
+            Echo("[ABE]   SLOT #"+String(j+1)+" NAME="+(slotName.length>0?slotName:"<nil>")+" ADDR="+(slotAddr.length>0?slotAddr:"<nil>"));
+        }
+    }
+    Echo("[ABE] =======================================");
+}
+
 function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAttributeInfo[] {
     const result:ABEBeamAttributeInfo[]=[];
     const channels:any=GetUIChannels(fixtureHandle,true);
@@ -219,7 +258,7 @@ function FindFixtureHandle(fixture:ABEFixture):any|null { const context=GetPatch
 export function BuildBeamCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[] {
     const result:ABEPresetCaptureStep[]=[];
     const handle=FindFixtureHandle(fixture);
-    if(fixture.number===1001){DebugGobo3ChannelSets(fixture,handle);DebugFixtureTypeLinks(fixture,handle);}
+    if(fixture.number===1001){DebugGobo3ChannelSets(fixture,handle);DebugFixtureTypeLinks(fixture,handle);DebugFixtureTypeWheels(fixture,handle);}
     if(handle===null)return result;
     const masterGroup=GetZoneGroupNumber(fixture.zone,GROUP_ROLE_MASTER);
     const definitions=GetDefinitions(fixture,handle);
