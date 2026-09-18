@@ -17,7 +17,7 @@ function FindNamedChannelSet(channelSets: ABEChannelSet[], tokens: string[]): AB
     return null;
 }
 function FindMaxStrobe(channelSets: ABEChannelSet[]): ABEStrobeChannelSet | null { const max = FindNamedChannelSet(channelSets, ["max strobe", "strobe max", "maximum strobe", "max"]); if (max !== null) return max; return FindNamedChannelSet(channelSets, ["strobe"]); }
-function FindRandomStrobe(channelSets: ABEChannelSet[]): ABEStrobeChannelSet | null { return FindNamedChannelSet(channelSets, ["random"]); }
+function FindRandomStrobe(channelSets: ABEChannelSet[]): ABEStrobeChannelSet | null { const max = FindNamedChannelSet(channelSets, ["max rnd", "rnd max", "maximum rnd"]); if (max !== null) return max; const mid = FindNamedChannelSet(channelSets, ["rnd 50%", "random 50%", "50%"]); if (mid !== null) return mid; return FindNamedChannelSet(channelSets, ["random", "rnd"]); }
 function FindStrobeOff(channelSets: ABEChannelSet[]): ABEStrobeChannelSet | null { return FindNamedChannelSet(channelSets, ["off", "open", "no strobe"]); }
 function FindShutterOpen(channelSets: ABEChannelSet[]): ABEStrobeChannelSet | null { return FindNamedChannelSet(channelSets, ["open"]); }
 function FindShutterClosed(channelSets: ABEChannelSet[]): ABEStrobeChannelSet | null { return FindNamedChannelSet(channelSets, ["closed", "close"]); }
