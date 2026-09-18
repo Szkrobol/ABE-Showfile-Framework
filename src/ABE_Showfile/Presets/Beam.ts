@@ -141,15 +141,15 @@ function DebugEffectWheelObject(fixture:ABEFixture,fixtureHandle:any):void {
                 const child=defChildren[i];
                 if(child===null||child===undefined)continue;
                 const name=GetStringProperty(child,"NAME");
-                if(NormalizeName(name)!=="effectwheel")continue;
-                Echo("[ABE] EFFECTWHEEL DEFINITION ADDR="+GetNamedAddress(child));
-                DebugPropertyCandidates(child,"EFFECTWHEEL DEFINITION");
+                Echo("[ABE] ATTRIBUTE DEF #"+String(i+1)+" NAME="+(name.length>0?name:"<nil>")+" ADDR="+GetNamedAddress(child));
+                DebugPropertyCandidates(child,"ATTRIBUTE DEF #"+String(i+1));
                 const children=GetObjectChildren(child);
-                Echo("[ABE] DEFINITION CHILDREN="+String(children.length));
+                Echo("[ABE]   DEF CHILDREN="+String(children.length));
                 for(let j=0;j<children.length;j++){
                     const c=children[j];
                     if(c===null||c===undefined)continue;
-                    Echo("[ABE] DEF CHILD #"+String(j+1)+" ADDR="+GetNamedAddress(c));
+                    const childName=GetStringProperty(c,"NAME");
+                    Echo("[ABE]   DEF CHILD #"+String(j+1)+" NAME="+(childName.length>0?childName:"<nil>")+" ADDR="+GetNamedAddress(c));
                     DebugPropertyCandidates(c,"DEF CHILD #"+String(j+1));
                 }
             }
