@@ -184,18 +184,27 @@ function DebugEffectWheelDMXModes(fixture:ABEFixture,fixtureHandle:any):void {
             if(child===null||child===undefined)continue;
             const name=GetStringProperty(child,"NAME");
             const addr=GetNamedAddress(child);
-            const lower=NormalizeName(name+" "+addr);
-            if(lower.indexOf("effectwheel")<0&&lower.indexOf("prism")<0&&lower.indexOf("main module")<0)continue;
-            Echo("[ABE]     MATCH #"+String(j+1)+" NAME="+(name.length>0?name:"<nil>")+" ADDR="+addr);
-            DebugPropertyCandidates(child,"DMX MATCH");
+            Echo("[ABE]     MODE CHILD #"+String(j+1)+" NAME="+(name.length>0?name:"<nil>")+" ADDR="+addr);
+            DebugPropertyCandidates(child,"DMX MODE CHILD");
             const grandchildren=GetObjectChildren(child);
             Echo("[ABE]       CHILDREN="+String(grandchildren.length));
             for(let k=0;k<grandchildren.length;k++){
                 const gc=grandchildren[k];
                 if(gc===null||gc===undefined)continue;
                 const gcName=GetStringProperty(gc,"NAME");
-                Echo("[ABE]       CHILD #"+String(k+1)+" NAME="+(gcName.length>0?gcName:"<nil>")+" ADDR="+GetNamedAddress(gc));
-                DebugPropertyCandidates(gc,"DMX MATCH CHILD");
+                const gcAddr=GetNamedAddress(gc);
+                const lower=NormalizeName(gcName+" "+gcAddr);
+                if(lower.indexOf("effectwheel")<0&&lower.indexOf("prism")<0&&lower.indexOf("gobo")<0&&lower.indexOf("main module")<0)continue;
+                Echo("[ABE]       MATCH #"+String(k+1)+" NAME="+(gcName.length>0?gcName:"<nil>")+" ADDR="+gcAddr);
+                DebugPropertyCandidates(gc,"DMX MATCH GRANDCHILD");
+                const ggc=GetObjectChildren(gc);
+                Echo("[ABE]         CHILDREN="+String(ggc.length));
+                for(let m=0;m<ggc.length;m++){
+                    const x=ggc[m];
+                    if(x===null||x===undefined)continue;
+                    Echo("[ABE]         CHILD #"+String(m+1)+" NAME="+GetStringProperty(x,"NAME")+" ADDR="+GetNamedAddress(x));
+                    DebugPropertyCandidates(x,"DMX MATCH CHILD");
+                }
             }
         }
     }
