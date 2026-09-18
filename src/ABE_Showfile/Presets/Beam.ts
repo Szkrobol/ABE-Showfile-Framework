@@ -147,6 +147,44 @@ function DebugGobo3ChannelSets(fixture:ABEFixture,fixtureHandle:any):void {
     Echo("[ABE] =======================================");
 }
 
+function DebugFixtureTypeLinks(fixture:ABEFixture,fixtureHandle:any):void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] DEBUG FIXTURE TYPE LINKS");
+    Echo("[ABE] FIXTURE "+fixture.name+" ("+String(fixture.number)+")");
+    Echo("[ABE] =======================================");
+    if(fixtureHandle===null||fixtureHandle===undefined){Echo("[ABE] FIXTURE HANDLE = NIL");return;}
+
+    const properties=["FixtureType","FIXTURETYPE","fixturetype","FType","FTYPE","Type","TYPE"];
+    for(let i=0;i<properties.length;i++){
+        const property=properties[i];
+        let value:any=null;
+        try{value=fixtureHandle[property];}catch(err){value=null;}
+        if(value===null||value===undefined){
+            try{value=fixtureHandle.Get(fixtureHandle,property);}catch(err){value=null;}
+        }
+        if(value===null||value===undefined)continue;
+        let address="";
+        let name="";
+        try{const v=value.ToAddr(value,true);if(v!==null&&v!==undefined)address=String(v);}catch(err){}
+        try{const v=value.name;if(typeof v==="string")name=v;}catch(err){}
+        if(name.length===0){try{const v=value.Get(value,"NAME");if(v!==null&&v!==undefined)name=String(v);}catch(err){}}
+        Echo("[ABE] PROP "+property+" -> NAME="+(name.length>0?name:"<nil>")+" ADDR="+(address.length>0?address:"<nil>"));
+        let children:any[]=[];
+        try{children=GetObjectChildren(value);}catch(err){children=[];}
+        Echo("[ABE]   CHILDREN="+String(children.length));
+        for(let ch=0;ch<children.length&&ch<10;ch++){
+            const child=children[ch];
+            let childName="";
+            let childAddr="";
+            try{const v=child.name;if(typeof v==="string")childName=v;}catch(err){}
+            if(childName.length===0){try{const v=child.Get(child,"NAME");if(v!==null&&v!==undefined)childName=String(v);}catch(err){}}
+            try{const v=child.ToAddr(child,true);if(v!==null&&v!==undefined)childAddr=String(v);}catch(err){}
+            Echo("[ABE]   CHILD #"+String(ch+1)+" NAME="+(childName.length>0?childName:"<nil>")+" ADDR="+(childAddr.length>0?childAddr:"<nil>"));
+        }
+    }
+    Echo("[ABE] =======================================");
+}
+
 function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAttributeInfo[] {
     const result:ABEBeamAttributeInfo[]=[];
     const channels:any=GetUIChannels(fixtureHandle,true);
@@ -181,7 +219,7 @@ function FindFixtureHandle(fixture:ABEFixture):any|null { const context=GetPatch
 export function BuildBeamCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[] {
     const result:ABEPresetCaptureStep[]=[];
     const handle=FindFixtureHandle(fixture);
-    if(fixture.number===1001)DebugGobo3ChannelSets(fixture,handle);
+    if(fixture.number===1001){DebugGobo3ChannelSets(fixture,handle);DebugFixtureTypeLinks(fixture,handle);}
     if(handle===null)return result;
     const masterGroup=GetZoneGroupNumber(fixture.zone,GROUP_ROLE_MASTER);
     const definitions=GetDefinitions(fixture,handle);
