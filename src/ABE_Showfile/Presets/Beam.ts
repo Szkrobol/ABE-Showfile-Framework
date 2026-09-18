@@ -89,6 +89,64 @@ function GetAttributeChannelSets(fixtureHandle:any,attributeName:string,uiChanne
     return null;
 }
 
+function DebugPropertyCandidates(handle:any,label:string):void {
+    const properties=["NAME","FROM","TO","DMXFROM","DMXTO","PHYSICALFROM","PHYSICALTO","WHEELSLOTINDEX","CHANNELSETINDEX","VALUE","VALUEFROM","VALUETO","REALFROM","REALTO","MIN","MAX","START","END","LOW","HIGH","RANGE","DEFAULT","INVERT"];
+    Echo("[ABE]   "+label+" PROPERTY PROBE");
+    for(let i=0;i<properties.length;i++){
+        const property=properties[i];
+        const value=GetStringProperty(handle,property);
+        if(value.length>0)Echo("[ABE]     "+property+"="+value);
+    }
+}
+function DebugEffectWheelDefinition(fixture:ABEFixture,fixtureHandle:any):void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] DEBUG EFFECTWHEEL DEFINITION");
+    Echo("[ABE] FIXTURE "+fixture.name+" ("+String(fixture.number)+")");
+    Echo("[ABE] =======================================");
+    const channels:any=GetUIChannels(fixtureHandle,true);
+    if(channels===null||channels===undefined){Echo("[ABE] GetUIChannels = NIL");return;}
+    for(const key in channels){
+        const channel=channels[key];
+        if(channel===null||channel===undefined)continue;
+        let rawIndex:any=null;
+        let subAttribute="";
+        try{rawIndex=channel.INDEX;}catch(err){}
+        try{const v=channel.SUBATTRIBUTE;if(typeof v==="string")subAttribute=v.trim();}catch(err){}
+        if(subAttribute.length===0)subAttribute=""+GetUIChannelAttribute(channel);
+        if(NormalizeName(subAttribute)!=="effectwheel")continue;
+        const uiIndex=typeof rawIndex==="number"?rawIndex-1:-1;
+        Echo("[ABE] EFFECTWHEEL RAW INDEX="+String(rawIndex)+" NORMALIZED="+String(uiIndex));
+        const mainAttribute=GetMainAttributeName(uiIndex);
+        Echo("[ABE] MAIN ATTRIBUTE="+mainAttribute);
+        let attributeIndex:any=null;
+        try{attributeIndex=GetAttributeIndex(mainAttribute);}catch(err){}
+        Echo("[ABE] ATTRIBUTE INDEX="+String(attributeIndex));
+        let channelFunction:any=null;
+        try{channelFunction=GetChannelFunction(uiIndex,attributeIndex);}catch(err){}
+        if(channelFunction===null||channelFunction===undefined){Echo("[ABE] CHANNEL FUNCTION = NIL");continue;}
+        Echo("[ABE] CHANNEL FUNCTION ADDR="+GetNamedAddress(channelFunction));
+        DebugPropertyCandidates(channelFunction,"CHANNEL FUNCTION");
+        const children=GetObjectChildren(channelFunction);
+        Echo("[ABE] CHANNEL FUNCTION CHILDREN="+String(children.length));
+        for(let i=0;i<children.length;i++){
+            const child=children[i];
+            if(child===null||child===undefined)continue;
+            const name=GetChannelSetName(child,i+1);
+            Echo("[ABE] SET #"+String(i+1)+" NAME="+name+" ADDR="+GetNamedAddress(child));
+            DebugPropertyCandidates(child,"SET #"+String(i+1));
+            const grandchildren=GetObjectChildren(child);
+            Echo("[ABE]   SET CHILDREN="+String(grandchildren.length));
+            for(let j=0;j<grandchildren.length;j++){
+                const gc=grandchildren[j];
+                if(gc===null||gc===undefined)continue;
+                Echo("[ABE]     CHILD #"+String(j+1)+" ADDR="+GetNamedAddress(gc));
+                DebugPropertyCandidates(gc,"SET CHILD #"+String(j+1));
+            }
+        }
+    }
+    Echo("[ABE] =======================================");
+}
+
 function DebugGobo3ChannelSets(fixture:ABEFixture,fixtureHandle:any):void {
     Echo("[ABE] =======================================");
     Echo("[ABE] DEBUG GOBO3 CHANNELSETS");
