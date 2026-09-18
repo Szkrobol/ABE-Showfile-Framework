@@ -566,6 +566,82 @@ export function DebugFullChannelHierarchy(fixtureHandle: any, fixtureNumber: num
 }
 
 
+function DebugHierarchyUIChannels(handle: any, label: string): void {
+    let channels: any[] = [];
+    try {
+        const returned: any = GetUIChannels(handle, true);
+        if (returned !== null && returned !== undefined) channels = returned as any[];
+    } catch (err) {}
+    Echo("[ABE] " + label + " UI CHANNELS=" + String(channels.length));
+
+    for (let i = 0; i < channels.length; i++) {
+        const channel = channels[i];
+        const name = GetUIChannelAttributeName(channel);
+        const index = GetUIChannelIndex(channel);
+        if (name === null) continue;
+
+        Echo("[ABE]   UI #" + String(i + 1) + " INDEX=" + String(index) + " ATTRIBUTE=" + name);
+        if (index === null) continue;
+
+        let attributeIndex: any = null;
+        let channelFunction: any = null;
+        try { attributeIndex = GetAttributeIndex(name); } catch (err) {}
+        try { channelFunction = GetChannelFunction(index - 1, attributeIndex); } catch (err) {}
+
+        if (channelFunction === null || channelFunction === undefined) {
+            Echo("[ABE]     CHANNEL FUNCTION=nil");
+            continue;
+        }
+
+        Echo("[ABE]     CHANNEL FUNCTION=" + ReadObjectName(channelFunction));
+        const directSets = GetObjectChildren(channelFunction);
+        for (let s = 0; s < directSets.length; s++) {
+            Echo("[ABE]       SET #" + String(s + 1) + " NAME=" + ReadObjectName(directSets[s]));
+        }
+    }
+}
+
+function DebugFixtureHierarchyRecursive(handle: any, label: string, depth: number): void {
+    if (handle === null || handle === undefined || depth > 3) return;
+
+    let numberText = "";
+    let name = ReadObjectName(handle);
+    try {
+        const no = handle.no;
+        if (typeof no === "number") numberText = String(no);
+    } catch (err) {}
+
+    if (name.length === 0) name = "<NO NAME>";
+
+    Echo("[ABE] " + label + " OBJECT=" + name + (numberText.length > 0 ? " NO=" + numberText : ""));
+    DebugHierarchyUIChannels(handle, label);
+
+    const children = GetObjectChildren(handle);
+    Echo("[ABE] " + label + " CHILDREN=" + String(children.length));
+
+    for (let i = 0; i < children.length; i++) {
+        DebugFixtureHierarchyRecursive(children[i], label + "." + String(i + 1), depth + 1);
+    }
+}
+
+export function DebugFixtureSubfixtureHierarchy(fixtureHandle: any, fixtureNumber: number): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] FIXTURE / SUBFIXTURE HIERARCHY DEBUG");
+    Echo("[ABE] FIXTURE=" + String(fixtureNumber));
+    Echo("[ABE] =======================================");
+
+    if (fixtureHandle === null || fixtureHandle === undefined) {
+        Echo("[ABE] FAILED TO RECEIVE PATCH FIXTURE HANDLE");
+        return;
+    }
+
+    DebugFixtureHierarchyRecursive(fixtureHandle, "ROOT", 0);
+
+    Echo("[ABE] =======================================");
+    Echo("[ABE] FIXTURE / SUBFIXTURE HIERARCHY DEBUG COMPLETE");
+    Echo("[ABE] =======================================");
+}
+
 export function DebugAdvancedChannelHierarchy(fixtureHandle: any, fixtureNumber: number): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] ADVANCED CHANNEL / ATTRIBUTE DEBUG");
