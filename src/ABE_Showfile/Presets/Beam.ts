@@ -224,7 +224,7 @@ function DebugFixtureTypeWheels(fixture:ABEFixture,fixtureHandle:any):void {
     Echo("[ABE] =======================================");
 }
 
-function DebugPrismWheelMapping(fixture:ABEFixture,fixtureHandle:any):void {
+export function DebugPrismWheelMapping(fixture:ABEFixture):void {
     Echo("[ABE] =======================================");
     Echo("[ABE] DEBUG PRISM WHEEL E MAPPING");
     Echo("[ABE] FIXTURE "+fixture.name+" ("+String(fixture.number)+")");
