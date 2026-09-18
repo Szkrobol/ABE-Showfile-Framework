@@ -205,11 +205,21 @@ function ReadUIChannels(fixture: any): any[] {
     return FindChannels(fixture, 0);
 }
 
-export function DebugShutterChannels(fixture: any): void {
+export function DebugShutterChannels(fixtureNumber: number): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] SHUTTER CHANNEL DISCOVERY DEBUG");
-    Echo("[ABE] FIXTURE=" + String(fixture.no));
-    const channels = ReadUIChannels(fixture);
+    Echo("[ABE] FIXTURE=" + String(fixtureNumber));
+
+    let fixtureHandle: any = null;
+    try { fixtureHandle = GetSubfixture(fixtureNumber); } catch (err) { fixtureHandle = null; }
+
+    if (fixtureHandle === null || fixtureHandle === undefined) {
+        Echo("[ABE] FAILED TO RESOLVE SUBFIXTURE HANDLE");
+        Echo("[ABE] =======================================");
+        return;
+    }
+
+    const channels = ReadUIChannels(fixtureHandle);
     Echo("[ABE] UI CHANNELS=" + String(channels.length));
 
     for (let i = 0; i < channels.length; i++) {
