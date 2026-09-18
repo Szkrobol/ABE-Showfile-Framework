@@ -224,6 +224,46 @@ function DebugFixtureTypeWheels(fixture:ABEFixture,fixtureHandle:any):void {
     Echo("[ABE] =======================================");
 }
 
+function DebugPrismWheelMapping(fixture:ABEFixture,fixtureHandle:any):void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] DEBUG PRISM WHEEL E MAPPING");
+    Echo("[ABE] FIXTURE "+fixture.name+" ("+String(fixture.number)+")");
+    Echo("[ABE] =======================================");
+    if(fixtureHandle===null||fixtureHandle===undefined){Echo("[ABE] FIXTURE HANDLE = NIL");return;}
+    let fixtureType:any=null;
+    try{fixtureType=fixtureHandle.FixtureType;}catch(err){fixtureType=null;}
+    if(fixtureType===null||fixtureType===undefined){Echo("[ABE] FixtureType = NIL");return;}
+    let definitions:any=null;
+    try{definitions=fixtureType.AttributeDefinitions;}catch(err){definitions=null;}
+    if(definitions===null||definitions===undefined){try{definitions=fixtureType.Get(fixtureType,"AttributeDefinitions");}catch(err){definitions=null;}}
+    if(definitions===null||definitions===undefined){Echo("[ABE] AttributeDefinitions = NIL");return;}
+    const children=GetObjectChildren(definitions);
+    Echo("[ABE] ATTRIBUTE DEFINITIONS CHILDREN="+String(children.length));
+    const props=["NAME","ATTRIBUTE","SUBATTRIBUTE","WHEEL","WHEELNAME","WHEELINDEX","CHANNELFUNCTION","FEATURE","INDEX","LINK"];
+    for(let x=0;x<children.length;x++){
+        const child=children[x];
+        if(child===null||child===undefined)continue;
+        let name="";
+        try{const v=child.name;if(typeof v==="string")name=v;}catch(err){}
+        if(name.length===0)name=GetStringProperty(child,"NAME");
+        Echo("[ABE] ATTR #"+String(x+1)+" NAME="+(name.length>0?name:"<nil>")+" ADDR="+GetNamedAddress(child));
+        for(let p=0;p<props.length;p++){const value=GetStringProperty(child,props[p]);if(value.length>0)Echo("[ABE]   "+props[p]+"="+value);}
+        const sub=GetObjectChildren(child);
+        if(sub.length>0){
+            Echo("[ABE]   CHILDREN="+String(sub.length));
+            for(let s=0;s<sub.length&&s<12;s++){
+                const item=sub[s];
+                let itemName="";
+                try{const v=item.name;if(typeof v==="string")itemName=v;}catch(err){}
+                if(itemName.length===0)itemName=GetStringProperty(item,"NAME");
+                Echo("[ABE]   CHILD #"+String(s+1)+" NAME="+(itemName.length>0?itemName:"<nil>")+" ADDR="+GetNamedAddress(item));
+                for(let p=0;p<props.length;p++){const value=GetStringProperty(item,props[p]);if(value.length>0)Echo("[ABE]     "+props[p]+"="+value);}
+            }
+        }
+    }
+    Echo("[ABE] =======================================");
+}
+
 function DiscoverPrismWheelSlots(fixtureHandle:any):ABEChannelSet[] {
     const result:ABEChannelSet[]=[];
     let fixtureType:any=null;
