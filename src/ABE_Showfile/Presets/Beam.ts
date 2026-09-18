@@ -227,6 +227,7 @@ export function DebugPrismWheelMapping(fixture:ABEFixture):void {
     Echo("[ABE] DEBUG PRISM WHEEL E MAPPING");
     Echo("[ABE] FIXTURE "+fixture.name+" ("+String(fixture.number)+")");
     Echo("[ABE] =======================================");
+    const fixtureHandle=FindFixtureHandle(fixture);
     if(fixtureHandle===null||fixtureHandle===undefined){Echo("[ABE] FIXTURE HANDLE = NIL");return;}
     let fixtureType:any=null;
     try{fixtureType=fixtureHandle.FixtureType;}catch(err){fixtureType=null;}
