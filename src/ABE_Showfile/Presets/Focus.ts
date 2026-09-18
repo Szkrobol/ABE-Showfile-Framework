@@ -13,6 +13,7 @@ interface ABEFocusDefinition {
     zoomAttribute:string;
     name:string;
     channelSetIndex:number;
+    channelSetName:string;
     offset:number;
 }
 
@@ -201,6 +202,7 @@ function GetDefinitions(fixture:ABEFixture,fixtureHandle:any):ABEFocusDefinition
                 IsMid(zoomSet.name)?"Mid":"Wide"
             ),
             channelSetIndex:zoomSet.index,
+            channelSetName:zoomSet.name,
             offset,
         });
         offset++;
@@ -222,6 +224,7 @@ function GetDefinitions(fixture:ABEFixture,fixtureHandle:any):ABEFocusDefinition
                 zoomAttribute:zoom.attribute,
                 name:GetFixtureLabel(fixture)+" Focus "+goboAttribute+" + Zoom "+zoomLabel,
                 channelSetIndex:zoomSet.index,
+                channelSetName:zoomSet.name,
                 offset,
             });
             offset++;
@@ -246,7 +249,7 @@ export function BuildFocusCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[]
             name:d.name,
             selectionCommand:"ClearAll; Group "+String(masterGroup),
             valueCommand:d.category==="ZOOM"
-                ? "Attribute \""+d.zoomAttribute+"\" At ChannelSet "+String(d.channelSetIndex)
+                ? "Attribute \""+d.zoomAttribute+"\" At ChannelSet \""+d.channelSetName+"\""
                 : "",
             storeCommand:"Store Preset 6."+String(GetZonePresetNumber(fixture.zone,d.offset))+" \""+d.name+"\" /Overwrite /NoConfirmation",
             clearCommand:"ClearAll"
