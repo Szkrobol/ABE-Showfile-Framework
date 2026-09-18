@@ -335,11 +335,12 @@ function ResolveNativeStrobeCapability(fixture: any): ABENativeStrobeCapability 
         for (let s = 0; s < siblings.length; s++) {
             const sibling = siblings[s];
             const classification = ClassifyNativeStrobeFunction(ReadObjectName(sibling));
-            if (classification === "" || classification === "PULSE_OPEN" || classification === "PULSE_CLOSE") continue;
+            if (classification === "") continue;
 
             let type: "STROBE" | "RANDOM" | "PULSE" | "MODE";
             if (classification === "RANDOM") type = "RANDOM";
             else if (classification === "MODE") type = "MODE";
+            else if (classification === "PULSE") type = "PULSE";
             else type = "STROBE";
 
             const rawSets = GetObjectChildren(sibling);
