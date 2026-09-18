@@ -44,7 +44,7 @@ function TestShutterDiscoveryDebug(discovery: ABEDiscoveredPatch): void {
 
         const fixture = zone.fixtures[0];
         Echo("[ABE] FIXTURE=" + String(fixture.number) + " " + fixture.name);
-        DebugShutterChannels({ no: fixture.number });
+        DebugShutterChannels(fixture.number);
         return;
     }
 
