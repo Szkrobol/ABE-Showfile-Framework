@@ -18,19 +18,10 @@ function GetChannelSetName(handle:any,index:number):string {
     return "#"+String(index);
 }
 function NormalizeName(name:string):string{return name.trim().toLowerCase();}
-function GetZoneLabel(fixture:ABEFixture):string {
-    const key=String(fixture.zone.key);
-    let digits="";
-    for(let i=0;i<key.length;i++){
-        const code=key.charCodeAt(i);
-        if(code>=48&&code<=57)digits=digits+key.substring(i,i+1);
-    }
-    let firstNonZero=-1;
-    for(let i=0;i<digits.length;i++){
-        if(digits.substring(i,i+1)!=="0"){firstNonZero=i;break;}
-    }
-    if(firstNonZero<0)return "Z0";
-    return "Z"+digits.substring(firstNonZero);
+function GetFixtureLabel(fixture:ABEFixture):string {
+    const name=String(fixture.name).trim();
+    if(name.length>0)return name;
+    return "Fixture";
 }
 function IsNoFeature(name:string):boolean{return NormalizeName(name)==="no feature";}
 function IsTechnicalBeamAttribute(name:string):boolean {
@@ -686,7 +677,7 @@ function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABE
         result.push({
             key:"BEAM_PRISM_EFFECTWHEEL_"+String(set.index),
             attribute:"EFFECTWHEEL",
-            name:GetZoneLabel(fixture)+" Prism "+set.name,
+            name:GetFixtureLabel(fixture)+" Prism "+set.name,
             channelSetIndex:set.index,
             channelSetName:set.name,
             offset
@@ -703,7 +694,7 @@ function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABE
         result.push({
             key:"BEAM_PRISM_ROTATION_"+slot,
             attribute:"EFFECTINDEXROTATE",
-            name:GetZoneLabel(fixture)+" Prism Rotation "+slot,
+            name:GetFixtureLabel(fixture)+" Prism Rotation "+slot,
             channelSetIndex:0,
             channelSetName:slot,
             offset
@@ -750,7 +741,7 @@ function GetDefinitions(fixture:ABEFixture,fixtureHandle:any):ABEBeamDefinition[
         const safeAttribute=SanitizeKey(info.attribute);
         for(let s=0;s<info.channelSets.length;s++){
             const cs=info.channelSets[s];
-            result.push({key:"BEAM_"+safeAttribute+"_"+String(cs.index),attribute:info.attribute,name:GetZoneLabel(fixture)+" "+info.attribute+" "+cs.name,channelSetIndex:cs.index,channelSetName:cs.name,offset});
+            result.push({key:"BEAM_"+safeAttribute+"_"+String(cs.index),attribute:info.attribute,name:GetFixtureLabel(fixture)+" "+info.attribute+" "+cs.name,channelSetIndex:cs.index,channelSetName:cs.name,offset});
             offset++;
         }
     }
