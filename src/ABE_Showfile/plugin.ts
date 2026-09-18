@@ -523,29 +523,50 @@ function TestStrobeCommand(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] STROBE COMMAND TEST");
     Echo("[ABE] TARGET=Z05 FIRST FIXTURE / B-EYE");
+    Echo("[ABE] DIRECT FIXTURE SELECTION / NO GROUP DEPENDENCY");
     Echo("[ABE] NO PRESET IS STORED");
     Echo("[ABE] =======================================");
+
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
         if (zone.zone.key !== "Z05") continue;
-        if (zone.fixtures.length === 0) { Echo("[ABE] Z05 HAS NO FIXTURES"); return; }
+        if (zone.fixtures.length === 0) {
+            Echo("[ABE] Z05 HAS NO FIXTURES");
+            return;
+        }
+
         const fixture = zone.fixtures[0];
         const steps = BuildStrobePlan(fixture);
-        if (steps.length === 0) { Echo("[ABE] NO STROBE PLAN"); return; }
+
+        if (steps.length === 0) {
+            Echo("[ABE] NO STROBE PLAN");
+            return;
+        }
+
         for (let i = 0; i < steps.length; i++) {
             const step = steps[i];
+
             Echo("[ABE] EXECUTE -> " + step.name);
-            Echo("[ABE]   SELECT: " + step.selectionCommand);
+            Echo("[ABE]   DIRECT SELECT: Fixture " + String(fixture.number));
             Echo("[ABE]   VALUE: " + step.valueCommand);
-            Cmd(step.selectionCommand);
-            if (step.valueCommand.length > 0) Cmd(step.valueCommand);
+
+            Cmd("ClearAll");
+            Cmd("Fixture " + String(fixture.number));
+
+            if (step.valueCommand.length > 0) {
+                Cmd(step.valueCommand);
+            }
         }
+
+        Cmd("ClearAll");
+
         Echo("[ABE] =======================================");
         Echo("[ABE] COMMAND TEST COMPLETE");
         Echo("[ABE] NOTHING WAS STORED");
         Echo("[ABE] =======================================");
         return;
     }
+
     Echo("[ABE] Z05 NOT FOUND");
 }
 
