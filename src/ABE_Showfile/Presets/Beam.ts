@@ -227,51 +227,62 @@ export function DebugPrismWheelMapping(fixture:ABEFixture):void {
     Echo("[ABE] DEBUG PRISM WHEEL E MAPPING");
     Echo("[ABE] FIXTURE "+fixture.name+" ("+String(fixture.number)+")");
     Echo("[ABE] =======================================");
+
     const fixtureHandle=FindFixtureHandle(fixture);
     if(fixtureHandle===null||fixtureHandle===undefined){Echo("[ABE] FIXTURE HANDLE = NIL");return;}
-    let fixtureType:any=null;
-    try{fixtureType=fixtureHandle.FixtureType;}catch(err){fixtureType=null;}
-    if(fixtureType===null||fixtureType===undefined){Echo("[ABE] FixtureType = NIL");return;}
-    let definitions:any=null;
-    try{definitions=fixtureType.AttributeDefinitions;}catch(err){definitions=null;}
-    if(definitions===null||definitions===undefined){try{definitions=fixtureType.Get(fixtureType,"AttributeDefinitions");}catch(err){definitions=null;}}
-    if(definitions===null||definitions===undefined){Echo("[ABE] AttributeDefinitions = NIL");return;}
-    const children=GetObjectChildren(definitions);
-    Echo("[ABE] ATTRIBUTE DEFINITIONS CHILDREN="+String(children.length));
-    const props=["NAME","ATTRIBUTE","SUBATTRIBUTE","WHEEL","WHEELNAME","WHEELINDEX","CHANNELFUNCTION","FEATURE","INDEX","LINK"];
-    for(let x=0;x<children.length;x++){
-        const child=children[x];
-        if(child===null||child===undefined)continue;
-        let name="";
-        try{const v=child.name;if(typeof v==="string")name=v;}catch(err){}
-        if(name.length===0)name=GetStringProperty(child,"NAME");
-        Echo("[ABE] ATTR #"+String(x+1)+" NAME="+(name.length>0?name:"<nil>")+" ADDR="+GetNamedAddress(child));
-        for(let p=0;p<props.length;p++){const value=GetStringProperty(child,props[p]);if(value.length>0)Echo("[ABE]   "+props[p]+"="+value);}
-        const sub=GetObjectChildren(child);
-        if(sub.length>0){
-            Echo("[ABE]   CHILDREN="+String(sub.length));
-            for(let s=0;s<sub.length&&s<20;s++){
-                const item=sub[s];
-                let itemName="";
-                try{const v=item.name;if(typeof v==="string")itemName=v;}catch(err){}
-                if(itemName.length===0)itemName=GetStringProperty(item,"NAME");
-                Echo("[ABE]   CHILD #"+String(s+1)+" NAME="+(itemName.length>0?itemName:"<nil>")+" ADDR="+GetNamedAddress(item));
-                for(let p=0;p<props.length;p++){const value=GetStringProperty(item,props[p]);if(value.length>0)Echo("[ABE]     "+props[p]+"="+value);}
-                const grandchildren=GetObjectChildren(item);
-                if(grandchildren.length>0){
-                    Echo("[ABE]     GRANDCHILDREN="+String(grandchildren.length));
-                    for(let g=0;g<grandchildren.length&&g<20;g++){
-                        const grandchild=grandchildren[g];
-                        let grandName="";
-                        try{const v=grandchild.name;if(typeof v==="string")grandName=v;}catch(err){}
-                        if(grandName.length===0)grandName=GetStringProperty(grandchild,"NAME");
-                        Echo("[ABE]     GRANDCHILD #"+String(g+1)+" NAME="+(grandName.length>0?grandName:"<nil>")+" ADDR="+GetNamedAddress(grandchild));
-                        for(let p=0;p<props.length;p++){const value=GetStringProperty(grandchild,props[p]);if(value.length>0)Echo("[ABE]       "+props[p]+"="+value);}
-                    }
-                }
+
+    const channels:any=GetUIChannels(fixtureHandle,true);
+    if(channels===null||channels===undefined){Echo("[ABE] GetUIChannels = NIL");return;}
+
+    let count=0;
+    for(const key in channels){
+        const channel=channels[key];
+        if(channel===null||channel===undefined)continue;
+
+        let rawIndex:any=null;
+        let subAttribute="";
+        try{rawIndex=channel.INDEX;}catch(err){}
+        try{const v=channel.SUBATTRIBUTE;if(typeof v==="string")subAttribute=v.trim();}catch(err){}
+        if(typeof rawIndex!=="number")continue;
+
+        const uiIndex=rawIndex-1;
+        const mainAttribute=GetMainAttributeName(uiIndex);
+        let attributeIndex:any=null;
+        if(mainAttribute.length>0){try{attributeIndex=GetAttributeIndex(mainAttribute);}catch(err){attributeIndex=null;}}
+
+        let channelFunction:any=null;
+        if(attributeIndex!==null&&attributeIndex!==undefined){
+            try{channelFunction=GetChannelFunction(uiIndex,attributeIndex);}catch(err){channelFunction=null;}
+        }
+
+        const channelFunctionAddr=channelFunction===null||channelFunction===undefined?"<nil>":GetNamedAddress(channelFunction);
+
+        Echo("[ABE] UI #"+String(count+1)+" RAW INDEX="+String(rawIndex)+" SUBATTRIBUTE="+(subAttribute.length>0?subAttribute:"<nil>"));
+        Echo("[ABE]   NORMALIZED INDEX="+String(uiIndex));
+        Echo("[ABE]   MAIN ATTRIBUTE="+(mainAttribute.length>0?mainAttribute:"<nil>"));
+        Echo("[ABE]   ATTRIBUTE INDEX="+(attributeIndex===null||attributeIndex===undefined?"<nil>":String(attributeIndex)));
+        Echo("[ABE]   CHANNEL FUNCTION="+channelFunctionAddr);
+
+        if(channelFunction!==null&&channelFunction!==undefined){
+            const children=GetObjectChildren(channelFunction);
+            Echo("[ABE]   CHANNEL SETS="+String(children.length));
+            for(let i=0;i<children.length&&i<30;i++){
+                const cs=children[i];
+                if(cs===null||cs===undefined)continue;
+                const name=GetChannelSetName(cs,i+1);
+                Echo("[ABE]     SET #"+String(i+1)+" NAME="+name+" ADDR="+GetNamedAddress(cs));
+                const wheelSlot=GetStringProperty(cs,"WHEELSLOTINDEX");
+                if(wheelSlot.length>0)Echo("[ABE]       WHEELSLOTINDEX="+wheelSlot);
+                const dmxFrom=GetStringProperty(cs,"DMXFROM");
+                if(dmxFrom.length>0)Echo("[ABE]       DMXFROM="+dmxFrom);
+                const dmxTo=GetStringProperty(cs,"DMXTO");
+                if(dmxTo.length>0)Echo("[ABE]       DMXTO="+dmxTo);
             }
         }
+        count++;
     }
+
+    Echo("[ABE] UI CHANNEL COUNT="+String(count));
     Echo("[ABE] =======================================");
 }
 
