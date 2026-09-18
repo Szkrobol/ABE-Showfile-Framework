@@ -521,10 +521,10 @@ function TestStrobePlan(discovery: ABEDiscoveredPatch): void {
 
 function TestStrobeCommand(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
-    Echo("[ABE] STROBE COMMAND TEST");
+    Echo("[ABE] STROBE CHANNEL-FUNCTION TEST");
     Echo("[ABE] TARGET=Z05 FIRST FIXTURE / B-EYE");
-    Echo("[ABE] DIRECT FIXTURE SELECTION / NO GROUP DEPENDENCY");
-    Echo("[ABE] NO PRESET IS STORED");
+    Echo("[ABE] TESTS DIRECT CHANNEL-FUNCTION ATTRIBUTES");
+    Echo("[ABE] NOTHING IS STORED");
     Echo("[ABE] =======================================");
 
     for (let z = 0; z < discovery.zones.length; z++) {
@@ -536,32 +536,32 @@ function TestStrobeCommand(discovery: ABEDiscoveredPatch): void {
         }
 
         const fixture = zone.fixtures[0];
-        const steps = BuildStrobePlan(fixture);
 
-        if (steps.length === 0) {
-            Echo("[ABE] NO STROBE PLAN");
-            return;
-        }
+        Echo("[ABE] TEST 1 -> NORMAL STROBE CHANNEL FUNCTION");
+        Echo("[ABE]   SELECT: Fixture " + String(fixture.number));
+        Echo("[ABE]   VALUE: Attribute \"Shutter1Strobe\" At ChannelSet \"max Strobe\"");
+        Cmd("ClearAll");
+        Cmd("Fixture " + String(fixture.number));
+        Cmd('Attribute "Shutter1Strobe" At ChannelSet "max Strobe"');
 
-        for (let i = 0; i < steps.length; i++) {
-            const step = steps[i];
+        Echo("[ABE] TEST 2 -> RANDOM STROBE CHANNEL FUNCTION");
+        Echo("[ABE]   SELECT: Fixture " + String(fixture.number));
+        Echo("[ABE]   VALUE: Attribute \"Shutter1StrobeRandom\" At ChannelSet \"max Rnd\"");
+        Cmd("ClearAll");
+        Cmd("Fixture " + String(fixture.number));
+        Cmd('Attribute "Shutter1StrobeRandom" At ChannelSet "max Rnd"');
 
-            Echo("[ABE] EXECUTE -> " + step.name);
-            Echo("[ABE]   DIRECT SELECT: Fixture " + String(fixture.number));
-            Echo("[ABE]   VALUE: " + step.valueCommand);
-
-            Cmd("ClearAll");
-            Cmd("Fixture " + String(fixture.number));
-
-            if (step.valueCommand.length > 0) {
-                Cmd(step.valueCommand);
-            }
-        }
+        Echo("[ABE] TEST 3 -> SHUTTER OPEN CHANNEL FUNCTION");
+        Echo("[ABE]   SELECT: Fixture " + String(fixture.number));
+        Echo("[ABE]   VALUE: Attribute \"Shutter1\" At ChannelSet \"open\"");
+        Cmd("ClearAll");
+        Cmd("Fixture " + String(fixture.number));
+        Cmd('Attribute "Shutter1" At ChannelSet "open"');
 
         Cmd("ClearAll");
 
         Echo("[ABE] =======================================");
-        Echo("[ABE] COMMAND TEST COMPLETE");
+        Echo("[ABE] CHANNEL-FUNCTION TEST COMPLETE");
         Echo("[ABE] NOTHING WAS STORED");
         Echo("[ABE] =======================================");
         return;
