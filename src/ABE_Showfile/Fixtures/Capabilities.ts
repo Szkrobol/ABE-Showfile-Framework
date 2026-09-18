@@ -320,11 +320,13 @@ export function DebugNativeStrobeDiscovery(fixtureHandle: any, fixtureNumber: nu
     }
 
     const channels = ReadUIChannels(fixtureHandle);
+    Echo("[ABE] UI CHANNELS=" + String(channels.length));
     let found = false;
     for (let i = 0; i < channels.length; i++) {
         const channel = channels[i];
         const name = GetUIChannelAttributeName(channel);
         const index = GetUIChannelIndex(channel);
+        Echo("[ABE] UI #" + String(i + 1) + " ATTRIBUTE=" + String(name) + " INDEX=" + String(index));
         if (name === null || index === null) continue;
         if (name.trim().toLowerCase() !== "shutter1") continue;
 
