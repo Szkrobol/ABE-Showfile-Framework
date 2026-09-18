@@ -6,7 +6,7 @@ import {
     CreateEmptyCapabilities,
 } from "./Types";
 
-import { GetObjectChildren, GetPatchContext, GetPatchFixtures, GetPatchedFixtureNumber } from "./Patch";
+import { GetObjectChildren } from "./Patch";
 
 function ContainsAttribute(source: string, tokens: string[]): boolean {
     const lower = source.toLowerCase();
@@ -205,39 +205,18 @@ function ReadUIChannels(fixture: any): any[] {
     return FindChannels(fixture, 0);
 }
 
-export function DebugShutterChannels(fixtureNumber: number): void {
+export function DebugShutterChannels(fixtureHandle: any, fixtureNumber: number): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] SHUTTER CHANNEL DISCOVERY DEBUG");
     Echo("[ABE] FIXTURE=" + String(fixtureNumber));
 
-    let fixtureHandle: any = null;
-
-    // GetSubfixture(number) is not reliable for this purpose in the MA3 runtime.
-    // Discovery already has the real patch object, so resolve the fixture by
-    // scanning the same direct Patch().Stages[1].Fixtures collection.
-    try {
-        const context = GetPatchContext();
-        if (context !== null) {
-            const patchFixtures = GetPatchFixtures(context.fixtures);
-            for (let i = 0; i < patchFixtures.length; i++) {
-                const candidate = patchFixtures[i];
-                if (GetPatchedFixtureNumber(candidate) === fixtureNumber) {
-                    fixtureHandle = candidate;
-                    break;
-                }
-            }
-        }
-    } catch (err) {
-        fixtureHandle = null;
-    }
-
     if (fixtureHandle === null || fixtureHandle === undefined) {
-        Echo("[ABE] FAILED TO RESOLVE PATCH FIXTURE HANDLE");
+        Echo("[ABE] FAILED TO RECEIVE PATCH FIXTURE HANDLE");
         Echo("[ABE] =======================================");
         return;
     }
 
-    Echo("[ABE] PATCH FIXTURE HANDLE RESOLVED");
+    Echo("[ABE] PATCH FIXTURE HANDLE RECEIVED");
 
     const channels = ReadUIChannels(fixtureHandle);
     Echo("[ABE] UI CHANNELS=" + String(channels.length));
