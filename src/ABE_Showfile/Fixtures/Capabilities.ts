@@ -298,6 +298,73 @@ export function DebugShutterHierarchy(fixtureHandle: any, fixtureNumber: number)
     Echo("[ABE] =======================================");
 }
 
+function ClassifyNativeStrobeFunction(name: string): string {
+    const normalized = name.trim().toLowerCase();
+    if (normalized.indexOf("strobemode") >= 0 || normalized.indexOf("strobe mode") >= 0) return "MODE";
+    if (normalized.indexOf("stroberandom") >= 0 || normalized.indexOf("random") >= 0) return "RANDOM";
+    if (normalized.indexOf("pulseopen") >= 0 || normalized.indexOf("pulse open") >= 0) return "PULSE_OPEN";
+    if (normalized.indexOf("pulseclose") >= 0 || normalized.indexOf("pulse close") >= 0) return "PULSE_CLOSE";
+    if (normalized.indexOf("strobe") >= 0) return "STROBE";
+    return "";
+}
+
+export function DebugNativeStrobeDiscovery(fixtureHandle: any, fixtureNumber: number): void {
+    Echo("[ABE] ========================================");
+    Echo("[ABE] NATIVE STROBE DISCOVERY DEBUG");
+    Echo("[ABE] FIXTURE=" + String(fixtureNumber));
+    Echo("[ABE] ========================================");
+    if (fixtureHandle === null || fixtureHandle === undefined) {
+        Echo("[ABE] FAILED TO RECEIVE PATCH FIXTURE HANDLE");
+        Echo("[ABE] ========================================");
+        return;
+    }
+
+    const channels = ReadUIChannels(fixtureHandle);
+    let found = false;
+    for (let i = 0; i < channels.length; i++) {
+        const channel = channels[i];
+        const name = GetUIChannelAttributeName(channel);
+        const index = GetUIChannelIndex(channel);
+        if (name === null || index === null || NormalizeFeatureGroup(name) === "") continue;
+        if (name.trim().toLowerCase() !== "shutter1") continue;
+
+        found = true;
+        Echo("[ABE] SHUTTER ATTRIBUTE=" + name + " UI CHANNEL=" + String(index));
+        let attributeIndex: any = null;
+        try { attributeIndex = GetAttributeIndex(name); } catch (err) { attributeIndex = null; }
+        let channelFunction: any = null;
+        try { channelFunction = GetChannelFunction(index - 1, attributeIndex); } catch (err) { channelFunction = null; }
+        if (channelFunction === null || channelFunction === undefined) {
+            Echo("[ABE] CHANNEL FUNCTION=nil");
+            break;
+        }
+
+        const parent = ReadParentHandle(channelFunction);
+        if (parent === null || parent === undefined) {
+            Echo("[ABE] CHANNEL FUNCTION PARENT=nil");
+            break;
+        }
+
+        const siblings = GetObjectChildren(parent);
+        Echo("[ABE] NATIVE STROBE FUNCTION CANDIDATES=" + String(siblings.length));
+        for (let s = 0; s < siblings.length; s++) {
+            const sibling = siblings[s];
+            const siblingName = ReadObjectName(sibling);
+            const classification = ClassifyNativeStrobeFunction(siblingName);
+            if (classification === "") continue;
+            Echo("[ABE] CANDIDATE #" + String(s + 1) + " CLASS=" + classification + " NAME=" + siblingName);
+            const childSets = GetObjectChildren(sibling);
+            for (let c = 0; c < childSets.length; c++) {
+                const childName = ReadObjectName(childSets[c]);
+                Echo("[ABE]   CHANNELSET #" + String(c + 1) + " NAME=" + (childName.length > 0 ? childName : "<NO NAME>"));
+            }
+        }
+        break;
+    }
+    if (!found) Echo("[ABE] Shutter1 UI CHANNEL NOT FOUND");
+    Echo("[ABE] ========================================");
+}
+
 export function DebugShutterChannels(fixtureHandle: any, fixtureNumber: number): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] SHUTTER CHANNEL DISCOVERY DEBUG");
