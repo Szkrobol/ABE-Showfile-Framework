@@ -770,7 +770,7 @@ function AddStrobeCaptureSteps(fixture:ABEFixture,result:ABEPresetCaptureStep[],
             name:label+" "+plan.name,
             selectionCommand:"ClearAll; Group "+String(masterGroup),
             valueCommand:plan.valueCommand,
-            storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,nextOffset))+" \\""+label+" "+plan.name+"\\" /Overwrite /NoConfirmation",
+            storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,nextOffset))+" \""+label+" "+plan.name+"\" /Overwrite /NoConfirmation",
             clearCommand:"ClearAll"
         });
         nextOffset++;
