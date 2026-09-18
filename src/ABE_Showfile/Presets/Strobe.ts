@@ -72,11 +72,20 @@ export function BuildStrobePlan(fixture: ABEFixture): ABEStrobePlanStep[] {
     if (mode === "NATIVE" && fixture.capabilities.nativeStrobe !== null) {
         const native = fixture.capabilities.nativeStrobe;
         let strobe: ABEStrobeChannelSet | null = null;
+        let strobe: ABEStrobeChannelSet | null = null;
+        let strobeAttribute: string | null = null;
         let random: ABEStrobeChannelSet | null = null;
+        let randomAttribute: string | null = null;
         for (let i = 0; i < native.functions.length; i++) {
             const fn = native.functions[i];
-            if (fn.type === "STROBE" && strobe === null) strobe = FindMaxStrobe(fn.channelSets);
-            if (fn.type === "RANDOM" && random === null) random = FindRandomStrobe(fn.channelSets);
+            if (fn.type === "STROBE" && strobe === null) {
+                strobe = FindMaxStrobe(fn.channelSets);
+                if (strobe !== null) strobeAttribute = fn.attribute;
+            }
+            if (fn.type === "RANDOM" && random === null) {
+                random = FindRandomStrobe(fn.channelSets);
+                if (random !== null) randomAttribute = fn.attribute;
+            }
         }
 
         const shutterSets = fixture.capabilities.shutterAttribute !== null
@@ -85,9 +94,9 @@ export function BuildStrobePlan(fixture: ABEFixture): ABEStrobePlanStep[] {
         const off = FindShutterOpen(shutterSets);
 
         result.push(BuildNativeStep(fixture, "OFF", fixture.capabilities.shutterAttribute, off));
-        result.push(BuildNativeStep(fixture, "STROBE", native.attribute, strobe));
+        result.push(BuildNativeStep(fixture, "STROBE", strobeAttribute, strobe));
         result.push(random !== null
-            ? BuildNativeStep(fixture, "RANDOM", native.attribute, random)
+            ? BuildNativeStep(fixture, "RANDOM", randomAttribute, random)
             : BuildFallbackStep(fixture, "RANDOM"));
         return result;
     }
