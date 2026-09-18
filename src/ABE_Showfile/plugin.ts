@@ -3,7 +3,7 @@ import { SetupConfigCallbacks } from "./Core/ConfigUI";
 import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI";
 import { BuildGroups } from "./Groups/Manager";
 import { BuildDimmerCapturePlan } from "./Presets/Dimmer";
-import { BuildBeamCapturePlan, DebugPrismDiscovery, DebugPrismTrace } from "./Presets/Beam";
+import { BuildBeamCapturePlan, DebugPrismTrace } from "./Presets/Beam";
 import { BuildFocusCapturePlan, ReportFocusCapturePlan } from "./Presets/Focus";
 import { BuildGoboPresetPlan, BuildGoboRotationPresetPlan, ReportGoboPresetPlan, DebugGoboChannelSetPlan, ExecuteGoboPresetBuild } from "./Presets/Gobo";
 import { GetPositionDefinitions } from "./Presets/Definitions";
