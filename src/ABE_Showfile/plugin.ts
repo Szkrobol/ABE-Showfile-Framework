@@ -1,5 +1,5 @@
 import { DiscoverPatch, DebugSubfixtures, ABEDiscoveredPatch } from "./Fixtures/Discovery";
-import { DebugShutterChannels } from "./Fixtures/Capabilities";
+import { DebugShutterChannels, DebugShutterHierarchy } from "./Fixtures/Capabilities";
 import { GetPatchContext, FindGroupingFixture, GetObjectChildren, GetPatchedFixtureNumber } from "./Fixtures/Patch";
 import { SetupConfigCallbacks } from "./Core/ConfigUI";
 import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI";
@@ -501,8 +501,38 @@ function Main(...context: any[]): void {
     if (dbg === "17") { TestZoomPresetBuildExecute(discovery); return; }
     if (dbg === "18") { TestFocusPlaceholderBuildExecute(discovery); return; }
     if (dbg === "19") { TestShutterDiscoveryDebug(discovery); return; }
+    if (dbg === "20") { TestShutterHierarchyDebug(discovery); return; }
     ShowGroupConfigUI(discovery, (_config, _zoneId) => {
         BuildGroups(discovery);
     });
 }
 export = [Main];
+function TestShutterHierarchyDebug(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] SHUTTER HIERARCHY DEBUG");
+    Echo("[ABE] TARGET=Z04 FIRST FIXTURE");
+    Echo("[ABE] =======================================");
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.zone.key !== "Z04") continue;
+        if (zone.fixtures.length === 0) { Echo("[ABE] Z04 HAS NO FIXTURES"); return; }
+        const fixture = zone.fixtures[0];
+        let fixtureHandle: any = null;
+        try {
+            const context = GetPatchContext();
+            if (context !== null) {
+                const grouping = FindGroupingFixture(context.fixtures, 4000);
+                if (grouping !== null) {
+                    const children = GetObjectChildren(grouping);
+                    for (let i = 0; i < children.length; i++) {
+                        if (GetPatchedFixtureNumber(children[i]) === fixture.number) { fixtureHandle = children[i]; break; }
+                    }
+                }
+            }
+        } catch (err) { fixtureHandle = null; }
+        DebugShutterHierarchy(fixtureHandle, fixture.number);
+        return;
+    }
+    Echo("[ABE] Z04 NOT FOUND");
+}
+
