@@ -284,6 +284,45 @@ export function DebugPrismWheelMapping(fixture:ABEFixture):void {
 
     Echo("[ABE] UI CHANNEL COUNT="+String(count));
 
+    Echo("[ABE] =======================================");
+    Echo("[ABE] FIXTURE TYPE WHEEL E SLOT MAPPING");
+    let fixtureType:any=null;
+    try{fixtureType=fixtureHandle.FixtureType;}catch(err){fixtureType=null;}
+    let wheels:any=null;
+    if(fixtureType!==null&&fixtureType!==undefined){
+        try{wheels=fixtureType.Wheels;}catch(err){wheels=null;}
+        if(wheels===null||wheels===undefined){try{wheels=fixtureType.Get(fixtureType,"Wheels");}catch(err){wheels=null;}}
+    }
+    if(wheels!==null&&wheels!==undefined){
+        const wheelChildren=GetObjectChildren(wheels);
+        for(let w=0;w<wheelChildren.length;w++){
+            const wheel=wheelChildren[w];
+            if(wheel===null||wheel===undefined)continue;
+            let wheelName="";
+            try{const v=wheel.name;if(typeof v==="string")wheelName=v.trim();}catch(err){}
+            if(wheelName.length===0)wheelName=GetStringProperty(wheel,"NAME");
+            if(NormalizeName(wheelName)!=="e")continue;
+            const slots=GetObjectChildren(wheel);
+            Echo("[ABE] WHEEL E SLOTS="+String(slots.length));
+            for(let s=0;s<slots.length;s++){
+                const slot=slots[s];
+                if(slot===null||slot===undefined)continue;
+                const slotName=GetChannelSetName(slot,s+1);
+                Echo("[ABE]   SLOT #"+String(s+1)+" NAME="+slotName);
+                Echo("[ABE]     ADDR="+GetNamedAddress(slot));
+                Echo("[ABE]     DMXFROM="+GetStringProperty(slot,"DMXFROM"));
+                Echo("[ABE]     DMXTO="+GetStringProperty(slot,"DMXTO"));
+                Echo("[ABE]     WHEELSLOTINDEX="+GetStringProperty(slot,"WHEELSLOTINDEX"));
+                Echo("[ABE]     PHYSICALFROM="+GetStringProperty(slot,"PHYSICALFROM"));
+                Echo("[ABE]     PHYSICALTO="+GetStringProperty(slot,"PHYSICALTO"));
+            }
+            break;
+        }
+    }else{
+        Echo("[ABE] WHEELS = NIL");
+    }
+    Echo("[ABE] =======================================");
+
     // Optional runtime probe for the Viper Effect Wheel (Wheel E).
     // Set GlobalVars ABE_PrismTestValue to a numeric value before running ABE_Debug=14.
     const prismTestValue=GetVar(GlobalVars(),"ABE_PrismTestValue");
