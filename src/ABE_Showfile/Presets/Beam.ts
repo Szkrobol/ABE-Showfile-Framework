@@ -150,10 +150,6 @@ function DebugPrismResolution(fixture:ABEFixture,fixtureHandle:any):void {
                         if(typeof attribute.name==="string")resolvedAttribute=attribute.name.trim();
                     } catch(err){}
                     if(resolvedAttribute.length===0)resolvedAttribute=GetStringProperty(attribute,"NAME");
-                    try {
-                        const value=attribute.FEATUREGROUP;
-                        if(typeof value==="string")featureGroup=value.trim();
-                    } catch(err){}
                 }
             } catch(err){}
         }
