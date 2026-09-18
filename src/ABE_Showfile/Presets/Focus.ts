@@ -284,7 +284,7 @@ export function ReportFocusCapturePlan(fixture:ABEFixture):void {
         const step=steps[i];
         if(step.key.indexOf("ZOOM_")===0)zoomCount++;
         else focusCount++;
-        Echo("[ABE]   "+step.name+" -> "+(step.valueCommand.length>0?step.valueCommand:"EMPTY FOCUS PLACEHOLDER")+" | "+step.storeCommand);
+        const valueCommand=step.valueCommand===undefined?"":String(step.valueCommand);\n        Echo("[ABE]   "+step.name+" -> "+(valueCommand.length>0?valueCommand:"EMPTY FOCUS PLACEHOLDER")+" | "+step.storeCommand);
     }
 
     Echo("[ABE]   TOTAL ZOOM PRESETS="+String(zoomCount));
