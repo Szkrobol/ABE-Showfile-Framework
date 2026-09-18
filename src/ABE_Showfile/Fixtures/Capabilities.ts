@@ -169,15 +169,46 @@ export function ResolveChannelSetsForUIChannel(uiChannelIndex: number): ABEChann
 
     let children: any[] = [];
     try { children = GetObjectChildren(channelFunction); } catch (err) { children = []; }
+
+    // A fixture can split one semantic attribute across multiple ChannelFunctions
+    // under the same parent. Example: Robin 600 has "Shutter1 1" (closed)
+    // and "Shutter1 9" (open). Aggregate only numbered siblings belonging to
+    // the exact attribute; do not absorb related functions such as Shutter1Strobe.
+    const functionHandles: any[] = [channelFunction];
+    const parent = ReadParentHandle(channelFunction);
+    if (parent !== null && parent !== undefined) {
+        const siblings = GetObjectChildren(parent);
+        const prefix = mainAttributeName.trim().toLowerCase() + " ";
+        for (let s = 0; s < siblings.length; s++) {
+            const sibling = siblings[s];
+            if (sibling === null || sibling === undefined || sibling === channelFunction) continue;
+            const siblingName = ReadObjectName(sibling).toLowerCase();
+            if (siblingName.indexOf(prefix) !== 0) continue;
+            let suffix = siblingName.substring(prefix.length).trim();
+            let numericSuffix = true;
+            if (suffix.length === 0) numericSuffix = false;
+            for (let q = 0; q < suffix.length; q++) {
+                const code = suffix.charCodeAt(q);
+                if (code < 48 || code > 57) { numericSuffix = false; break; }
+            }
+            if (numericSuffix) functionHandles.push(sibling);
+        }
+    }
+
     const result: ABEChannelSet[] = [];
-    for (let i = 0; i < children.length; i++) {
-        const child = children[i];
-        if (child === null || child === undefined) continue;
-        const name = ReadChannelSetName(child, i + 1);
-        if (name.trim().toLowerCase() === "no feature") continue;
-        let exists = false;
-        for (let r = 0; r < result.length; r++) if (result[r].index === i + 1 || result[r].name.trim().toLowerCase() === name.trim().toLowerCase()) { exists = true; break; }
-        if (!exists) result.push({ index: i + 1, name });
+    for (let f = 0; f < functionHandles.length; f++) {
+        const functionChildren = f === 0 ? children : GetObjectChildren(functionHandles[f]);
+        for (let i = 0; i < functionChildren.length; i++) {
+            const child = functionChildren[i];
+            if (child === null || child === undefined) continue;
+            const name = ReadChannelSetName(child, i + 1);
+            if (name.trim().toLowerCase() === "no feature") continue;
+            let exists = false;
+            for (let r = 0; r < result.length; r++) {
+                if (result[r].name.trim().toLowerCase() === name.trim().toLowerCase()) { exists = true; break; }
+            }
+            if (!exists) result.push({ index: result.length + 1, name });
+        }
     }
     return result;
 }
