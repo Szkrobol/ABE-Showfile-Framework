@@ -24,6 +24,7 @@ function GetNamedAddress(handle:any):string { try { const address=handle.ToAddr(
 function GetChannelSetName(handle:any, fallbackIndex:number):string { const name=GetStringProperty(handle,"NAME"); if(name.length>0)return name; const address=GetNamedAddress(handle); if(address.length>0){ let slash=-1; for(let i=0;i<address.length;i++)if(address.substring(i,i+1)==="/")slash=i; if(slash>=0&&slash+1<address.length)return address.substring(slash+1); } return "#"+String(fallbackIndex); }
 function IsGoboAttribute(attribute:string):boolean { return attribute.indexOf("Gobo")===0&&attribute.indexOf("Pos")<0; }
 function IsGoboRotationAttribute(attribute:string):boolean { return attribute.indexOf("Gobo")===0&&attribute.indexOf("Pos")>=0; }
+function GetFixtureLabel(fixture:ABEFixture):string { const name=String(fixture.zone.name).trim(); if(name.length>0)return name; return "Fixture"; }
 function GetWheelSlotIndex(channelSet:any,fallbackIndex:number):number { const raw=GetStringProperty(channelSet,"WHEELSLOTINDEX"); if(raw.length>0){ const value=Number(raw); if(Number.isFinite(value)&&value>=0)return value; } return fallbackIndex; }
 
 function GetDMXPercent(value:string):number {
@@ -76,8 +77,8 @@ function FindFixtureHandle(fixture:ABEFixture):any|null { const context=GetPatch
 export function BuildGoboChannelSetPlan(fixtureHandle:any,fixtureNumber:number,fixtureName:string):ABEGoboChannelSetPlan { const zoneStart=Math.floor(fixtureNumber/1000)*1000; return BuildChannelSetPlanForFixture(fixtureHandle,fixtureNumber,fixtureName,zoneStart); }
 
 export function BuildGoboPresetPlan(fixture:ABEFixture):ABEGoboBuildStep[] {
-    const handle=FindFixtureHandle(fixture); if(handle===null)return[]; const presetStart=GetGoboPresetStart(fixture.zone); const plan=BuildChannelSetPlanForFixture(handle,fixture.number,fixture.name,presetStart); const steps:ABEGoboBuildStep[]=[]; const masterGroup=GetZoneGroupNumber(fixture.zone,GROUP_ROLE_MASTER);
-    for(let i=0;i<plan.logicalGobos.length;i++){ const logical=plan.logicalGobos[i]; const presetNumber=presetStart+i; steps.push({presetNumber,category:"GOBO",attribute:logical.attribute,index:logical.wheelSlotIndex,name:logical.name,valuePercent:logical.valuePercent,selectionCommand:"ClearAll; Group "+String(masterGroup),valueCommand:"Attribute \""+logical.attribute+"\" At ChannelSet "+String(logical.channelSetIndex),storeCommand:"Store Preset 3."+String(presetNumber)+" \""+logical.attribute+" "+String(logical.wheelSlotIndex)+" - "+logical.name+"\" /Overwrite /NoConfirmation",clearCommand:"ClearAll"}); }
+    const handle=FindFixtureHandle(fixture); if(handle===null)return[]; const presetStart=GetGoboPresetStart(fixture.zone); const plan=BuildChannelSetPlanForFixture(handle,fixture.number,fixture.name,presetStart); const steps:ABEGoboBuildStep[]=[]; const masterGroup=GetZoneGroupNumber(fixture.zone,GROUP_ROLE_MASTER); const fixtureLabel=GetFixtureLabel(fixture);
+    for(let i=0;i<plan.logicalGobos.length;i++){ const logical=plan.logicalGobos[i]; const presetNumber=presetStart+i; steps.push({presetNumber,category:"GOBO",attribute:logical.attribute,index:logical.wheelSlotIndex,name:fixtureLabel+" "+logical.attribute+" "+logical.name,valuePercent:logical.valuePercent,selectionCommand:"ClearAll; Group "+String(masterGroup),valueCommand:"Attribute \""+logical.attribute+"\" At ChannelSet "+String(logical.channelSetIndex),storeCommand:"Store Preset 3."+String(presetNumber)+" \""+fixtureLabel+" "+logical.attribute+" "+logical.name+"\" /Overwrite /NoConfirmation",clearCommand:"ClearAll"}); }
     return steps;
 }
 
@@ -95,6 +96,7 @@ export function BuildGoboRotationPresetPlan(fixture:ABEFixture):ABEGoboBuildStep
     const presetStart=GetGoboPresetStart(fixture.zone);
     const plan=BuildChannelSetPlanForFixture(handle,fixture.number,fixture.name,presetStart);
     const masterGroup=GetZoneGroupNumber(fixture.zone,GROUP_ROLE_MASTER);
+    const fixtureLabel=GetFixtureLabel(fixture);
     const steps:ABEGoboBuildStep[]=[];
     let presetNumber=presetStart+plan.logicalGobos.length;
     const attributes:string[]=[];
@@ -113,11 +115,11 @@ export function BuildGoboRotationPresetPlan(fixture:ABEFixture):ABEGoboBuildStep
                 category:"GOBO_ROTATION",
                 attribute,
                 index:s,
-                name:attribute+" ROT "+slot,
+                name:fixtureLabel+" "+attribute+" ROT "+slot,
                 valuePercent:0,
                 selectionCommand:"ClearAll; Group "+String(masterGroup),
                 valueCommand:"",
-                storeCommand:"Store Preset 3."+String(presetNumber)+" \""+attribute+" ROT "+slot+"\" /Overwrite /NoConfirmation",
+                storeCommand:"Store Preset 3."+String(presetNumber)+" \""+fixtureLabel+" "+attribute+" ROT "+slot+"\" /Overwrite /NoConfirmation",
                 clearCommand:"ClearAll",
             });
             presetNumber++;
