@@ -14,6 +14,7 @@ import { GetGlobalPositionPresetNumber } from "./Presets/Numbers";
 import { ExecutePresetCapturePlan } from "./Presets/Builder";
 import { ABEPresetCaptureStep } from "./Presets/Types";
 import { BuildAndCreatePositionMacro } from "./Presets/PositionMacro";
+import { BuildStrobePlan, ReportStrobePlan } from "./Presets/Strobe";
 import { BuildRegistryId, DebugRegistry, RegisterObject } from "./Core/Registry";
 
 function ReportDiscovery(discovery: ABEDiscoveredPatch): void {
@@ -500,6 +501,24 @@ function TestPositionMacroBuild(discovery: ABEDiscoveredPatch): void {
     BuildAndCreatePositionMacro(discovery);
 }
 
+function TestStrobePlan(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] STROBE PLAN / READ-ONLY TEST");
+    Echo("[ABE] =======================================");
+    let planned = 0;
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.fixtures.length === 0) continue;
+        const fixture = zone.fixtures[0];
+        ReportStrobePlan(fixture);
+        planned += BuildStrobePlan(fixture).length;
+    }
+    Echo("[ABE] =======================================");
+    Echo("[ABE] STROBE PLAN COMPLETE -> steps=" + String(planned));
+    Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE");
+    Echo("[ABE] =======================================");
+}
+
 function Main(...context: any[]): void {
     Echo(": =======================================");
     Echo(": ABE SHOWFILE");
@@ -532,6 +551,7 @@ function Main(...context: any[]): void {
     if (dbg === "19") { TestShutterDiscoveryDebug(discovery); return; }
     if (dbg === "20") { TestShutterHierarchyDebug(discovery); return; }
     if (dbg === "21") { TestNativeStrobeDiscoveryDebug(discovery); return; }
+    if (dbg === "22") { TestStrobePlan(discovery); return; }
     ShowGroupConfigUI(discovery, (_config, _zoneId) => {
         BuildGroups(discovery);
     });
