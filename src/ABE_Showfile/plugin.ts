@@ -130,6 +130,33 @@ function TestFocusPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
 }
 
+function TestZoomPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] ZOOM PRESET BUILD EXECUTE");
+    Echo("[ABE] =======================================");
+    Echo("[ABE] ONLY ZOOM PRESETS ARE WRITTEN; FOCUS PLACEHOLDERS ARE SKIPPED");
+    Cmd("ClearAll");
+    let totalCreated = 0;
+    let totalFailed = 0;
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.fixtures.length === 0) continue;
+        const fixture = zone.fixtures[0];
+        const allSteps = BuildFocusCapturePlan(fixture);
+        const zoomSteps: ABEPresetCaptureStep[] = [];
+        for (let i = 0; i < allSteps.length; i++) {
+            if (allSteps[i].key.indexOf("ZOOM_") === 0) zoomSteps.push(allSteps[i]);
+        }
+        const result = ExecutePresetCapturePlan(zoomSteps);
+        totalCreated += result.executed;
+        totalFailed += result.failed;
+    }
+    Cmd("ClearAll");
+    Echo("[ABE] =======================================");
+    Echo("[ABE] ZOOM BUILD COMPLETE -> created=" + String(totalCreated) + " failed=" + String(totalFailed));
+    Echo("[ABE] =======================================");
+}
+
 function GetPresetNumberFromStoreCommand(command: string | string[]): string {
     const value = Array.isArray(command) ? (command.length > 0 ? command[0] : "") : command;
     const marker = "Store Preset ";
@@ -397,6 +424,7 @@ function Main(...context: any[]): void {
     if (dbg === "14") { TestPrismWheelMapping(discovery); return; }
     if (dbg === "15") { TestFocusPresetBuild(discovery); return; }
     if (dbg === "16") { TestPrismWheelMapping(discovery); return; }
+    if (dbg === "17") { TestZoomPresetBuildExecute(discovery); return; }
     ShowGroupConfigUI(discovery, (_config, _zoneId) => {
         BuildGroups(discovery);
     });
