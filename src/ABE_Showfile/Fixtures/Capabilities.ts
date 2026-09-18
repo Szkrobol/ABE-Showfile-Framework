@@ -5,7 +5,6 @@ import {
     ABEFeatureGroup,
     ABENativeStrobeCapability,
     ABENativeStrobeFunction,
-    ABEChannelSet,
     CreateEmptyCapabilities,
 } from "./Types";
 
