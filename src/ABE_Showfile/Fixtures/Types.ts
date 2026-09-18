@@ -39,6 +39,7 @@ export type ABENativeStrobeFunctionType =
 export interface ABENativeStrobeFunction {
     type: ABENativeStrobeFunctionType;
     name: string;
+    attribute: string;
     channelSets: ABEChannelSet[];
 }
 
