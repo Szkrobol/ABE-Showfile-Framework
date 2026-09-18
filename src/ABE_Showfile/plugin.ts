@@ -10,6 +10,7 @@ import { GetPositionDefinitions } from "./Presets/Definitions";
 import { BuildReferencePositionCaptureStep } from "./Presets/Position";
 import { GetGlobalPositionPresetNumber } from "./Presets/Numbers";
 import { ExecutePresetCapturePlan } from "./Presets/Builder";
+import { ABEPresetCaptureStep } from "./Presets/Types";
 import { BuildAndCreatePositionMacro } from "./Presets/PositionMacro";
 import { BuildRegistryId, DebugRegistry, RegisterObject } from "./Core/Registry";
 
