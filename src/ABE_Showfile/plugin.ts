@@ -32,18 +32,18 @@ function ReportDiscovery(discovery: ABEDiscoveredPatch): void {
 function TestNativeStrobeDiscoveryDebug(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] NATIVE STROBE DISCOVERY DEBUG");
-    Echo("[ABE] TARGET=Z04 FIRST FIXTURE");
+    Echo("[ABE] TARGET=Z05 FIRST FIXTURE");
     Echo("[ABE] =======================================");
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
-        if (zone.zone.key !== "Z04") continue;
-        if (zone.fixtures.length === 0) { Echo("[ABE] Z04 HAS NO FIXTURES"); return; }
+        if (zone.zone.key !== "Z05") continue;
+        if (zone.fixtures.length === 0) { Echo("[ABE] Z05 HAS NO FIXTURES"); return; }
         const fixture = zone.fixtures[0];
         let fixtureHandle: any = null;
         try {
             const context = GetPatchContext();
             if (context !== null) {
-                const grouping = FindGroupingFixture(context.fixtures, 4000);
+                const grouping = FindGroupingFixture(context.fixtures, 5000);
                 if (grouping !== null) {
                     const children = GetObjectChildren(grouping);
                     for (let i = 0; i < children.length; i++) {
@@ -55,7 +55,7 @@ function TestNativeStrobeDiscoveryDebug(discovery: ABEDiscoveredPatch): void {
         DebugNativeStrobeDiscovery(fixtureHandle, fixture.number);
         return;
     }
-    Echo("[ABE] Z04 NOT FOUND");
+    Echo("[ABE] Z05 NOT FOUND");
 }
 
 function TestShutterDiscoveryDebug(discovery: ABEDiscoveredPatch): void {
