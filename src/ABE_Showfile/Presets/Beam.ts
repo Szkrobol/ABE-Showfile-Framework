@@ -19,7 +19,7 @@ function GetChannelSetName(handle:any,index:number):string {
 }
 function NormalizeName(name:string):string{return name.trim().toLowerCase();}
 function GetFixtureLabel(fixture:ABEFixture):string {
-    const name=String(fixture.name).trim();
+    const name=String(fixture.zone.name).trim();
     if(name.length>0)return name;
     return "Fixture";
 }
