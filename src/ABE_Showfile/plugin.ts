@@ -403,7 +403,7 @@ function Main(...context: any[]): void {
     if (dbg === "13") { TestBeamPresetBuildExecute(discovery); return; }
     if (dbg === "14") { TestPrismWheelMapping(discovery); return; }
     if (dbg === "15") { TestFocusPresetBuild(discovery); return; }
-    if (dbg === "15") { TestFocusPresetBuildExecute(discovery); return; }
+    if (dbg === "16") { TestPrismWheelMapping(discovery); return; }
 
     ShowGroupConfigUI(discovery, (_config, _zoneId) => {
         BuildGroups(discovery);
