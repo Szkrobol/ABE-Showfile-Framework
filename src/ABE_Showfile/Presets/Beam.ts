@@ -6,7 +6,7 @@ import { GetZoneGroupNumber, GROUP_ROLE_MASTER } from "../Groups/Numbers";
 import { ReportStrobePlan } from "./Strobe";
 
 interface ABEBeamAttributeInfo { attribute:string; channelSets:ABEChannelSet[]; }
-interface ABEBeamDefinition { key:string; attribute:string; name:string; channelSetIndex:number; offset:number; }
+interface ABEBeamDefinition { key:string; attribute:string; name:string; channelSetIndex:number; channelSetName:string; offset:number; }
 
 function GetStringProperty(handle:any,property:string):string { try { const value=handle.Get(handle,property); if(value!==null&&value!==undefined)return String(value); } catch(err){} return ""; }
 function GetNamedAddress(handle:any):string { try { const address=handle.ToAddr(handle,true); if(address!==null&&address!==undefined)return String(address); } catch(err){} return ""; }
@@ -224,6 +224,56 @@ function DebugFixtureTypeWheels(fixture:ABEFixture,fixtureHandle:any):void {
     Echo("[ABE] =======================================");
 }
 
+function DiscoverPrismWheelSlots(fixtureHandle:any):ABEChannelSet[] {
+    const result:ABEChannelSet[]=[];
+    let fixtureType:any=null;
+    try { fixtureType=fixtureHandle.FixtureType; } catch(err) { fixtureType=null; }
+    if(fixtureType===null||fixtureType===undefined)return result;
+    let wheels:any=null;
+    try { wheels=fixtureType.Wheels; } catch(err) { wheels=null; }
+    if(wheels===null||wheels===undefined){try { wheels=fixtureType.Get(fixtureType,"Wheels"); } catch(err) { wheels=null; }}
+    if(wheels===null||wheels===undefined)return result;
+    const wheelChildren:any[]=GetObjectChildren(wheels);
+    for(let i=0;i<wheelChildren.length;i++){
+        const wheel=wheelChildren[i];
+        if(wheel===null||wheel===undefined)continue;
+        let wheelName="";
+        try { const value=wheel.name; if(typeof value==="string")wheelName=value.trim(); } catch(err){}
+        if(wheelName.length===0)wheelName=GetStringProperty(wheel,"NAME");
+        if(NormalizeName(wheelName)!=="e")continue;
+        const slots:any[]=GetObjectChildren(wheel);
+        for(let s=0;s<slots.length;s++){
+            const slot=slots[s]; if(slot===null||slot===undefined)continue;
+            const name=GetChannelSetName(slot,s+1);
+            if(IsNoFeature(name))continue;
+            let exists=false;
+            for(let x=0;x<result.length;x++)if(NormalizeName(result[x].name)===NormalizeName(name))exists=true;
+            if(!exists)result.push({index:s+1,name});
+        }
+        break;
+    }
+    return result;
+}
+
+function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABEBeamDefinition[],offsetStart:number):number {
+    for(let i=0;i<result.length;i++)if(NormalizeName(result[i].attribute)==="prism")return offsetStart;
+    const slots=DiscoverPrismWheelSlots(fixtureHandle);
+    let offset=offsetStart;
+    for(let i=0;i<slots.length;i++){
+        const slot=slots[i];
+        result.push({
+            key:"BEAM_PRISM_WHEEL_E_"+String(slot.index),
+            attribute:"Prism",
+            name:"BEAM Prism - "+slot.name,
+            channelSetIndex:slot.index,
+            channelSetName:slot.name,
+            offset
+        });
+        offset++;
+    }
+    return offset;
+}
+
 function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAttributeInfo[] {
     const result:ABEBeamAttributeInfo[]=[];
     const channels:any=GetUIChannels(fixtureHandle,true);
@@ -252,19 +302,33 @@ function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAtt
 }
 
 function SanitizeKey(value:string):string { let result="";const normalized=NormalizeName(value);for(let i=0;i<normalized.length;i++){const code=normalized.charCodeAt(i);const ok=(code>=97&&code<=122)||(code>=48&&code<=57)||code===95;if(ok)result=result+normalized.substring(i,i+1);else result=result+"_";}return result; }
-function GetDefinitions(fixture:ABEFixture,fixtureHandle:any):ABEBeamDefinition[]{const result:ABEBeamDefinition[]=[];const attributes=DiscoverBeamAttributes(fixture,fixtureHandle);let offset=PRESET_BEAM_EFFECT_START;for(let a=0;a<attributes.length;a++){const info=attributes[a];const safeAttribute=SanitizeKey(info.attribute);for(let s=0;s<info.channelSets.length;s++){const cs=info.channelSets[s];result.push({key:"BEAM_"+safeAttribute+"_"+String(cs.index),attribute:info.attribute,name:"BEAM "+info.attribute+" - "+cs.name,channelSetIndex:cs.index,offset});offset++;}}return result;}
+function GetDefinitions(fixture:ABEFixture,fixtureHandle:any):ABEBeamDefinition[]{
+    const result:ABEBeamDefinition[]=[];
+    const attributes=DiscoverBeamAttributes(fixture,fixtureHandle);
+    let offset=PRESET_BEAM_EFFECT_START;
+    for(let a=0;a<attributes.length;a++){
+        const info=attributes[a];
+        const safeAttribute=SanitizeKey(info.attribute);
+        for(let s=0;s<info.channelSets.length;s++){
+            const cs=info.channelSets[s];
+            result.push({key:"BEAM_"+safeAttribute+"_"+String(cs.index),attribute:info.attribute,name:"BEAM "+info.attribute+" - "+cs.name,channelSetIndex:cs.index,channelSetName:cs.name,offset});
+            offset++;
+        }
+    }
+    AddPrismWheelDefinition(fixture,fixtureHandle,result,offset);
+    return result;
+}
 function FindFixtureHandle(fixture:ABEFixture):any|null { const context=GetPatchContext();if(context===null)return null;const grouping=FindGroupingFixture(context.fixtures,fixture.zone.start);if(grouping===null)return null;const children=GetObjectChildren(grouping);for(let i=0;i<children.length;i++){const child=children[i];if(child!==null&&child!==undefined&&GetPatchedFixtureNumber(child)===fixture.number)return child;}return null; }
 
 export function BuildBeamCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[] {
     const result:ABEPresetCaptureStep[]=[];
     const handle=FindFixtureHandle(fixture);
-    if(fixture.number===1001){DebugGobo3ChannelSets(fixture,handle);DebugFixtureTypeLinks(fixture,handle);DebugFixtureTypeWheels(fixture,handle);}
-    if(handle===null)return result;
+        if(handle===null)return result;
     const masterGroup=GetZoneGroupNumber(fixture.zone,GROUP_ROLE_MASTER);
     const definitions=GetDefinitions(fixture,handle);
     for(let i=0;i<definitions.length;i++){
         const d=definitions[i];
-        result.push({key:d.key,name:d.name,selectionCommand:"ClearAll; Group "+String(masterGroup),valueCommand:"Attribute \""+d.attribute+"\" At ChannelSet "+String(d.channelSetIndex),storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,d.offset))+" \""+d.name+"\" /Overwrite /NoConfirmation",clearCommand:"ClearAll"});
+        result.push({key:d.key,name:d.name,selectionCommand:"ClearAll; Group "+String(masterGroup),valueCommand:"Attribute \""+d.attribute+"\" At ChannelSet \""+d.channelSetName+"\"",storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,d.offset))+" \""+d.name+"\" /Overwrite /NoConfirmation",clearCommand:"ClearAll"});
     }
     if(GetVar(GlobalVars(),"ABE_Debug")==="12")ReportStrobePlan(fixture);
     return result;
@@ -278,7 +342,7 @@ export function ReportBeamCapturePlan(fixture:ABEFixture):void {
     const attrs=DiscoverBeamAttributes(fixture,handle);
     for(let i=0;i<attrs.length;i++){Echo("[ABE]   ATTRIBUTE="+attrs[i].attribute+" CHANNELSETS="+String(attrs[i].channelSets.length));for(let s=0;s<attrs[i].channelSets.length;s++){const cs=attrs[i].channelSets[s];Echo("[ABE]     SET "+String(cs.index)+" = "+cs.name);}}
     const definitions=GetDefinitions(fixture,handle);
-    for(let i=0;i<definitions.length;i++){const d=definitions[i];Echo("[ABE]   "+d.name+" -> "+d.attribute+" ChannelSet "+String(d.channelSetIndex)+" | STORE 5."+String(GetZonePresetNumber(fixture.zone,d.offset)));}
+    for(let i=0;i<definitions.length;i++){const d=definitions[i];Echo("[ABE]   "+d.name+" -> "+d.attribute+" ChannelSet \""+d.channelSetName+"\" | STORE 5.+String(GetZonePresetNumber(fixture.zone,d.offset)));}
     Echo("[ABE]   TOTAL BEAM PRESETS="+String(steps.length));
     ReportStrobePlan(fixture);
 }
