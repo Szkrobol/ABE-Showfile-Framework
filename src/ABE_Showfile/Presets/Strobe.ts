@@ -72,7 +72,6 @@ export function BuildStrobePlan(fixture: ABEFixture): ABEStrobePlanStep[] {
     if (mode === "NATIVE" && fixture.capabilities.nativeStrobe !== null) {
         const native = fixture.capabilities.nativeStrobe;
         let strobe: ABEStrobeChannelSet | null = null;
-        let strobe: ABEStrobeChannelSet | null = null;
         let strobeAttribute: string | null = null;
         let random: ABEStrobeChannelSet | null = null;
         let randomAttribute: string | null = null;
