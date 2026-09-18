@@ -1,4 +1,5 @@
 import { DiscoverPatch, DebugSubfixtures, ABEDiscoveredPatch } from "./Fixtures/Discovery";
+import { DebugShutterChannels } from "./Fixtures/Capabilities";
 import { SetupConfigCallbacks } from "./Core/ConfigUI";
 import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI";
 import { BuildGroups } from "./Groups/Manager";
@@ -25,6 +26,29 @@ function ReportDiscovery(discovery: ABEDiscoveredPatch): void {
         Echo("[ABE] " + zone.key + " " + zone.name + " -> " + String(discovery.zones[i].fixtures.length) + " fixtures / " + String(cells) + " cells");
     }
     Echo("[ABE] TOTAL CELLS -> " + String(discovery.totalSubfixtures));
+}
+
+function TestShutterDiscoveryDebug(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] SHUTTER DISCOVERY DEBUG");
+    Echo("[ABE] TARGET=Z04 FIRST FIXTURE");
+    Echo("[ABE] =======================================");
+
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.zone.key !== "Z04") continue;
+        if (zone.fixtures.length === 0) {
+            Echo("[ABE] Z04 HAS NO FIXTURES");
+            return;
+        }
+
+        const fixture = zone.fixtures[0];
+        Echo("[ABE] FIXTURE=" + String(fixture.number) + " " + fixture.name);
+        DebugShutterChannels({ no: fixture.number });
+        return;
+    }
+
+    Echo("[ABE] Z04 NOT FOUND");
 }
 
 function TestDimmerPresetBuild(discovery: ABEDiscoveredPatch): void {
@@ -455,6 +479,7 @@ function Main(...context: any[]): void {
     if (dbg === "16") { TestPrismWheelMapping(discovery); return; }
     if (dbg === "17") { TestZoomPresetBuildExecute(discovery); return; }
     if (dbg === "18") { TestFocusPlaceholderBuildExecute(discovery); return; }
+    if (dbg === "19") { TestShutterDiscoveryDebug(discovery); return; }
     ShowGroupConfigUI(discovery, (_config, _zoneId) => {
         BuildGroups(discovery);
     });
