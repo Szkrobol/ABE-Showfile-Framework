@@ -3,7 +3,7 @@ import { SetupConfigCallbacks } from "./Core/ConfigUI";
 import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI";
 import { BuildGroups } from "./Groups/Manager";
 import { BuildDimmerCapturePlan } from "./Presets/Dimmer";
-import { BuildBeamCapturePlan, DebugPrismWheelMapping } from "./Presets/Beam";
+import { BuildBeamCapturePlan, DebugPrismDiscovery } from "./Presets/Beam";
 import { BuildFocusCapturePlan, ReportFocusCapturePlan } from "./Presets/Focus";
 import { BuildGoboPresetPlan, BuildGoboRotationPresetPlan, ReportGoboPresetPlan, DebugGoboChannelSetPlan, ExecuteGoboPresetBuild } from "./Presets/Gobo";
 import { GetPositionDefinitions } from "./Presets/Definitions";
@@ -48,7 +48,7 @@ function TestPrismWheelMapping(discovery: ABEDiscoveredPatch): void {
         const fixture = zone.fixtures[0];
         const context = (globalThis as any).__ABE_DEBUG_PATCH_CONTEXT;
 
-        DebugPrismWheelMapping(fixture);
+        DebugPrismDiscovery(fixture);
         return;
     }
 }
