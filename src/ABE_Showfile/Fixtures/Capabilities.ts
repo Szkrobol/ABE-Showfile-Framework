@@ -355,7 +355,7 @@ function ResolveNativeStrobeCapability(fixture: any): ABENativeStrobeCapability 
                 if (!duplicate && childName.length > 0) channelSets.push({ index: channelSets.length + 1, name: childName });
             }
 
-            functions.push({ type, name: ReadObjectName(sibling), channelSets });
+            functions.push({ type, name: ReadObjectName(sibling), attribute: ReadObjectName(sibling), channelSets });
         }
 
         let hasStrobe = false;
