@@ -205,6 +205,35 @@ function ReadUIChannels(fixture: any): any[] {
     return FindChannels(fixture, 0);
 }
 
+export function DebugShutterChannels(fixture: any): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] SHUTTER CHANNEL DISCOVERY DEBUG");
+    Echo("[ABE] FIXTURE=" + String(fixture.no));
+    const channels = ReadUIChannels(fixture);
+    Echo("[ABE] UI CHANNELS=" + String(channels.length));
+
+    for (let i = 0; i < channels.length; i++) {
+        const channel = channels[i];
+        const name = GetUIChannelAttributeName(channel);
+        const index = GetUIChannelIndex(channel);
+        if (name === null) continue;
+
+        const channelSets = index !== null ? ResolveChannelSetsForUIChannel(index - 1) : [];
+        Echo("[ABE] CHANNEL #" + String(i + 1) +
+            " INDEX=" + String(index) +
+            " ATTRIBUTE=" + name +
+            " SETS=" + String(channelSets.length));
+
+        for (let s = 0; s < channelSets.length; s++) {
+            Echo("[ABE]   SET #" + String(s + 1) +
+                " INDEX=" + String(channelSets[s].index) +
+                " NAME=" + channelSets[s].name);
+        }
+    }
+
+    Echo("[ABE] =======================================");
+}
+
 function DetectFromChannels(channels: any[], caps: ABECapabilities): { checked: number; attributes: ABEDiscoveredAttribute[] } {
     let checked = 0;
     const attributes: ABEDiscoveredAttribute[] = [];
