@@ -158,6 +158,49 @@ function DebugEffectWheelObject(fixture:ABEFixture,fixtureHandle:any):void {
     Echo("[ABE] =======================================");
 }
 
+function DebugEffectWheelDMXModes(fixture:ABEFixture,fixtureHandle:any):void {
+    Echo("[ABE]   EFFECTWHEEL DMXMODE SEARCH");
+    let fixtureType:any=null;
+    try{fixtureType=fixtureHandle.FixtureType;}catch(err){fixtureType=null;}
+    if(fixtureType===null||fixtureType===undefined){Echo("[ABE]   FIXTURETYPE = NIL");return;}
+    let dmxModes:any=null;
+    try{dmxModes=fixtureType.DMXModes;}catch(err){dmxModes=null;}
+    if(dmxModes===null||dmxModes===undefined){
+        try{dmxModes=fixtureType.Get(fixtureType,"DMXModes");}catch(err){dmxModes=null;}
+    }
+    if(dmxModes===null||dmxModes===undefined){Echo("[ABE]   DMXMODES = NIL");return;}
+    Echo("[ABE]   DMXMODES ADDR="+GetNamedAddress(dmxModes));
+    const modes=GetObjectChildren(dmxModes);
+    Echo("[ABE]   DMXMODES CHILDREN="+String(modes.length));
+    for(let i=0;i<modes.length;i++){
+        const mode=modes[i];
+        if(mode===null||mode===undefined)continue;
+        const modeName=GetStringProperty(mode,"NAME");
+        Echo("[ABE]   MODE #"+String(i+1)+" NAME="+(modeName.length>0?modeName:"<nil>")+" ADDR="+GetNamedAddress(mode));
+        const modeChildren=GetObjectChildren(mode);
+        Echo("[ABE]     MODE CHILDREN="+String(modeChildren.length));
+        for(let j=0;j<modeChildren.length;j++){
+            const child=modeChildren[j];
+            if(child===null||child===undefined)continue;
+            const name=GetStringProperty(child,"NAME");
+            const addr=GetNamedAddress(child);
+            const lower=NormalizeName(name+" "+addr);
+            if(lower.indexOf("effectwheel")<0&&lower.indexOf("prism")<0&&lower.indexOf("main module")<0)continue;
+            Echo("[ABE]     MATCH #"+String(j+1)+" NAME="+(name.length>0?name:"<nil>")+" ADDR="+addr);
+            DebugPropertyCandidates(child,"DMX MATCH");
+            const grandchildren=GetObjectChildren(child);
+            Echo("[ABE]       CHILDREN="+String(grandchildren.length));
+            for(let k=0;k<grandchildren.length;k++){
+                const gc=grandchildren[k];
+                if(gc===null||gc===undefined)continue;
+                const gcName=GetStringProperty(gc,"NAME");
+                Echo("[ABE]       CHILD #"+String(k+1)+" NAME="+(gcName.length>0?gcName:"<nil>")+" ADDR="+GetNamedAddress(gc));
+                DebugPropertyCandidates(gc,"DMX MATCH CHILD");
+            }
+        }
+    }
+}
+
 function DebugEffectWheelWheelTree(fixture:ABEFixture,fixtureHandle:any):void {
     Echo("[ABE]   EFFECTWHEEL WHEEL TREE");
     let fixtureType:any=null;
@@ -242,6 +285,7 @@ function DebugEffectWheelDefinition(fixture:ABEFixture,fixtureHandle:any):void {
         Echo("[ABE] EFFECTWHEEL RAW INDEX="+String(rawIndex)+" NORMALIZED="+String(uiIndex));
         DebugEffectWheelUIChannel(channel);
         DebugEffectWheelWheelTree(fixture,fixtureHandle);
+        DebugEffectWheelDMXModes(fixture,fixtureHandle);
         const mainAttribute=GetMainAttributeName(uiIndex);
         Echo("[ABE] MAIN ATTRIBUTE="+mainAttribute);
         let attributeIndex:any=null;
