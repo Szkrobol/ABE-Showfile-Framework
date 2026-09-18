@@ -158,6 +158,25 @@ function DebugEffectWheelObject(fixture:ABEFixture,fixtureHandle:any):void {
     Echo("[ABE] =======================================");
 }
 
+function DebugEffectWheelUIChannel(channel:any):void {
+    Echo("[ABE]   EFFECTWHEEL UI CHANNEL OBJECT");
+    DebugPropertyCandidates(channel,"UI CHANNEL");
+    const properties=["ATTRIBUTE","SUBATTRIBUTE","INDEX","WHEEL","WHEELINDEX","WHEELNAME","LINK","CHANNEL","CHANNELINDEX","FUNCTION","FUNCTIONINDEX","FEATURE","FEATUREGROUP"];
+    for(let i=0;i<properties.length;i++){
+        const property=properties[i];
+        const value=GetStringProperty(channel,property);
+        if(value.length>0)Echo("[ABE]     "+property+"="+value);
+    }
+    const children=GetObjectChildren(channel);
+    Echo("[ABE]   UI CHANNEL CHILDREN="+String(children.length));
+    for(let i=0;i<children.length;i++){
+        const child=children[i];
+        if(child===null||child===undefined)continue;
+        Echo("[ABE]   UI CHILD #"+String(i+1)+" ADDR="+GetNamedAddress(child));
+        DebugPropertyCandidates(child,"UI CHILD #"+String(i+1));
+    }
+}
+
 function DebugEffectWheelDefinition(fixture:ABEFixture,fixtureHandle:any):void {
     Echo("[ABE] =======================================");
     Echo("[ABE] DEBUG EFFECTWHEEL DEFINITION");
@@ -176,6 +195,7 @@ function DebugEffectWheelDefinition(fixture:ABEFixture,fixtureHandle:any):void {
         if(NormalizeName(subAttribute)!=="effectwheel")continue;
         const uiIndex=typeof rawIndex==="number"?rawIndex-1:-1;
         Echo("[ABE] EFFECTWHEEL RAW INDEX="+String(rawIndex)+" NORMALIZED="+String(uiIndex));
+        DebugEffectWheelUIChannel(channel);
         const mainAttribute=GetMainAttributeName(uiIndex);
         Echo("[ABE] MAIN ATTRIBUTE="+mainAttribute);
         let attributeIndex:any=null;
