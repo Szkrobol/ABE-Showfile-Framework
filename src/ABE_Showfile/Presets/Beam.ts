@@ -722,6 +722,15 @@ function GetDefinitions(fixture:ABEFixture,fixtureHandle:any):ABEBeamDefinition[
 }
 function FindFixtureHandle(fixture:ABEFixture):any|null { const context=GetPatchContext();if(context===null)return null;const grouping=FindGroupingFixture(context.fixtures,fixture.zone.start);if(grouping===null)return null;const children=GetObjectChildren(grouping);for(let i=0;i<children.length;i++){const child=children[i];if(child!==null&&child!==undefined&&GetPatchedFixtureNumber(child)===fixture.number)return child;}return null; }
 
+export function DebugPrismTrace(fixture:ABEFixture):void {
+    Echo("[ABE] PRISM TRACE");
+    const handle=FindFixtureHandle(fixture);
+    if(handle===null||handle===undefined){Echo("[ABE] HANDLE=NIL");return;}
+    const sets=DiscoverPrismChannelSets(handle);
+    Echo("[ABE] PRISM SETS="+String(sets.length));
+    for(let i=0;i<sets.length;i++) Echo("[ABE] PRISM SET "+String(sets[i].index)+" = "+sets[i].name);
+}
+
 export function BuildBeamCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[] {
     const result:ABEPresetCaptureStep[]=[];
     const handle=FindFixtureHandle(fixture);
