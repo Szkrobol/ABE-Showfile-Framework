@@ -3,7 +3,7 @@ import { SetupConfigCallbacks } from "./Core/ConfigUI";
 import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI";
 import { BuildGroups } from "./Groups/Manager";
 import { BuildDimmerCapturePlan } from "./Presets/Dimmer";
-import { BuildBeamCapturePlan } from "./Presets/Beam";
+import { BuildBeamCapturePlan, DebugPrismWheelMapping } from "./Presets/Beam";
 import { BuildFocusCapturePlan, ReportFocusCapturePlan } from "./Presets/Focus";
 import { BuildGoboPresetPlan, BuildGoboRotationPresetPlan, ReportGoboPresetPlan, DebugGoboChannelSetPlan, ExecuteGoboPresetBuild } from "./Presets/Gobo";
 import { GetPositionDefinitions } from "./Presets/Definitions";
@@ -38,6 +38,17 @@ function TestDimmerPresetBuild(discovery: ABEDiscoveredPatch): void {
             Echo("[ABE] " + discovery.zones[z].zone.key + " -> " + steps[i].name);
             Echo("[ABE]   STORE: " + steps[i].storeCommand);
         }
+    }
+}
+
+function TestPrismWheelMapping(discovery: ABEDiscoveredPatch): void {
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.fixtures.length === 0) continue;
+        const fixture = zone.fixtures[0];
+        const context = (globalThis as any).__ABE_DEBUG_PATCH_CONTEXT;
+        const patch = (DiscoverPatch as any).__debugContext;\n        DebugPrismWheelMapping(fixture, patch);
+        return;
     }
 }
 
