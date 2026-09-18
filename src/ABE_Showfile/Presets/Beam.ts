@@ -610,7 +610,10 @@ function DiscoverPrismChannelSets(fixtureHandle:any):ABEChannelSet[] {
     const debug=GetVar(GlobalVars(),"ABE_Debug")==="12";
     let channels:any=null;
     try { channels=GetUIChannels(fixtureHandle,true); } catch(err) { channels=null; }
-    if(channels===null||channels===undefined)return result;
+    if(channels===null||channels===undefined){
+        if(debug)Echo("[ABE] PRISM: UI=NIL");
+        return result;
+    }
 
     let effectWheelUIIndex=-1;
     for(const key in channels){
@@ -625,17 +628,18 @@ function DiscoverPrismChannelSets(fixtureHandle:any):ABEChannelSet[] {
             break;
         }
     }
+    if(debug)Echo("[ABE] PRISM: UI=OK EFFECTWHEEL="+String(effectWheelUIIndex+1));
     if(effectWheelUIIndex<0)return result;
 
     const mainAttributeName=GetMainAttributeName(effectWheelUIIndex);
     let attributeIndex:any=null;
     try { attributeIndex=GetAttributeIndex(mainAttributeName); } catch(err) { attributeIndex=null; }
+    if(debug)Echo("[ABE] PRISM: ATTRIBUTE="+(mainAttributeName.length>0?mainAttributeName:"<nil>")+" / "+String(attributeIndex));
+    if(attributeIndex===null||attributeIndex===undefined)return result;
 
     let channelFunction:any=null;
-    if(attributeIndex!==null&&attributeIndex!==undefined){
-        try { channelFunction=GetChannelFunction(effectWheelUIIndex,attributeIndex); } catch(err) { channelFunction=null; }
-    }
-
+    try { channelFunction=GetChannelFunction(effectWheelUIIndex,attributeIndex); } catch(err) { channelFunction=null; }
+    if(debug)Echo("[ABE] PRISM: CHANNEL FUNCTION="+(channelFunction===null||channelFunction===undefined?"NIL":"OK"));
     if(channelFunction===null||channelFunction===undefined)return result;
 
     const children=GetObjectChildren(channelFunction);
@@ -648,14 +652,22 @@ function DiscoverPrismChannelSets(fixtureHandle:any):ABEChannelSet[] {
     }
 
     if(debug){
-        Echo("[ABE] PRISM: RAW INDEX="+String(effectWheelUIIndex+1));
-        Echo("[ABE] PRISM: ATTRIBUTE="+(mainAttributeName.length>0?mainAttributeName:"<nil>")+" / "+String(attributeIndex));
-        Echo("[ABE] PRISM: CHANNELSETS="+String(children.length));
         let found="";
         for(let i=0;i<result.length;i++) found+=(i>0?",":"")+String(result[i].index);
-        Echo("[ABE] PRISM: FOUND="+(found.length>0?found:"NONE"));
+        Echo("[ABE] PRISM: SETS="+String(children.length)+" FOUND="+(found.length>0?found:"NONE"));
     }
     return result;
+}
+
+export function DebugPrismDiscovery(fixture:ABEFixture):void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] PRISM DISCOVERY TEST -> "+fixture.name+" ("+String(fixture.number)+")");
+    const handle=FindFixtureHandle(fixture);
+    if(handle===null||handle===undefined){Echo("[ABE] PRISM: FIXTURE HANDLE=NIL");return;}
+    const sets=DiscoverPrismChannelSets(handle);
+    Echo("[ABE] PRISM RESULT="+String(sets.length));
+    for(let i=0;i<sets.length;i++)Echo("[ABE] PRISM #"+String(sets[i].index)+"="+sets[i].name);
+    Echo("[ABE] =======================================");
 }
 
 function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABEBeamDefinition[],offsetStart:number):number {
