@@ -325,7 +325,7 @@ export function DebugNativeStrobeDiscovery(fixtureHandle: any, fixtureNumber: nu
         const channel = channels[i];
         const name = GetUIChannelAttributeName(channel);
         const index = GetUIChannelIndex(channel);
-        if (name === null || index === null || NormalizeFeatureGroup(name) === "") continue;
+        if (name === null || index === null) continue;
         if (name.trim().toLowerCase() !== "shutter1") continue;
 
         found = true;
