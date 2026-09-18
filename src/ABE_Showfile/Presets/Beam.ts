@@ -256,11 +256,23 @@ function DiscoverPrismWheelSlots(fixtureHandle:any):ABEChannelSet[] {
 }
 
 function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABEBeamDefinition[],offsetStart:number):number {
-    for(let i=0;i<result.length;i++)if(NormalizeName(result[i].attribute)==="prism")return offsetStart;
     const slots=DiscoverPrismWheelSlots(fixtureHandle);
+    if(slots.length===0)return offsetStart;
+
     let offset=offsetStart;
     for(let i=0;i<slots.length;i++){
         const slot=slots[i];
+        let exists=false;
+        for(let x=0;x<result.length;x++){
+            const existing=result[x];
+            if(NormalizeName(existing.attribute)==="prism" &&
+               NormalizeName(existing.channelSetName)===NormalizeName(slot.name)){
+                exists=true;
+                break;
+            }
+        }
+        if(exists)continue;
+
         result.push({
             key:"BEAM_PRISM_WHEEL_E_"+String(slot.index),
             attribute:"Prism",
