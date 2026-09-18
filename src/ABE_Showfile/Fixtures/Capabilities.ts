@@ -6,7 +6,7 @@ import {
     CreateEmptyCapabilities,
 } from "./Types";
 
-import { GetObjectChildren } from "./Patch";
+import { GetObjectChildren, GetPatchContext, GetPatchFixtures, GetPatchedFixtureNumber } from "./Patch";
 
 function ContainsAttribute(source: string, tokens: string[]): boolean {
     const lower = source.toLowerCase();
@@ -211,13 +211,33 @@ export function DebugShutterChannels(fixtureNumber: number): void {
     Echo("[ABE] FIXTURE=" + String(fixtureNumber));
 
     let fixtureHandle: any = null;
-    try { fixtureHandle = GetSubfixture(fixtureNumber); } catch (err) { fixtureHandle = null; }
+
+    // GetSubfixture(number) is not reliable for this purpose in the MA3 runtime.
+    // Discovery already has the real patch object, so resolve the fixture by
+    // scanning the same direct Patch().Stages[1].Fixtures collection.
+    try {
+        const context = GetPatchContext();
+        if (context !== null) {
+            const patchFixtures = GetPatchFixtures(context.fixtures);
+            for (let i = 0; i < patchFixtures.length; i++) {
+                const candidate = patchFixtures[i];
+                if (GetPatchedFixtureNumber(candidate) === fixtureNumber) {
+                    fixtureHandle = candidate;
+                    break;
+                }
+            }
+        }
+    } catch (err) {
+        fixtureHandle = null;
+    }
 
     if (fixtureHandle === null || fixtureHandle === undefined) {
-        Echo("[ABE] FAILED TO RESOLVE SUBFIXTURE HANDLE");
+        Echo("[ABE] FAILED TO RESOLVE PATCH FIXTURE HANDLE");
         Echo("[ABE] =======================================");
         return;
     }
+
+    Echo("[ABE] PATCH FIXTURE HANDLE RESOLVED");
 
     const channels = ReadUIChannels(fixtureHandle);
     Echo("[ABE] UI CHANNELS=" + String(channels.length));
