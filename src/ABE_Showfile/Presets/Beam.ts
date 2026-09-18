@@ -283,6 +283,25 @@ export function DebugPrismWheelMapping(fixture:ABEFixture):void {
     }
 
     Echo("[ABE] UI CHANNEL COUNT="+String(count));
+
+    // Optional runtime probe for the Viper Effect Wheel (Wheel E).
+    // Set GlobalVars ABE_PrismTestValue to a numeric value before running ABE_Debug=14.
+    const prismTestValue=GetVar(GlobalVars(),"ABE_PrismTestValue");
+    if(prismTestValue!==undefined&&prismTestValue!==null&&String(prismTestValue).trim().length>0){
+        Echo("[ABE] =======================================");
+        Echo("[ABE] EFFECTWHEEL RUNTIME TEST");
+        Echo("[ABE] FIXTURE="+String(fixture.number));
+        Echo("[ABE] ATTRIBUTE INDEX=376");
+        Echo("[ABE] TEST VALUE="+String(prismTestValue));
+        Echo("[ABE] COMMAND: Fixture "+String(fixture.number)+" Attribute 376 At "+String(prismTestValue));
+        Cmd("ClearAll");
+        Cmd("Fixture "+String(fixture.number));
+        Cmd("Attribute 376 At "+String(prismTestValue));
+        Echo("[ABE] EFFECTWHEEL COMMAND SENT");
+        Echo("[ABE] Programmer left active for manual inspection");
+        Echo("[ABE] =======================================");
+    }
+
     Echo("[ABE] =======================================");
 }
 
