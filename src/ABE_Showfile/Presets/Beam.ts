@@ -197,6 +197,26 @@ function DebugEffectWheelDMXModes(fixture:ABEFixture,fixtureHandle:any):void {
                 if(lower.indexOf("effectwheel")<0&&lower.indexOf("prism")<0&&lower.indexOf("gobo")<0&&lower.indexOf("main module")<0)continue;
                 Echo("[ABE]       MATCH #"+String(k+1)+" NAME="+(gcName.length>0?gcName:"<nil>")+" ADDR="+gcAddr);
                 DebugPropertyCandidates(gc,"DMX MATCH GRANDCHILD");
+                const effectWheelChildren=GetObjectChildren(gc);
+                if(effectWheelChildren.length===0){
+                    DebugPropertyCandidates(gc,"DMX MATCH GRANDCHILD EMPTY");
+                }
+                for(let ew=0;ew<effectWheelChildren.length;ew++){
+                    const effectWheelChild=effectWheelChildren[ew];
+                    if(effectWheelChild===null||effectWheelChild===undefined)continue;
+                    const effectWheelChildName=GetStringProperty(effectWheelChild,"NAME");
+                    const effectWheelChildAddr=GetNamedAddress(effectWheelChild);
+                    Echo("[ABE]         EFFECTWHEEL CHILD #"+String(ew+1)+" NAME="+(effectWheelChildName.length>0?effectWheelChildName:"<nil>")+" ADDR="+effectWheelChildAddr);
+                    DebugPropertyCandidates(effectWheelChild,"EFFECTWHEEL DMX CHILD");
+                    const nested=GetObjectChildren(effectWheelChild);
+                    Echo("[ABE]           CHILDREN="+String(nested.length));
+                    for(let ez=0;ez<nested.length;ez++){
+                        const nestedChild=nested[ez];
+                        if(nestedChild===null||nestedChild===undefined)continue;
+                        Echo("[ABE]           CHILD #"+String(ez+1)+" NAME="+GetStringProperty(nestedChild,"NAME")+" ADDR="+GetNamedAddress(nestedChild));
+                        DebugPropertyCandidates(nestedChild,"EFFECTWHEEL NESTED CHILD");
+                    }
+                }
                 const ggc=GetObjectChildren(gc);
                 Echo("[ABE]         CHILDREN="+String(ggc.length));
                 for(let m=0;m<ggc.length;m++){
