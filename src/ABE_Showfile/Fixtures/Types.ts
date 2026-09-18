@@ -30,6 +30,23 @@ export interface ABEDiscoveredAttribute {
     channelSets: ABEChannelSet[];
 }
 
+export type ABENativeStrobeFunctionType =
+    | "STROBE"
+    | "RANDOM"
+    | "PULSE"
+    | "MODE";
+
+export interface ABENativeStrobeFunction {
+    type: ABENativeStrobeFunctionType;
+    name: string;
+    channelSets: ABEChannelSet[];
+}
+
+export interface ABENativeStrobeCapability {
+    attribute: string;
+    functions: ABENativeStrobeFunction[];
+}
+
 export interface ABECapabilities {
     dimmer: boolean;
     pan: boolean;
@@ -48,6 +65,7 @@ export interface ABECapabilities {
     prismAttribute: string | null;
     strobeAttribute: string | null;
     shutterAttribute: string | null;
+    nativeStrobe: ABENativeStrobeCapability | null;
     strobeMode: ABEStrobeMode;
 }
 
@@ -58,6 +76,7 @@ export function CreateEmptyCapabilities(): ABECapabilities {
         shutter: false,
         zoomAttribute: null, frostAttribute: null, prismAttribute: null,
         strobeAttribute: null, shutterAttribute: null,
+        nativeStrobe: null,
         strobeMode: "NONE",
     };
 }
@@ -84,6 +103,7 @@ export function MergeCapabilities(target: ABECapabilities, source: ABECapabiliti
         prismAttribute: target.prismAttribute !== null ? target.prismAttribute : source.prismAttribute,
         strobeAttribute: target.strobeAttribute !== null ? target.strobeAttribute : source.strobeAttribute,
         shutterAttribute: target.shutterAttribute !== null ? target.shutterAttribute : source.shutterAttribute,
+        nativeStrobe: target.nativeStrobe !== null ? target.nativeStrobe : source.nativeStrobe,
         strobeMode,
     };
 }
