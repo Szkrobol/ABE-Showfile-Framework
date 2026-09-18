@@ -94,7 +94,6 @@ function DebugGobo3ChannelSets(fixture:ABEFixture,fixtureHandle:any):void {
     Echo("[ABE] DEBUG GOBO3 CHANNELSETS");
     Echo("[ABE] FIXTURE "+fixture.name+" ("+String(fixture.number)+")");
     Echo("[ABE] =======================================");
-    if(fixtureHandle===null||fixtureHandle===undefined){Echo("[ABE] FIXTURE HANDLE = NIL");return;}
 
     const channels:any=GetUIChannels(fixtureHandle,true);
     if(channels===null||channels===undefined){Echo("[ABE] GetUIChannels = NIL");return;}
