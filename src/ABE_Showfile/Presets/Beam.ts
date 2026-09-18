@@ -293,10 +293,10 @@ export function DebugPrismWheelMapping(fixture:ABEFixture):void {
         Echo("[ABE] FIXTURE="+String(fixture.number));
         Echo("[ABE] ATTRIBUTE INDEX=376");
         Echo("[ABE] TEST VALUE="+String(prismTestValue));
-        Echo("[ABE] COMMAND: Fixture "+String(fixture.number)+" Attribute 376 At "+String(prismTestValue));
+        Echo("[ABE] COMMAND: Fixture "+String(fixture.number)+" Attribute \"EFFECTWHEEL\" At "+String(prismTestValue));
         Cmd("ClearAll");
         Cmd("Fixture "+String(fixture.number));
-        Cmd("Attribute 376 At "+String(prismTestValue));
+        Cmd("Attribute \"EFFECTWHEEL\" At "+String(prismTestValue));
         Echo("[ABE] EFFECTWHEEL COMMAND SENT");
         Echo("[ABE] Programmer left active for manual inspection");
         Echo("[ABE] =======================================");
