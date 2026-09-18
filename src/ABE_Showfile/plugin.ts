@@ -1,5 +1,5 @@
 import { DiscoverPatch, DebugSubfixtures, ABEDiscoveredPatch } from "./Fixtures/Discovery";
-import { DebugShutterChannels, DebugShutterHierarchy, DebugNativeStrobeDiscovery, DebugFullChannelHierarchy } from "./Fixtures/Capabilities";
+import { DebugShutterChannels, DebugShutterHierarchy, DebugNativeStrobeDiscovery, DebugFullChannelHierarchy, DebugAdvancedChannelHierarchy } from "./Fixtures/Capabilities";
 import { GetPatchContext, FindGroupingFixture, GetObjectChildren, GetPatchedFixtureNumber } from "./Fixtures/Patch";
 import { SetupConfigCallbacks } from "./Core/ConfigUI";
 import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI";
@@ -557,6 +557,54 @@ function TestPositionMacroBuild(discovery: ABEDiscoveredPatch): void {
     BuildAndCreatePositionMacro(discovery);
 }
 
+function TestAdvancedChannelHierarchyDebug(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] ADVANCED CHANNEL DEBUG");
+    Echo("[ABE] TARGET=Z06 + Z07 FIRST FIXTURE");
+    Echo("[ABE] =======================================");
+
+    const targets = ["Z06", "Z07"];
+    for (let t = 0; t < targets.length; t++) {
+        const target = targets[t];
+        for (let z = 0; z < discovery.zones.length; z++) {
+            const zone = discovery.zones[z];
+            if (zone.zone.key !== target || zone.fixtures.length === 0) continue;
+
+            const fixture = zone.fixtures[0];
+            Echo("[ABE] TARGET=" + fixture.name + " (" + String(fixture.number) + ")");
+
+            let fixtureHandle: any = null;
+            try {
+                const context = GetPatchContext();
+                if (context !== null) {
+                    const grouping = FindGroupingFixture(context.fixtures, target === "Z06" ? 6000 : 7000);
+                    if (grouping !== null) {
+                        const children = GetObjectChildren(grouping);
+                        for (let i = 0; i < children.length; i++) {
+                            if (GetPatchedFixtureNumber(children[i]) === fixture.number) {
+                                fixtureHandle = children[i];
+                                break;
+                            }
+                        }
+                    }
+                }
+            } catch (err) {
+                fixtureHandle = null;
+            }
+
+            if (fixtureHandle === null || fixtureHandle === undefined) {
+                Echo("[ABE] FAILED TO RESOLVE PATCH FIXTURE HANDLE");
+                continue;
+            }
+            DebugAdvancedChannelHierarchy(fixtureHandle, fixture.number);
+        }
+    }
+
+    Echo("[ABE] =======================================");
+    Echo("[ABE] ADVANCED CHANNEL DEBUG COMPLETE");
+    Echo("[ABE] =======================================");
+}
+
 function TestFullChannelHierarchyDebug(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] FULL GENERIC CHANNEL DEBUG");
@@ -715,6 +763,7 @@ function Main(...context: any[]): void {
     if (dbg === "20") { TestShutterHierarchyDebug(discovery); return; }
     if (dbg === "24") { TestStrobeHierarchyDebug(discovery); return; }
     if (dbg === "25") { TestFullChannelHierarchyDebug(discovery); return; }
+    if (dbg === "26") { TestAdvancedChannelHierarchyDebug(discovery); return; }
     if (dbg === "21") { TestNativeStrobeDiscoveryDebug(discovery); return; }
     if (dbg === "22") { TestStrobePlan(discovery); return; }
     if (dbg === "23") { TestStrobeCommand(discovery); return; }
