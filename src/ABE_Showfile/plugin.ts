@@ -1,5 +1,6 @@
 import { DiscoverPatch, DebugSubfixtures, ABEDiscoveredPatch } from "./Fixtures/Discovery";
 import { DebugShutterChannels } from "./Fixtures/Capabilities";
+import { GetPatchContext, FindGroupingFixture, GetObjectChildren, GetPatchedFixtureNumber } from "./Fixtures/Patch";
 import { SetupConfigCallbacks } from "./Core/ConfigUI";
 import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI";
 import { BuildGroups } from "./Groups/Manager";
@@ -44,7 +45,27 @@ function TestShutterDiscoveryDebug(discovery: ABEDiscoveredPatch): void {
 
         const fixture = zone.fixtures[0];
         Echo("[ABE] FIXTURE=" + String(fixture.number) + " " + fixture.name);
-        DebugShutterChannels(fixture.number);
+
+        let fixtureHandle: any = null;
+        try {
+            const context = GetPatchContext();
+            if (context !== null) {
+                const grouping = FindGroupingFixture(context.fixtures, 4000);
+                if (grouping !== null) {
+                    const children = GetObjectChildren(grouping);
+                    for (let i = 0; i < children.length; i++) {
+                        if (GetPatchedFixtureNumber(children[i]) === fixture.number) {
+                            fixtureHandle = children[i];
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (err) {
+            fixtureHandle = null;
+        }
+
+        DebugShutterChannels(fixtureHandle, fixture.number);
         return;
     }
 
