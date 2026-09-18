@@ -151,7 +151,6 @@ function DebugFixtureTypeLinks(fixture:ABEFixture,fixtureHandle:any):void {
     Echo("[ABE] DEBUG FIXTURE TYPE LINKS");
     Echo("[ABE] FIXTURE "+fixture.name+" ("+String(fixture.number)+")");
     Echo("[ABE] =======================================");
-    if(fixtureHandle===null||fixtureHandle===undefined){Echo("[ABE] FIXTURE HANDLE = NIL");return;}
 
     const properties=["FixtureType","FIXTURETYPE","fixturetype","FType","FTYPE","Type","TYPE"];
     for(let i=0;i<properties.length;i++){
