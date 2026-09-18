@@ -519,6 +519,36 @@ function TestStrobePlan(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
 }
 
+function TestStrobeCommand(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] STROBE COMMAND TEST");
+    Echo("[ABE] TARGET=Z05 FIRST FIXTURE / B-EYE");
+    Echo("[ABE] NO PRESET IS STORED");
+    Echo("[ABE] =======================================");
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.zone.key !== "Z05") continue;
+        if (zone.fixtures.length === 0) { Echo("[ABE] Z05 HAS NO FIXTURES"); return; }
+        const fixture = zone.fixtures[0];
+        const steps = BuildStrobePlan(fixture);
+        if (steps.length === 0) { Echo("[ABE] NO STROBE PLAN"); return; }
+        for (let i = 0; i < steps.length; i++) {
+            const step = steps[i];
+            Echo("[ABE] EXECUTE -> " + step.name);
+            Echo("[ABE]   SELECT: " + step.selectionCommand);
+            Echo("[ABE]   VALUE: " + step.valueCommand);
+            Cmd(step.selectionCommand);
+            if (step.valueCommand.length > 0) Cmd(step.valueCommand);
+        }
+        Echo("[ABE] =======================================");
+        Echo("[ABE] COMMAND TEST COMPLETE");
+        Echo("[ABE] NOTHING WAS STORED");
+        Echo("[ABE] =======================================");
+        return;
+    }
+    Echo("[ABE] Z05 NOT FOUND");
+}
+
 function Main(...context: any[]): void {
     Echo(": =======================================");
     Echo(": ABE SHOWFILE");
@@ -552,6 +582,7 @@ function Main(...context: any[]): void {
     if (dbg === "20") { TestShutterHierarchyDebug(discovery); return; }
     if (dbg === "21") { TestNativeStrobeDiscoveryDebug(discovery); return; }
     if (dbg === "22") { TestStrobePlan(discovery); return; }
+    if (dbg === "23") { TestStrobeCommand(discovery); return; }
     ShowGroupConfigUI(discovery, (_config, _zoneId) => {
         BuildGroups(discovery);
     });
