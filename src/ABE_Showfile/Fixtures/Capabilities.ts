@@ -3,6 +3,9 @@ import {
     ABEChannelSet,
     ABEDiscoveredAttribute,
     ABEFeatureGroup,
+    ABENativeStrobeCapability,
+    ABENativeStrobeFunction,
+    ABEChannelSet,
     CreateEmptyCapabilities,
 } from "./Types";
 
@@ -302,10 +305,66 @@ function ClassifyNativeStrobeFunction(name: string): string {
     const normalized = name.trim().toLowerCase();
     if (normalized.indexOf("strobemode") >= 0 || normalized.indexOf("strobe mode") >= 0) return "MODE";
     if (normalized.indexOf("stroberandom") >= 0 || normalized.indexOf("random") >= 0) return "RANDOM";
-    if (normalized.indexOf("pulseopen") >= 0 || normalized.indexOf("pulse open") >= 0) return "PULSE_OPEN";
-    if (normalized.indexOf("pulseclose") >= 0 || normalized.indexOf("pulse close") >= 0) return "PULSE_CLOSE";
+    if (normalized.indexOf("pulseopen") >= 0 || normalized.indexOf("pulse open") >= 0) return "PULSE";
+    if (normalized.indexOf("pulseclose") >= 0 || normalized.indexOf("pulse close") >= 0) return "PULSE";
     if (normalized.indexOf("strobe") >= 0) return "STROBE";
     return "";
+}
+
+function ResolveNativeStrobeCapability(fixture: any): ABENativeStrobeCapability | null {
+    const channels = ReadUIChannels(fixture);
+    for (let i = 0; i < channels.length; i++) {
+        const channel = channels[i];
+        const name = GetUIChannelAttributeName(channel);
+        const index = GetUIChannelIndex(channel);
+        if (name === null || index === null || name.trim().toLowerCase() !== "shutter1") continue;
+
+        let attributeIndex: any = null;
+        try { attributeIndex = GetAttributeIndex(name); } catch (err) { attributeIndex = null; }
+        if (attributeIndex === null || attributeIndex === undefined) continue;
+
+        let channelFunction: any = null;
+        try { channelFunction = GetChannelFunction(index - 1, attributeIndex); } catch (err) { channelFunction = null; }
+        if (channelFunction === null || channelFunction === undefined) continue;
+
+        const parent = ReadParentHandle(channelFunction);
+        if (parent === null || parent === undefined) continue;
+
+        const siblings = GetObjectChildren(parent);
+        const functions: ABENativeStrobeFunction[] = [];
+        for (let s = 0; s < siblings.length; s++) {
+            const sibling = siblings[s];
+            const classification = ClassifyNativeStrobeFunction(ReadObjectName(sibling));
+            if (classification === "" || classification === "PULSE_OPEN" || classification === "PULSE_CLOSE") continue;
+
+            let type: "STROBE" | "RANDOM" | "PULSE" | "MODE";
+            if (classification === "RANDOM") type = "RANDOM";
+            else if (classification === "MODE") type = "MODE";
+            else type = "STROBE";
+
+            const rawSets = GetObjectChildren(sibling);
+            const channelSets: ABEChannelSet[] = [];
+            for (let c = 0; c < rawSets.length; c++) {
+                const child = rawSets[c];
+                const childName = ReadObjectName(child);
+                if (childName.trim().toLowerCase() === "no feature") continue;
+                let duplicate = false;
+                for (let d = 0; d < channelSets.length; d++) {
+                    if (channelSets[d].name.trim().toLowerCase() === childName.trim().toLowerCase()) { duplicate = true; break; }
+                }
+                if (!duplicate && childName.length > 0) channelSets.push({ index: channelSets.length + 1, name: childName });
+            }
+
+            functions.push({ type, name: ReadObjectName(sibling), channelSets });
+        }
+
+        let hasStrobe = false;
+        for (let f = 0; f < functions.length; f++) if (functions[f].type === "STROBE") { hasStrobe = true; break; }
+        if (!hasStrobe) continue;
+
+        return { attribute: name, functions };
+    }
+    return null;
 }
 
 export function DebugNativeStrobeDiscovery(fixtureHandle: any, fixtureNumber: number): void {
@@ -459,6 +518,12 @@ export function DetectCapabilities(fixture: any): { caps: ABECapabilities; chann
     if (fixture == null) return { caps, channels: 0, attributes: [] };
     const channels = ReadUIChannels(fixture);
     const detected = DetectFromChannels(channels, caps);
+    const nativeStrobe = ResolveNativeStrobeCapability(fixture);
+    if (nativeStrobe !== null) {
+        caps.nativeStrobe = nativeStrobe;
+        caps.strobe = true;
+        caps.strobeAttribute = nativeStrobe.attribute;
+    }
     FinalizeStrobeCapability(caps);
     return { caps, channels: detected.checked, attributes: detected.attributes };
 }
