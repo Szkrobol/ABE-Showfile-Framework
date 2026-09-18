@@ -208,6 +208,20 @@ function GetDefinitions(fixture:ABEFixture,fixtureHandle:any):ABEFocusDefinition
         offset++;
     }
 
+    // Generic ambient/backlight Focus placeholder. This is independent
+    // of gobo wheel and zoom and is intended as the general Focus reference.
+    result.push({
+        key:"FOCUS_AMBIENT",
+        category:"FOCUS",
+        goboAttribute:"",
+        zoomAttribute:zoom.attribute,
+        name:GetFixtureLabel(fixture)+" Focus Ambient",
+        channelSetIndex:0,
+        channelSetName:"",
+        offset,
+    });
+    offset++;
+
     // Empty Focus placeholders: one for every discovered gobo wheel /
     // Zoom combination. They deliberately do NOT write a Focus value.
     const gobos=DiscoverGoboAttributes(fixture);
