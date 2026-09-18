@@ -354,7 +354,7 @@ export function ReportBeamCapturePlan(fixture:ABEFixture):void {
     const attrs=DiscoverBeamAttributes(fixture,handle);
     for(let i=0;i<attrs.length;i++){Echo("[ABE]   ATTRIBUTE="+attrs[i].attribute+" CHANNELSETS="+String(attrs[i].channelSets.length));for(let s=0;s<attrs[i].channelSets.length;s++){const cs=attrs[i].channelSets[s];Echo("[ABE]     SET "+String(cs.index)+" = "+cs.name);}}
     const definitions=GetDefinitions(fixture,handle);
-    for(let i=0;i<definitions.length;i++){const d=definitions[i];Echo("[ABE]   "+d.name+" -> "+d.attribute+" ChannelSet \""+d.channelSetName+"\" | STORE 5.+String(GetZonePresetNumber(fixture.zone,d.offset)));}
+    for(let i=0;i<definitions.length;i++){const d=definitions[i];Echo("[ABE]   "+d.name+" -> "+d.attribute+" ChannelSet \""+d.channelSetName+"\" | STORE 5."+String(GetZonePresetNumber(fixture.zone,d.offset)));}
     Echo("[ABE]   TOTAL BEAM PRESETS="+String(steps.length));
     ReportStrobePlan(fixture);
 }
