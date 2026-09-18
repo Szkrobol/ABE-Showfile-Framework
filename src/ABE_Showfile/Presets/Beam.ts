@@ -648,6 +648,9 @@ function DiscoverPrismChannelSets(fixtureHandle:any):ABEChannelSet[] {
     return result;
 }
 
+export const ABE_PRISM_ROTATION_SLOTS = ["STOP", "SLOW", "MID", "FAST", "SYMMETRICAL"] as const;
+export type ABEPrismRotationSlot = typeof ABE_PRISM_ROTATION_SLOTS[number];
+
 function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABEBeamDefinition[],offsetStart:number):number {
     const prismSets=DiscoverPrismChannelSets(fixtureHandle);
     if(prismSets.length===0)return offsetStart;
@@ -676,9 +679,26 @@ function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABE
         });
         offset++;
     }
+
+    // Prism rotation is intentionally a set of empty placeholders for now.
+    // The fixture-specific EFFECTINDEXROTATE mapping will be added later.
+    // Keep these as separate presets so busking/layout logic can target the
+    // same five semantic rotation slots across fixture types.
+    for(let s=0;s<ABE_PRISM_ROTATION_SLOTS.length;s++){
+        const slot=ABE_PRISM_ROTATION_SLOTS[s];
+        result.push({
+            key:"BEAM_PRISM_ROTATION_"+slot,
+            attribute:"EFFECTINDEXROTATE",
+            name:"BEAM Prism Rotation - "+slot,
+            channelSetIndex:0,
+            channelSetName:slot,
+            offset
+        });
+        offset++;
+    }
+
     return offset;
 }
-
 function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAttributeInfo[] {
     const result:ABEBeamAttributeInfo[]=[];
     const channels:any=GetUIChannels(fixtureHandle,true);
