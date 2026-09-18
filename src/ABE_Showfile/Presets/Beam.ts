@@ -658,7 +658,7 @@ function DiscoverPrismChannelSets(fixtureHandle:any):ABEChannelSet[] {
     }
     return result;
 }
-\nexport function DebugPrismTrace(fixture:ABEFixture):void {
+export function DebugPrismTrace(fixture:ABEFixture):void {
     Echo("[ABE] PRISM TRACE");
     const handle=FindFixtureHandle(fixture);
     if(handle===null||handle===undefined){Echo("[ABE] HANDLE=NIL");return;}
