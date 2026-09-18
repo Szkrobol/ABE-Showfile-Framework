@@ -3,7 +3,7 @@ import { ABEPresetCaptureStep } from "./Types";
 import { GetPatchContext, FindGroupingFixture, GetObjectChildren, GetPatchedFixtureNumber } from "../Fixtures/Patch";
 import { GetZonePresetNumber, PRESET_BEAM_EFFECT_START } from "./Numbers";
 import { GetZoneGroupNumber, GROUP_ROLE_MASTER } from "../Groups/Numbers";
-import { ReportStrobePlan } from "./Strobe";
+import { BuildStrobePlan, ReportStrobePlan } from "./Strobe";
 
 interface ABEBeamAttributeInfo { attribute:string; channelSets:ABEChannelSet[]; }
 interface ABEBeamDefinition { key:string; attribute:string; name:string; channelSetIndex:number; channelSetName:string; offset:number; }
@@ -750,6 +750,36 @@ function GetDefinitions(fixture:ABEFixture,fixtureHandle:any):ABEBeamDefinition[
 }
 function FindFixtureHandle(fixture:ABEFixture):any|null { const context=GetPatchContext();if(context===null)return null;const grouping=FindGroupingFixture(context.fixtures,fixture.zone.start);if(grouping===null)return null;const children=GetObjectChildren(grouping);for(let i=0;i<children.length;i++){const child=children[i];if(child!==null&&child!==undefined&&GetPatchedFixtureNumber(child)===fixture.number)return child;}return null; }
 
+function AddStrobeCaptureSteps(fixture:ABEFixture,result:ABEPresetCaptureStep[],offset:number):number {
+    const plans=BuildStrobePlan(fixture);
+    const masterGroup=GetZoneGroupNumber(fixture.zone,GROUP_ROLE_MASTER);
+    const label=GetFixtureLabel(fixture);
+    let nextOffset=offset;
+
+    for(let i=0;i<plans.length;i++){
+        const plan=plans[i];
+
+        // Native strobe/random and simple OFF fallbacks already have a
+        // concrete value command and can be stored as ordinary presets.
+        // Phaser-based fallbacks are intentionally not stored yet: they
+        // need the Phaser subsystem before they can become real presets.
+        if(plan.valueCommand.length===0)continue;
+
+        result.push({
+            key:"BEAM_"+plan.key,
+            name:label+" "+plan.name,
+            selectionCommand:"ClearAll; Group "+String(masterGroup),
+            valueCommand:plan.valueCommand,
+            storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,nextOffset))+" \\""+label+" "+plan.name+"\\" /Overwrite /NoConfirmation",
+            clearCommand:"ClearAll"
+        });
+        nextOffset++;
+    }
+
+    return nextOffset;
+}
+
+
 export function DebugPrismTrace(fixture:ABEFixture):void {
     Echo("[ABE] PRISM TRACE");
     const handle=FindFixtureHandle(fixture);
@@ -769,6 +799,10 @@ export function BuildBeamCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[] 
         const d=definitions[i];
         result.push({key:d.key,name:d.name,selectionCommand:"ClearAll; Group "+String(masterGroup),valueCommand:NormalizeName(d.attribute)==="effectwheel" ? "Attribute \""+d.attribute+"\" At ChannelSet "+String(d.channelSetIndex) : "Attribute \""+d.attribute+"\" At ChannelSet \""+d.channelSetName+"\"",storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,d.offset))+" \""+d.name+"\" /Overwrite /NoConfirmation",clearCommand:"ClearAll"});
     }
+
+    let nextOffset=PRESET_BEAM_EFFECT_START+definitions.length;
+    nextOffset=AddStrobeCaptureSteps(fixture,result,nextOffset);
+
     if(GetVar(GlobalVars(),"ABE_Debug")==="12")ReportStrobePlan(fixture);
     return result;
 }
