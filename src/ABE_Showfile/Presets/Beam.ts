@@ -668,20 +668,15 @@ export function DebugPrismTrace(fixture:ABEFixture):void {
     if(channels===null||channels===undefined)return;
 
     let rawIndex:any=null;
-    let found=false;
     for(const key in channels){
         const channel=channels[key];
         if(channel===null||channel===undefined)continue;
         let sub="";
         try{const v=channel.SUBATTRIBUTE;if(typeof v==="string")sub=v.trim();}catch(err){}
-        if(NormalizeName(sub)==="effectwheel"){
-            found=true;
-            try{rawIndex=channel.INDEX;}catch(err){rawIndex=null;}
-            break;
-        }
+        if(NormalizeName(sub)==="effectwheel"){try{rawIndex=channel.INDEX;}catch(err){}break;}
     }
-    Echo("[ABE] EFFECTWHEEL="+(found?"YES":"NO")+" RAW="+String(rawIndex));
-    if(!found||typeof rawIndex!=="number")return;
+    Echo("[ABE] EFFECTWHEEL RAW="+String(rawIndex));
+    if(typeof rawIndex!=="number")return;
 
     const uiIndex=rawIndex-1;
     const attribute=GetMainAttributeName(uiIndex);
@@ -689,15 +684,37 @@ export function DebugPrismTrace(fixture:ABEFixture):void {
     let attributeIndex:any=null;
     try{attributeIndex=GetAttributeIndex(attribute);}catch(err){attributeIndex=null;}
     Echo("[ABE] ATTRIBUTE INDEX="+String(attributeIndex));
-    if(attributeIndex===null||attributeIndex===undefined)return;
 
     let channelFunction:any=null;
     try{channelFunction=GetChannelFunction(uiIndex,attributeIndex);}catch(err){channelFunction=null;}
     Echo("[ABE] CHANNEL FUNCTION="+(channelFunction===null||channelFunction===undefined?"NIL":"OK"));
-    if(channelFunction===null||channelFunction===undefined)return;
+    if(channelFunction!==null&&channelFunction!==undefined){
+        Echo("[ABE] CHANNELSETS="+String(GetObjectChildren(channelFunction).length));
+        return;
+    }
 
-    const children=GetObjectChildren(channelFunction);
-    Echo("[ABE] CHANNELSETS="+String(children.length));
+    let fixtureType:any=null;
+    try{fixtureType=handle.FixtureType;}catch(err){fixtureType=null;}
+    let defs:any=null;
+    if(fixtureType!==null&&fixtureType!==undefined){
+        try{defs=fixtureType.AttributeDefinitions;}catch(err){defs=null;}
+        if(defs===null||defs===undefined){try{defs=fixtureType.Get(fixtureType,"AttributeDefinitions");}catch(err){defs=null;}}
+    }
+    Echo("[ABE] ATTRIBUTE DEFINITIONS="+(defs===null||defs===undefined?"NIL":"OK"));
+    if(defs===null||defs===undefined)return;
+
+    const children=GetObjectChildren(defs);
+    let found:any=null;
+    for(let i=0;i<children.length;i++){
+        const child=children[i];
+        if(child===null||child===undefined)continue;
+        const name=GetStringProperty(child,"NAME");
+        if(NormalizeName(name)==="effectwheel"){found=child;break;}
+    }
+    Echo("[ABE] EFFECTWHEEL DEFINITION="+(found===null?"NIL":"FOUND"));
+    if(found===null)return;
+    Echo("[ABE] EFFECTWHEEL DEF ADDR="+GetNamedAddress(found));
+    Echo("[ABE] EFFECTWHEEL DEF CHILDREN="+String(GetObjectChildren(found).length));
 }
 
 export function DebugPrismDiscovery(fixture:ABEFixture):void {
