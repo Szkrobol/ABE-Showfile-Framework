@@ -712,7 +712,17 @@ export function DebugPrismTrace(fixture:ABEFixture):void {
         if(NormalizeName(name)==="effectwheel"){found=child;break;}
     }
     Echo("[ABE] EFFECTWHEEL DEFINITION="+(found===null?"NIL":"FOUND"));
-    if(found===null)return;
+    if(found===null){
+        const defChildren=GetObjectChildren(defs);
+        Echo("[ABE] ATTRIBUTE DEF COUNT="+String(defChildren.length));
+        for(let i=0;i<defChildren.length;i++){
+            const child=defChildren[i];
+            if(child===null||child===undefined)continue;
+            const name=GetStringProperty(child,"NAME");
+            Echo("[ABE] DEF #"+String(i+1)+" NAME="+(name.length>0?name:"<nil>")+" ADDR="+GetNamedAddress(child));
+        }
+        return;
+    }
     Echo("[ABE] EFFECTWHEEL DEF ADDR="+GetNamedAddress(found));
     Echo("[ABE] EFFECTWHEEL DEF CHILDREN="+String(GetObjectChildren(found).length));
 }
