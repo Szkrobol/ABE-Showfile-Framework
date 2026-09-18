@@ -172,10 +172,6 @@ export function ResolveChannelSetsForUIChannel(uiChannelIndex: number): ABEChann
     let children: any[] = [];
     try { children = GetObjectChildren(channelFunction); } catch (err) { children = []; }
 
-    // A fixture can split one semantic attribute across multiple ChannelFunctions
-    // under the same parent. Example: Robin 600 has "Shutter1 1" (closed)
-    // and "Shutter1 9" (open). Aggregate only numbered siblings belonging to
-    // the exact attribute; do not absorb related functions such as Shutter1Strobe.
     const functionHandles: any[] = [channelFunction];
     const parent = ReadParentHandle(channelFunction);
     if (parent !== null && parent !== undefined) {
@@ -264,7 +260,6 @@ export function DebugShutterHierarchy(fixtureHandle: any, fixtureNumber: number)
         Echo("[ABE] =======================================");
         return;
     }
-
     const channels = ReadUIChannels(fixtureHandle);
     Echo("[ABE] UI CHANNELS=" + String(channels.length));
     for (let i = 0; i < channels.length; i++) {
@@ -272,7 +267,6 @@ export function DebugShutterHierarchy(fixtureHandle: any, fixtureNumber: number)
         const name = GetUIChannelAttributeName(channel);
         const index = GetUIChannelIndex(channel);
         if (name !== "Shutter1" || index === null) continue;
-
         Echo("[ABE] TARGET UI CHANNEL INDEX=" + String(index) + " ATTRIBUTE=" + name);
         let attributeHandle: any = null;
         let attributeIndex: any = null;
@@ -280,12 +274,10 @@ export function DebugShutterHierarchy(fixtureHandle: any, fixtureNumber: number)
         try { attributeIndex = GetAttributeIndex(name); } catch (err) { attributeIndex = null; }
         Echo("[ABE] ATTRIBUTE INDEX=" + String(attributeIndex));
         DumpObjectChildren("ATTRIBUTE", attributeHandle, 1);
-
         let channelFunction: any = null;
         try { channelFunction = GetChannelFunction(index - 1, attributeIndex); } catch (err) { channelFunction = null; }
-        if (channelFunction === null || channelFunction === undefined) {
-            Echo("[ABE] CHANNEL FUNCTION=nil");
-        } else {
+        if (channelFunction === null || channelFunction === undefined) Echo("[ABE] CHANNEL FUNCTION=nil");
+        else {
             Echo("[ABE] CHANNEL FUNCTION NAME=" + ReadObjectName(channelFunction));
             DumpObjectChildren("CHANNELFUNCTION", channelFunction, 2);
             const parent = ReadParentHandle(channelFunction);
@@ -317,31 +309,25 @@ function ResolveNativeStrobeCapability(fixture: any): ABENativeStrobeCapability 
         const name = GetUIChannelAttributeName(channel);
         const index = GetUIChannelIndex(channel);
         if (name === null || index === null || name.trim().toLowerCase() !== "shutter1") continue;
-
         let attributeIndex: any = null;
         try { attributeIndex = GetAttributeIndex(name); } catch (err) { attributeIndex = null; }
         if (attributeIndex === null || attributeIndex === undefined) continue;
-
         let channelFunction: any = null;
         try { channelFunction = GetChannelFunction(index - 1, attributeIndex); } catch (err) { channelFunction = null; }
         if (channelFunction === null || channelFunction === undefined) continue;
-
         const parent = ReadParentHandle(channelFunction);
         if (parent === null || parent === undefined) continue;
-
         const siblings = GetObjectChildren(parent);
         const functions: ABENativeStrobeFunction[] = [];
         for (let s = 0; s < siblings.length; s++) {
             const sibling = siblings[s];
             const classification = ClassifyNativeStrobeFunction(ReadObjectName(sibling));
             if (classification === "") continue;
-
             let type: "STROBE" | "RANDOM" | "PULSE" | "MODE";
             if (classification === "RANDOM") type = "RANDOM";
             else if (classification === "MODE") type = "MODE";
             else if (classification === "PULSE") type = "PULSE";
             else type = "STROBE";
-
             const rawSets = GetObjectChildren(sibling);
             const channelSets: ABEChannelSet[] = [];
             for (let c = 0; c < rawSets.length; c++) {
@@ -354,14 +340,11 @@ function ResolveNativeStrobeCapability(fixture: any): ABENativeStrobeCapability 
                 }
                 if (!duplicate && childName.length > 0) channelSets.push({ index: channelSets.length + 1, name: childName });
             }
-
             functions.push({ type, name: ReadObjectName(sibling), attribute: ReadObjectName(sibling), channelSets });
         }
-
         let hasStrobe = false;
         for (let f = 0; f < functions.length; f++) if (functions[f].type === "STROBE") { hasStrobe = true; break; }
         if (!hasStrobe) continue;
-
         return { attribute: name, functions };
     }
     return null;
@@ -371,13 +354,12 @@ export function DebugNativeStrobeDiscovery(fixtureHandle: any, fixtureNumber: nu
     Echo("[ABE] ========================================");
     Echo("[ABE] NATIVE STROBE DISCOVERY DEBUG");
     Echo("[ABE] FIXTURE=" + String(fixtureNumber));
-    Echo("[ABE] ========================================");
+    Echo("[ABE] =======================================");
     if (fixtureHandle === null || fixtureHandle === undefined) {
         Echo("[ABE] FAILED TO RECEIVE PATCH FIXTURE HANDLE");
-        Echo("[ABE] ========================================");
+        Echo("[ABE] =======================================");
         return;
     }
-
     const channels = ReadUIChannels(fixtureHandle);
     Echo("[ABE] UI CHANNELS=" + String(channels.length));
     let found = false;
@@ -388,24 +370,15 @@ export function DebugNativeStrobeDiscovery(fixtureHandle: any, fixtureNumber: nu
         Echo("[ABE] UI #" + String(i + 1) + " ATTRIBUTE=" + String(name) + " INDEX=" + String(index));
         if (name === null || index === null) continue;
         if (name.trim().toLowerCase() !== "shutter1") continue;
-
         found = true;
         Echo("[ABE] SHUTTER ATTRIBUTE=" + name + " UI CHANNEL=" + String(index));
         let attributeIndex: any = null;
         try { attributeIndex = GetAttributeIndex(name); } catch (err) { attributeIndex = null; }
         let channelFunction: any = null;
         try { channelFunction = GetChannelFunction(index - 1, attributeIndex); } catch (err) { channelFunction = null; }
-        if (channelFunction === null || channelFunction === undefined) {
-            Echo("[ABE] CHANNEL FUNCTION=nil");
-            break;
-        }
-
+        if (channelFunction === null || channelFunction === undefined) { Echo("[ABE] CHANNEL FUNCTION=nil"); break; }
         const parent = ReadParentHandle(channelFunction);
-        if (parent === null || parent === undefined) {
-            Echo("[ABE] CHANNEL FUNCTION PARENT=nil");
-            break;
-        }
-
+        if (parent === null || parent === undefined) { Echo("[ABE] CHANNEL FUNCTION PARENT=nil"); break; }
         const siblings = GetObjectChildren(parent);
         Echo("[ABE] NATIVE STROBE FUNCTION CANDIDATES=" + String(siblings.length));
         for (let s = 0; s < siblings.length; s++) {
@@ -430,37 +403,23 @@ export function DebugShutterChannels(fixtureHandle: any, fixtureNumber: number):
     Echo("[ABE] =======================================");
     Echo("[ABE] SHUTTER CHANNEL DISCOVERY DEBUG");
     Echo("[ABE] FIXTURE=" + String(fixtureNumber));
-
     if (fixtureHandle === null || fixtureHandle === undefined) {
         Echo("[ABE] FAILED TO RECEIVE PATCH FIXTURE HANDLE");
         Echo("[ABE] =======================================");
         return;
     }
-
     Echo("[ABE] PATCH FIXTURE HANDLE RECEIVED");
-
     const channels = ReadUIChannels(fixtureHandle);
     Echo("[ABE] UI CHANNELS=" + String(channels.length));
-
     for (let i = 0; i < channels.length; i++) {
         const channel = channels[i];
         const name = GetUIChannelAttributeName(channel);
         const index = GetUIChannelIndex(channel);
         if (name === null) continue;
-
         const channelSets = index !== null ? ResolveChannelSetsForUIChannel(index - 1) : [];
-        Echo("[ABE] CHANNEL #" + String(i + 1) +
-            " INDEX=" + String(index) +
-            " ATTRIBUTE=" + name +
-            " SETS=" + String(channelSets.length));
-
-        for (let s = 0; s < channelSets.length; s++) {
-            Echo("[ABE]   SET #" + String(s + 1) +
-                " INDEX=" + String(channelSets[s].index) +
-                " NAME=" + channelSets[s].name);
-        }
+        Echo("[ABE] CHANNEL #" + String(i + 1) + " INDEX=" + String(index) + " ATTRIBUTE=" + name + " SETS=" + String(channelSets.length));
+        for (let s = 0; s < channelSets.length; s++) Echo("[ABE]   SET #" + String(s + 1) + " INDEX=" + String(channelSets[s].index) + " NAME=" + channelSets[s].name);
     }
-
     Echo("[ABE] =======================================");
 }
 
@@ -526,4 +485,82 @@ export function DetectCapabilities(fixture: any): { caps: ABECapabilities; chann
     }
     FinalizeStrobeCapability(caps);
     return { caps, channels: detected.checked, attributes: detected.attributes };
+}
+
+export function DebugFullChannelHierarchy(fixtureHandle: any, fixtureNumber: number): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] FULL GENERIC CHANNEL HIERARCHY DEBUG");
+    Echo("[ABE] FIXTURE=" + String(fixtureNumber));
+    Echo("[ABE] =======================================");
+    if (fixtureHandle === null || fixtureHandle === undefined) {
+        Echo("[ABE] FAILED TO RECEIVE PATCH FIXTURE HANDLE");
+        return;
+    }
+
+    const channels = ReadUIChannels(fixtureHandle);
+    Echo("[ABE] UI CHANNELS=" + String(channels.length));
+
+    for (let i = 0; i < channels.length; i++) {
+        const channel = channels[i];
+        const name = GetUIChannelAttributeName(channel);
+        const index = GetUIChannelIndex(channel);
+        if (name === null || index === null) continue;
+
+        let attributeHandle: any = null;
+        let attributeIndex: any = null;
+        let channelFunction: any = null;
+        try { attributeHandle = GetAttributeByUIChannel(index - 1); } catch (err) { attributeHandle = null; }
+        try { attributeIndex = GetAttributeIndex(name); } catch (err) { attributeIndex = null; }
+        try { channelFunction = GetChannelFunction(index - 1, attributeIndex); } catch (err) { channelFunction = null; }
+
+        const featureGroup = ResolveFeatureGroup(channel, attributeHandle);
+        const interesting = ContainsAttribute(name, ["strobe", "shutter", "pulse", "random", "flash", "effect", "rate", "speed", "mode"]);
+
+        Echo("[ABE] UI #" + String(i + 1) +
+            " INDEX=" + String(index) +
+            " ATTRIBUTE=" + name +
+            " FEATUREGROUP=" + (featureGroup.length > 0 ? featureGroup : "<UNKNOWN>") +
+            (interesting ? " **INTERESTING**" : ""));
+
+        if (channelFunction === null || channelFunction === undefined) {
+            Echo("[ABE]   CHANNEL FUNCTION=nil");
+            continue;
+        }
+
+        const functionName = ReadObjectName(channelFunction);
+        Echo("[ABE]   CHANNEL FUNCTION=" + (functionName.length > 0 ? functionName : "<NO NAME>"));
+
+        const parent = ReadParentHandle(channelFunction);
+        if (parent !== null && parent !== undefined) {
+            const parentName = ReadObjectName(parent);
+            const siblings = GetObjectChildren(parent);
+            Echo("[ABE]   PARENT=" + (parentName.length > 0 ? parentName : "<NO NAME>") + " SIBLINGS=" + String(siblings.length));
+
+            for (let s = 0; s < siblings.length; s++) {
+                const sibling = siblings[s];
+                const siblingName = ReadObjectName(sibling);
+                const siblingInteresting = ContainsAttribute(siblingName, ["strobe", "shutter", "pulse", "random", "flash", "effect", "rate", "speed", "mode"]);
+                if (!interesting && !siblingInteresting) continue;
+                Echo("[ABE]     SIBLING #" + String(s + 1) + " NAME=" + (siblingName.length > 0 ? siblingName : "<NO NAME>"));
+                const sets = GetObjectChildren(sibling);
+                for (let c = 0; c < sets.length; c++) {
+                    const setName = ReadObjectName(sets[c]);
+                    Echo("[ABE]       CHANNELSET #" + String(c + 1) + " NAME=" + (setName.length > 0 ? setName : "<NO NAME>"));
+                }
+            }
+        }
+
+        const directSets = GetObjectChildren(channelFunction);
+        if (directSets.length > 0) {
+            Echo("[ABE]   DIRECT CHANNELSETS=" + String(directSets.length));
+            for (let c = 0; c < directSets.length; c++) {
+                const setName = ReadObjectName(directSets[c]);
+                Echo("[ABE]     SET #" + String(c + 1) + " NAME=" + (setName.length > 0 ? setName : "<NO NAME>"));
+            }
+        }
+    }
+
+    Echo("[ABE] =======================================");
+    Echo("[ABE] FULL GENERIC CHANNEL DEBUG COMPLETE");
+    Echo("[ABE] =======================================");
 }
