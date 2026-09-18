@@ -658,6 +658,47 @@ function DiscoverPrismChannelSets(fixtureHandle:any):ABEChannelSet[] {
     }
     return result;
 }
+\nexport function DebugPrismTrace(fixture:ABEFixture):void {
+    Echo("[ABE] PRISM TRACE");
+    const handle=FindFixtureHandle(fixture);
+    if(handle===null||handle===undefined){Echo("[ABE] HANDLE=NIL");return;}
+    let channels:any=null;
+    try{channels=GetUIChannels(handle,true);}catch(err){channels=null;}
+    Echo("[ABE] UI CHANNELS="+(channels===null||channels===undefined?"NIL":"OK"));
+    if(channels===null||channels===undefined)return;
+
+    let rawIndex:any=null;
+    let found=false;
+    for(const key in channels){
+        const channel=channels[key];
+        if(channel===null||channel===undefined)continue;
+        let sub="";
+        try{const v=channel.SUBATTRIBUTE;if(typeof v==="string")sub=v.trim();}catch(err){}
+        if(NormalizeName(sub)==="effectwheel"){
+            found=true;
+            try{rawIndex=channel.INDEX;}catch(err){rawIndex=null;}
+            break;
+        }
+    }
+    Echo("[ABE] EFFECTWHEEL="+(found?"YES":"NO")+" RAW="+String(rawIndex));
+    if(!found||typeof rawIndex!=="number")return;
+
+    const uiIndex=rawIndex-1;
+    const attribute=GetMainAttributeName(uiIndex);
+    Echo("[ABE] ATTRIBUTE="+attribute);
+    let attributeIndex:any=null;
+    try{attributeIndex=GetAttributeIndex(attribute);}catch(err){attributeIndex=null;}
+    Echo("[ABE] ATTRIBUTE INDEX="+String(attributeIndex));
+    if(attributeIndex===null||attributeIndex===undefined)return;
+
+    let channelFunction:any=null;
+    try{channelFunction=GetChannelFunction(uiIndex,attributeIndex);}catch(err){channelFunction=null;}
+    Echo("[ABE] CHANNEL FUNCTION="+(channelFunction===null||channelFunction===undefined?"NIL":"OK"));
+    if(channelFunction===null||channelFunction===undefined)return;
+
+    const children=GetObjectChildren(channelFunction);
+    Echo("[ABE] CHANNELSETS="+String(children.length));
+}
 
 export function DebugPrismDiscovery(fixture:ABEFixture):void {
     Echo("[ABE] =======================================");
