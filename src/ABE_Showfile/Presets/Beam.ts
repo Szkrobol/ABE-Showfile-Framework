@@ -158,6 +158,51 @@ function DebugEffectWheelObject(fixture:ABEFixture,fixtureHandle:any):void {
     Echo("[ABE] =======================================");
 }
 
+function DebugEffectWheelWheelTree(fixture:ABEFixture,fixtureHandle:any):void {
+    Echo("[ABE]   EFFECTWHEEL WHEEL TREE");
+    let fixtureType:any=null;
+    try{fixtureType=fixtureHandle.FixtureType;}catch(err){fixtureType=null;}
+    if(fixtureType===null||fixtureType===undefined){Echo("[ABE]   FIXTURETYPE = NIL");return;}
+    let wheels:any=null;
+    try{wheels=fixtureType.Wheels;}catch(err){wheels=null;}
+    if(wheels===null||wheels===undefined){Echo("[ABE]   WHEELS = NIL");return;}
+    const wheelChildren=GetObjectChildren(wheels);
+    for(let i=0;i<wheelChildren.length;i++){
+        const wheel=wheelChildren[i];
+        if(wheel===null||wheel===undefined)continue;
+        const wheelName=GetChannelSetName(wheel,i+1);
+        if(NormalizeName(wheelName)!=="e")continue;
+        Echo("[ABE]   WHEEL E ADDR="+GetNamedAddress(wheel));
+        DebugPropertyCandidates(wheel,"WHEEL E");
+        const slots=GetObjectChildren(wheel);
+        Echo("[ABE]   WHEEL E CHILDREN="+String(slots.length));
+        for(let j=0;j<slots.length;j++){
+            const slot=slots[j];
+            if(slot===null||slot===undefined)continue;
+            const slotName=GetChannelSetName(slot,j+1);
+            Echo("[ABE]   SLOT #"+String(j+1)+" NAME="+slotName+" ADDR="+GetNamedAddress(slot));
+            DebugPropertyCandidates(slot,"WHEEL E SLOT #"+String(j+1));
+            const children=GetObjectChildren(slot);
+            Echo("[ABE]     SLOT CHILDREN="+String(children.length));
+            for(let k=0;k<children.length;k++){
+                const child=children[k];
+                if(child===null||child===undefined)continue;
+                Echo("[ABE]     CHILD #"+String(k+1)+" ADDR="+GetNamedAddress(child));
+                DebugPropertyCandidates(child,"SLOT CHILD #"+String(k+1));
+                const grandchildren=GetObjectChildren(child);
+                Echo("[ABE]       CHILD CHILDREN="+String(grandchildren.length));
+                for(let m=0;m<grandchildren.length;m++){
+                    const gc=grandchildren[m];
+                    if(gc===null||gc===undefined)continue;
+                    Echo("[ABE]       GRANDCHILD #"+String(m+1)+" ADDR="+GetNamedAddress(gc));
+                    DebugPropertyCandidates(gc,"SLOT GRANDCHILD #"+String(m+1));
+                }
+            }
+        }
+        break;
+    }
+}
+
 function DebugEffectWheelUIChannel(channel:any):void {
     Echo("[ABE]   EFFECTWHEEL UI CHANNEL OBJECT");
     DebugPropertyCandidates(channel,"UI CHANNEL");
@@ -196,6 +241,7 @@ function DebugEffectWheelDefinition(fixture:ABEFixture,fixtureHandle:any):void {
         const uiIndex=typeof rawIndex==="number"?rawIndex-1:-1;
         Echo("[ABE] EFFECTWHEEL RAW INDEX="+String(rawIndex)+" NORMALIZED="+String(uiIndex));
         DebugEffectWheelUIChannel(channel);
+        DebugEffectWheelWheelTree(fixture,fixtureHandle);
         const mainAttribute=GetMainAttributeName(uiIndex);
         Echo("[ABE] MAIN ATTRIBUTE="+mainAttribute);
         let attributeIndex:any=null;
