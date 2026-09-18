@@ -250,13 +250,25 @@ export function DebugPrismWheelMapping(fixture:ABEFixture):void {
         const sub=GetObjectChildren(child);
         if(sub.length>0){
             Echo("[ABE]   CHILDREN="+String(sub.length));
-            for(let s=0;s<sub.length&&s<12;s++){
+            for(let s=0;s<sub.length&&s<20;s++){
                 const item=sub[s];
                 let itemName="";
                 try{const v=item.name;if(typeof v==="string")itemName=v;}catch(err){}
                 if(itemName.length===0)itemName=GetStringProperty(item,"NAME");
                 Echo("[ABE]   CHILD #"+String(s+1)+" NAME="+(itemName.length>0?itemName:"<nil>")+" ADDR="+GetNamedAddress(item));
                 for(let p=0;p<props.length;p++){const value=GetStringProperty(item,props[p]);if(value.length>0)Echo("[ABE]     "+props[p]+"="+value);}
+                const grandchildren=GetObjectChildren(item);
+                if(grandchildren.length>0){
+                    Echo("[ABE]     GRANDCHILDREN="+String(grandchildren.length));
+                    for(let g=0;g<grandchildren.length&&g<20;g++){
+                        const grandchild=grandchildren[g];
+                        let grandName="";
+                        try{const v=grandchild.name;if(typeof v==="string")grandName=v;}catch(err){}
+                        if(grandName.length===0)grandName=GetStringProperty(grandchild,"NAME");
+                        Echo("[ABE]     GRANDCHILD #"+String(g+1)+" NAME="+(grandName.length>0?grandName:"<nil>")+" ADDR="+GetNamedAddress(grandchild));
+                        for(let p=0;p<props.length;p++){const value=GetStringProperty(grandchild,props[p]);if(value.length>0)Echo("[ABE]       "+props[p]+"="+value);}
+                    }
+                }
             }
         }
     }
