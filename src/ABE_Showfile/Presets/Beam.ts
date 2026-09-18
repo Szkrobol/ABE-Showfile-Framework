@@ -289,6 +289,9 @@ export function DebugPrismWheelMapping(fixture:ABEFixture):void {
     const fixtureHandle=FindFixtureHandle(fixture);
     if(fixtureHandle===null||fixtureHandle===undefined){Echo("[ABE] FIXTURE HANDLE = NIL");return;}
 
+    // Deep definition probe: inspect the EFFECTWHEEL ChannelFunction and its ChannelSets.
+    DebugEffectWheelDefinition(fixture,fixtureHandle);
+
     const channels:any=GetUIChannels(fixtureHandle,true);
     if(channels===null||channels===undefined){Echo("[ABE] GetUIChannels = NIL");return;}
 
