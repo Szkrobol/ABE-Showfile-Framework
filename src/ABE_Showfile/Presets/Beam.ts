@@ -607,9 +607,9 @@ export function DebugPrismWheelMapping(fixture:ABEFixture):void {
 
 function DiscoverPrismChannelSets(fixtureHandle:any):ABEChannelSet[] {
     const result:ABEChannelSet[]=[];
-    const debug=GetVar(GlobalVars(),"ABE_Debug")==="16";
-    let fixtureType:any=null;
-    try{fixtureType=fixtureHandle.FixtureType;}catch(err){fixtureType=null;}
+    const fixtureType=(()=>{
+        try{return fixtureHandle.FixtureType;}catch(err){return null;}
+    })();
     if(fixtureType===null||fixtureType===undefined)return result;
 
     let wheels:any=null;
@@ -623,25 +623,28 @@ function DiscoverPrismChannelSets(fixtureHandle:any):ABEChannelSet[] {
     for(let w=0;w<wheelChildren.length;w++){
         const wheel=wheelChildren[w];
         if(wheel===null||wheel===undefined)continue;
-
         const wheelName=GetStringProperty(wheel,"NAME");
-        if(debug)Echo("[ABE] PRISM: WHEEL #"+String(w+1)+" NAME="+(wheelName.length>0?wheelName:"<nil>"));
         if(wheelName.length>0&&NormalizeName(wheelName)!=="e")continue;
 
         const slots=GetObjectChildren(wheel);
-        if(debug)Echo("[ABE] PRISM: WHEEL SLOTS="+String(slots.length));
-
         for(let s=0;s<slots.length;s++){
             const slot=slots[s];
             if(slot===null||slot===undefined)continue;
             const name=GetChannelSetName(slot,s+1);
-            if(debug)Echo("[ABE] PRISM: SLOT "+String(s+1)+" NAME="+name);
-            if(NormalizeName(name).indexOf("prism")<0)continue;
-            result.push({index:s+1,name});
+            const normalized=NormalizeName(name);
+
+            // Wheel E is the EffectWheel selector. Keep OPEN as the
+            // explicit Prism OFF state, and keep every slot that is a Prism.
+            if(normalized==="open"){
+                result.push({index:s+1,name:"Prism OFF"});
+                continue;
+            }
+            if(normalized.indexOf("prism")>=0){
+                result.push({index:s+1,name});
+            }
         }
         break;
     }
-
     return result;
 }
 
