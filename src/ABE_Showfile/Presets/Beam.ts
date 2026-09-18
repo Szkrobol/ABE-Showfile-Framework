@@ -98,6 +98,66 @@ function DebugPropertyCandidates(handle:any,label:string):void {
         if(value.length>0)Echo("[ABE]     "+property+"="+value);
     }
 }
+function DebugEffectWheelObject(fixture:ABEFixture,fixtureHandle:any):void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] DEBUG EFFECTWHEEL OBJECT");
+    Echo("[ABE] FIXTURE "+fixture.name+" ("+String(fixture.number)+")");
+    Echo("[ABE] =======================================");
+
+    const uiIndex=4;
+    let attribute:any=null;
+    try { attribute=GetAttributeByUIChannel(uiIndex); } catch(err) { attribute=null; }
+    Echo("[ABE] ATTRIBUTE OBJECT="+(attribute===null||attribute===undefined?"<nil>":GetNamedAddress(attribute)));
+    if(attribute!==null&&attribute!==undefined){
+        DebugPropertyCandidates(attribute,"ATTRIBUTE");
+        const children=GetObjectChildren(attribute);
+        Echo("[ABE] ATTRIBUTE CHILDREN="+String(children.length));
+        for(let i=0;i<children.length;i++){
+            const child=children[i];
+            if(child===null||child===undefined)continue;
+            Echo("[ABE] ATTRIBUTE CHILD #"+String(i+1)+" ADDR="+GetNamedAddress(child));
+            DebugPropertyCandidates(child,"ATTRIBUTE CHILD #"+String(i+1));
+            const grandchildren=GetObjectChildren(child);
+            Echo("[ABE]   CHILDREN="+String(grandchildren.length));
+            for(let j=0;j<grandchildren.length;j++){
+                const gc=grandchildren[j];
+                if(gc===null||gc===undefined)continue;
+                Echo("[ABE]   CHILD #"+String(j+1)+" ADDR="+GetNamedAddress(gc));
+                DebugPropertyCandidates(gc,"ATTRIBUTE GRANDCHILD #"+String(j+1));
+            }
+        }
+    }
+
+    let fixtureType:any=null;
+    try { fixtureType=fixtureHandle.FixtureType; } catch(err) { fixtureType=null; }
+    if(fixtureType!==null&&fixtureType!==undefined){
+        Echo("[ABE] FIXTURETYPE="+GetNamedAddress(fixtureType));
+        const defs:any=fixtureType.Get(fixtureType,"AttributeDefinitions");
+        if(defs!==null&&defs!==undefined){
+            Echo("[ABE] ATTRIBUTE DEFINITIONS="+GetNamedAddress(defs));
+            const defChildren=GetObjectChildren(defs);
+            Echo("[ABE] ATTRIBUTE DEFINITIONS CHILDREN="+String(defChildren.length));
+            for(let i=0;i<defChildren.length;i++){
+                const child=defChildren[i];
+                if(child===null||child===undefined)continue;
+                const name=GetStringProperty(child,"NAME");
+                if(NormalizeName(name)!=="effectwheel")continue;
+                Echo("[ABE] EFFECTWHEEL DEFINITION ADDR="+GetNamedAddress(child));
+                DebugPropertyCandidates(child,"EFFECTWHEEL DEFINITION");
+                const children=GetObjectChildren(child);
+                Echo("[ABE] DEFINITION CHILDREN="+String(children.length));
+                for(let j=0;j<children.length;j++){
+                    const c=children[j];
+                    if(c===null||c===undefined)continue;
+                    Echo("[ABE] DEF CHILD #"+String(j+1)+" ADDR="+GetNamedAddress(c));
+                    DebugPropertyCandidates(c,"DEF CHILD #"+String(j+1));
+                }
+            }
+        }
+    }
+    Echo("[ABE] =======================================");
+}
+
 function DebugEffectWheelDefinition(fixture:ABEFixture,fixtureHandle:any):void {
     Echo("[ABE] =======================================");
     Echo("[ABE] DEBUG EFFECTWHEEL DEFINITION");
@@ -291,6 +351,7 @@ export function DebugPrismWheelMapping(fixture:ABEFixture):void {
 
     // Deep definition probe: inspect the EFFECTWHEEL ChannelFunction and its ChannelSets.
     DebugEffectWheelDefinition(fixture,fixtureHandle);
+    DebugEffectWheelObject(fixture,fixtureHandle);
 
     const channels:any=GetUIChannels(fixtureHandle,true);
     if(channels===null||channels===undefined){Echo("[ABE] GetUIChannels = NIL");return;}
