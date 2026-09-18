@@ -47,7 +47,7 @@ function TestPrismWheelMapping(discovery: ABEDiscoveredPatch): void {
         if (zone.fixtures.length === 0) continue;
         const fixture = zone.fixtures[0];
         const context = (globalThis as any).__ABE_DEBUG_PATCH_CONTEXT;
-        const patch = (DiscoverPatch as any).__debugContext;\n        DebugPrismWheelMapping(fixture, patch);
+        const patch = (DiscoverPatch as any).__debugContext;\n        DebugPrismWheelMapping(fixture);
         return;
     }
 }
@@ -400,7 +400,7 @@ function Main(...context: any[]): void {
     if (dbg === "11") { DebugRegistry(); return; }
     if (dbg === "12") { TestBeamPresetBuild(discovery); return; }
     if (dbg === "13") { TestBeamPresetBuildExecute(discovery); return; }
-    if (dbg === "14") { TestFocusPresetBuild(discovery); return; }
+    if (dbg === "14") { TestPrismWheelMapping(discovery); return; }\n    if (dbg === "15") { TestFocusPresetBuild(discovery); return; }
     if (dbg === "15") { TestFocusPresetBuildExecute(discovery); return; }
 
     ShowGroupConfigUI(discovery, (_config, _zoneId) => {
