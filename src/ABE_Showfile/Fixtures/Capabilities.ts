@@ -205,6 +205,68 @@ function ReadUIChannels(fixture: any): any[] {
     return FindChannels(fixture, 0);
 }
 
+function DumpObjectChildren(label: string, handle: any, depth: number): void {
+    const children = GetObjectChildren(handle);
+    Echo("[ABE] " + label + " CHILDREN=" + String(children.length));
+    for (let i = 0; i < children.length; i++) {
+        const child = children[i];
+        let name = ReadObjectName(child);
+        if (name.length === 0) name = "<NO NAME>";
+        let noText = "";
+        try { const no = child.no; if (typeof no === "number") noText = " NO=" + String(no); } catch (err) {}
+        let indexText = "";
+        try { const index = child.INDEX; if (typeof index === "number") indexText = " INDEX=" + String(index); } catch (err) {}
+        Echo("[ABE] " + label + " #" + String(i + 1) + " NAME=" + name + noText + indexText);
+        if (depth > 0) DumpObjectChildren(label + "." + String(i + 1), child, depth - 1);
+    }
+}
+
+export function DebugShutterHierarchy(fixtureHandle: any, fixtureNumber: number): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] SHUTTER HIERARCHY DEBUG");
+    Echo("[ABE] FIXTURE=" + String(fixtureNumber));
+    Echo("[ABE] =======================================");
+    if (fixtureHandle === null || fixtureHandle === undefined) {
+        Echo("[ABE] FAILED TO RECEIVE PATCH FIXTURE HANDLE");
+        Echo("[ABE] =======================================");
+        return;
+    }
+
+    const channels = ReadUIChannels(fixtureHandle);
+    Echo("[ABE] UI CHANNELS=" + String(channels.length));
+    for (let i = 0; i < channels.length; i++) {
+        const channel = channels[i];
+        const name = GetUIChannelAttributeName(channel);
+        const index = GetUIChannelIndex(channel);
+        if (name !== "Shutter1" || index === null) continue;
+
+        Echo("[ABE] TARGET UI CHANNEL INDEX=" + String(index) + " ATTRIBUTE=" + name);
+        let attributeHandle: any = null;
+        let attributeIndex: any = null;
+        try { attributeHandle = GetAttributeByUIChannel(index - 1); } catch (err) { attributeHandle = null; }
+        try { attributeIndex = GetAttributeIndex(name); } catch (err) { attributeIndex = null; }
+        Echo("[ABE] ATTRIBUTE INDEX=" + String(attributeIndex));
+        DumpObjectChildren("ATTRIBUTE", attributeHandle, 1);
+
+        let channelFunction: any = null;
+        try { channelFunction = GetChannelFunction(index - 1, attributeIndex); } catch (err) { channelFunction = null; }
+        if (channelFunction === null || channelFunction === undefined) {
+            Echo("[ABE] CHANNEL FUNCTION=nil");
+        } else {
+            Echo("[ABE] CHANNEL FUNCTION NAME=" + ReadObjectName(channelFunction));
+            DumpObjectChildren("CHANNELFUNCTION", channelFunction, 2);
+            const parent = ReadParentHandle(channelFunction);
+            if (parent !== null && parent !== undefined) {
+                Echo("[ABE] CHANNEL FUNCTION PARENT=" + ReadObjectName(parent));
+                DumpObjectChildren("CHANNELFUNCTION.PARENT", parent, 1);
+            }
+        }
+        return;
+    }
+    Echo("[ABE] SHUTTER1 UI CHANNEL NOT FOUND");
+    Echo("[ABE] =======================================");
+}
+
 export function DebugShutterChannels(fixtureHandle: any, fixtureNumber: number): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] SHUTTER CHANNEL DISCOVERY DEBUG");
