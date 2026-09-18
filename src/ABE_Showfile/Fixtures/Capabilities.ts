@@ -564,3 +564,83 @@ export function DebugFullChannelHierarchy(fixtureHandle: any, fixtureNumber: num
     Echo("[ABE] FULL GENERIC CHANNEL DEBUG COMPLETE");
     Echo("[ABE] =======================================");
 }
+
+
+export function DebugAdvancedChannelHierarchy(fixtureHandle: any, fixtureNumber: number): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] ADVANCED CHANNEL / ATTRIBUTE DEBUG");
+    Echo("[ABE] FIXTURE=" + String(fixtureNumber));
+    Echo("[ABE] =======================================");
+
+    const channels = ReadUIChannels(fixtureHandle);
+    Echo("[ABE] UI CHANNELS=" + String(channels.length));
+
+    for (let i = 0; i < channels.length; i++) {
+        const channel = channels[i];
+        const name = GetUIChannelAttributeName(channel);
+        const index = GetUIChannelIndex(channel);
+        if (name === null || index === null) continue;
+
+        let attributeHandle: any = null;
+        let attributeIndex: any = null;
+        let channelFunction: any = null;
+        try { attributeHandle = GetAttributeByUIChannel(index - 1); } catch (err) { attributeHandle = null; }
+        try { attributeIndex = GetAttributeIndex(name); } catch (err) { attributeIndex = null; }
+        try { channelFunction = GetChannelFunction(index - 1, attributeIndex); } catch (err) { channelFunction = null; }
+
+        const interesting = ContainsAttribute(name, ["strobe", "shutter", "pulse", "random", "flash", "effect", "rate", "speed", "mode", "fan"]);
+        if (!interesting && name !== "Control1") continue;
+
+        Echo("[ABE] >>> ATTRIBUTE=" + name + " INDEX=" + String(index) + " ATTRIBUTE_INDEX=" + String(attributeIndex));
+
+        if (attributeHandle !== null && attributeHandle !== undefined) {
+            const attributeChildren = GetObjectChildren(attributeHandle);
+            Echo("[ABE] ATTRIBUTE CHILDREN=" + String(attributeChildren.length));
+            for (let a = 0; a < attributeChildren.length; a++) {
+                Echo("[ABE]   ATTRIBUTE CHILD #" + String(a + 1) + " NAME=" + ReadObjectName(attributeChildren[a]));
+            }
+
+            let feature: any = null;
+            try { feature = attributeHandle.Feature; } catch (err) { feature = null; }
+            if (feature === null || feature === undefined) {
+                try { feature = attributeHandle.Get(attributeHandle, "Feature"); } catch (err) { feature = null; }
+            }
+            if (feature !== null && feature !== undefined) {
+                Echo("[ABE] FEATURE=" + ReadObjectName(feature));
+                const featureChildren = GetObjectChildren(feature);
+                Echo("[ABE] FEATURE CHILDREN=" + String(featureChildren.length));
+                for (let fc = 0; fc < featureChildren.length; fc++) {
+                    Echo("[ABE]   FEATURE CHILD #" + String(fc + 1) + " NAME=" + ReadObjectName(featureChildren[fc]));
+                }
+            }
+        }
+
+        if (channelFunction === null || channelFunction === undefined) {
+            Echo("[ABE] CHANNEL FUNCTION=nil");
+            continue;
+        }
+
+        Echo("[ABE] CHANNEL FUNCTION=" + ReadObjectName(channelFunction));
+        const parent = ReadParentHandle(channelFunction);
+        if (parent !== null && parent !== undefined) {
+            const siblings = GetObjectChildren(parent);
+            Echo("[ABE] PARENT=" + ReadObjectName(parent) + " SIBLINGS=" + String(siblings.length));
+            for (let s = 0; s < siblings.length; s++) {
+                const sibling = siblings[s];
+                const siblingName = ReadObjectName(sibling);
+                Echo("[ABE]   SIBLING #" + String(s + 1) + " NAME=" + siblingName);
+                const sets = GetObjectChildren(sibling);
+                for (let cs = 0; cs < sets.length; cs++) {
+                    Echo("[ABE]     SET #" + String(cs + 1) + " NAME=" + ReadObjectName(sets[cs]));
+                }
+            }
+        }
+        const directSets = GetObjectChildren(channelFunction);
+        Echo("[ABE] DIRECT CHANNELSETS=" + String(directSets.length));
+        for (let ds = 0; ds < directSets.length; ds++) Echo("[ABE]   SET #" + String(ds + 1) + " NAME=" + ReadObjectName(directSets[ds]));
+    }
+
+    Echo("[ABE] =======================================");
+    Echo("[ABE] ADVANCED CHANNEL DEBUG COMPLETE");
+    Echo("[ABE] =======================================");
+}
