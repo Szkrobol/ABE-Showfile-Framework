@@ -557,6 +557,58 @@ function TestPositionMacroBuild(discovery: ABEDiscoveredPatch): void {
     BuildAndCreatePositionMacro(discovery);
 }
 
+function TestCapabilityHierarchyDebug(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] GENERIC CAPABILITY HIERARCHY DEBUG");
+    Echo("[ABE] TARGET=Z06 + Z07 FIRST FIXTURE");
+    Echo("[ABE] =======================================");
+
+    const targets = ["Z06", "Z07"];
+    for (let t = 0; t < targets.length; t++) {
+        const target = targets[t];
+        for (let z = 0; z < discovery.zones.length; z++) {
+            const zone = discovery.zones[z];
+            if (zone.zone.key !== target || zone.fixtures.length === 0) continue;
+
+            const fixture = zone.fixtures[0];
+            Echo("[ABE] TARGET=" + fixture.name + " (" + String(fixture.number) + ")");
+
+            let fixtureHandle: any = null;
+            try {
+                const context = GetPatchContext();
+                if (context !== null) {
+                    const grouping = FindGroupingFixture(
+                        context.fixtures,
+                        target === "Z06" ? 6000 : 7000
+                    );
+                    if (grouping !== null) {
+                        const children = GetObjectChildren(grouping);
+                        for (let i = 0; i < children.length; i++) {
+                            if (GetPatchedFixtureNumber(children[i]) === fixture.number) {
+                                fixtureHandle = children[i];
+                                break;
+                            }
+                        }
+                    }
+                }
+            } catch (err) {
+                fixtureHandle = null;
+            }
+
+            if (fixtureHandle === null || fixtureHandle === undefined) {
+                Echo("[ABE] FAILED TO RESOLVE PATCH FIXTURE HANDLE");
+                continue;
+            }
+
+            DebugFixtureCapabilityHierarchy(fixtureHandle, fixture.number);
+        }
+    }
+
+    Echo("[ABE] =======================================");
+    Echo("[ABE] GENERIC CAPABILITY HIERARCHY DEBUG COMPLETE");
+    Echo("[ABE] =======================================");
+}
+
 function TestFixtureSubfixtureHierarchyDebug(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] FIXTURE / SUBFIXTURE HIERARCHY DEBUG");
@@ -819,6 +871,7 @@ function Main(...context: any[]): void {
     if (dbg === "25") { TestFullChannelHierarchyDebug(discovery); return; }
     if (dbg === "26") { TestAdvancedChannelHierarchyDebug(discovery); return; }
     if (dbg === "27") { TestFixtureSubfixtureHierarchyDebug(discovery); return; }
+    if (dbg === "28") { TestCapabilityHierarchyDebug(discovery); return; }
     if (dbg === "21") { TestNativeStrobeDiscoveryDebug(discovery); return; }
     if (dbg === "22") { TestStrobePlan(discovery); return; }
     if (dbg === "23") { TestStrobeCommand(discovery); return; }
