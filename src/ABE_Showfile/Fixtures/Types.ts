@@ -28,12 +28,17 @@ export interface ABEChannelFunction {
     channelSets: ABEChannelSet[];
 }
 
+export type ABESemanticCapabilityRole =
+    | "DIMMER" | "POSITION" | "COLOR" | "COLOR_RGB" | "GOBO" | "BEAM"
+    | "FOCUS" | "FROST" | "STROBE" | "EFFECT" | "CONTROL" | "OTHER";
+
 export interface ABEDiscoveredAttribute {
     name: string;
     featureGroup: ABEFeatureGroup;
     uiChannelIndex: number | null;
     channelSets: ABEChannelSet[];
     channelFunctions?: ABEChannelFunction[];
+    semanticRoles?: ABESemanticCapabilityRole[];
     sourceName?: string;
     sourcePath?: string;
     sourceNumber?: number | null;
@@ -54,6 +59,7 @@ export interface ABESemanticCapabilitySource {
     depth: number;
     number: number | null;
     attributes: ABEDiscoveredAttribute[];
+    roles: ABESemanticCapabilityRole[];
 }
 
 export interface ABESemanticCapabilityModel {
