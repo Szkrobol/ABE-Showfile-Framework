@@ -5,6 +5,10 @@ import {
     ABEFeatureGroup,
     ABENativeStrobeCapability,
     ABENativeStrobeFunction,
+    ABEChannelFunction,
+    ABECapabilitySourceKind,
+    ABESemanticCapabilityModel,
+    ABESemanticCapabilitySource,
     CreateEmptyCapabilities,
 } from "./Types";
 
@@ -509,6 +513,46 @@ export function CollectFixtureHierarchyAttributes(fixture: any): ABEDiscoveredAt
                 ? ResolveChannelSetsForUIChannel(uiChannelIndex - 1)
                 : [];
 
+            const channelFunctions: ABEChannelFunction[] = [];
+            if (uiChannelIndex !== null) {
+                let attributeIndex: any = null;
+                let channelFunction: any = null;
+                try { attributeIndex = GetAttributeIndex(name); } catch (err) { attributeIndex = null; }
+                try { channelFunction = GetChannelFunction(uiChannelIndex - 1, attributeIndex); } catch (err) { channelFunction = null; }
+
+                if (channelFunction !== null && channelFunction !== undefined) {
+                    const parent = ReadParentHandle(channelFunction);
+                    const handles: any[] = [channelFunction];
+                    if (parent !== null && parent !== undefined) {
+                        const siblings = GetObjectChildren(parent);
+                        for (let s = 0; s < siblings.length; s++) {
+                            const sibling = siblings[s];
+                            if (sibling === channelFunction) continue;
+                            const siblingName = ReadObjectName(sibling);
+                            if (siblingName.length > 0 && siblingName.toLowerCase().indexOf(name.toLowerCase() + " ") === 0) {
+                                handles.push(sibling);
+                            }
+                        }
+                    }
+                    for (let h = 0; h < handles.length; h++) {
+                        const functionName = ReadObjectName(handles[h]);
+                        if (functionName.length === 0) continue;
+                        const rawSets = GetObjectChildren(handles[h]);
+                        const sets: ABEChannelSet[] = [];
+                        for (let s = 0; s < rawSets.length; s++) {
+                            const setName = ReadObjectName(rawSets[s]);
+                            if (setName.length === 0 || setName.toLowerCase() === "no feature") continue;
+                            let duplicate = false;
+                            for (let d = 0; d < sets.length; d++) {
+                                if (sets[d].name.toLowerCase() === setName.toLowerCase()) { duplicate = true; break; }
+                            }
+                            if (!duplicate) sets.push({ index: sets.length + 1, name: setName });
+                        }
+                        channelFunctions.push({ name: functionName, channelSets: sets });
+                    }
+                }
+            }
+
             let exists = false;
             for (let a = 0; a < result.length; a++) {
                 const item = result[a];
@@ -518,9 +562,8 @@ export function CollectFixtureHierarchyAttributes(fixture: any): ABEDiscoveredAt
                     item.sourcePath === path
                 ) {
                     exists = true;
-                    if (item.channelSets.length === 0 && channelSets.length > 0) {
-                        item.channelSets = channelSets;
-                    }
+                    if (item.channelSets.length === 0 && channelSets.length > 0) item.channelSets = channelSets;
+                    if ((!item.channelFunctions || item.channelFunctions.length === 0) && channelFunctions.length > 0) item.channelFunctions = channelFunctions;
                     break;
                 }
             }
@@ -531,6 +574,7 @@ export function CollectFixtureHierarchyAttributes(fixture: any): ABEDiscoveredAt
                     featureGroup,
                     uiChannelIndex,
                     channelSets,
+                    channelFunctions,
                     sourceName,
                     sourcePath: path,
                     sourceNumber,
@@ -550,6 +594,79 @@ export function CollectFixtureHierarchyAttributes(fixture: any): ABEDiscoveredAt
 
     Collect(fixture, ReadObjectName(fixture).length > 0 ? ReadObjectName(fixture) : "<ROOT>", 0);
     return result;
+}
+
+function ClassifyCapabilitySource(name: string, depth: number, childCount: number): ABECapabilitySourceKind {
+    const normalized = name.trim().toLowerCase();
+    if (depth === 0) return "ROOT";
+    if (normalized.indexOf("instance") >= 0) return "INSTANCE";
+    if (normalized.indexOf("pixel") >= 0 && normalized.indexOf("group") >= 0) return "PIXEL_GROUP";
+    if (normalized.indexOf("pixel_group") >= 0 || normalized.indexOf("pixel group") >= 0) return "PIXEL_GROUP";
+    if (childCount > 0 && depth === 1) return "MODULE";
+    return "OTHER";
+}
+
+export function ResolveSemanticCapabilityModel(fixture: any): ABESemanticCapabilityModel {
+    const attributes = CollectFixtureHierarchyAttributes(fixture);
+    const sources: ABESemanticCapabilitySource[] = [];
+    const paths: string[] = [];
+
+    for (let i = 0; i < attributes.length; i++) {
+        const attribute = attributes[i];
+        const path = attribute.sourcePath !== undefined ? attribute.sourcePath : "<ROOT>";
+        let sourceIndex = -1;
+        for (let s = 0; s < paths.length; s++) if (paths[s] === path) sourceIndex = s;
+        if (sourceIndex < 0) {
+            paths.push(path);
+            const parts = path.split(" > ");
+            const name = attribute.sourceName !== undefined ? attribute.sourceName : parts[parts.length - 1];
+            const depth = attribute.sourceDepth !== undefined ? attribute.sourceDepth : Math.max(0, parts.length - 1);
+            let childCount = 0;
+            try {
+                const handle = depth === 0 ? fixture : null;
+                if (handle !== null) childCount = GetObjectChildren(handle).length;
+            } catch (err) {}
+            sources.push({
+                kind: ClassifyCapabilitySource(name, depth, childCount),
+                name,
+                path,
+                depth,
+                number: attribute.sourceNumber !== undefined && attribute.sourceNumber !== null ? attribute.sourceNumber : null,
+                attributes: [],
+            });
+            sourceIndex = sources.length - 1;
+        }
+        sources[sourceIndex].attributes.push(attribute);
+    }
+
+    return { sources };
+}
+
+export function DebugSemanticCapabilityModel(fixture: any, fixtureNumber: number): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] SEMANTIC CAPABILITY MODEL");
+    Echo("[ABE] FIXTURE=" + String(fixtureNumber));
+    Echo("[ABE] =======================================");
+
+    const model = ResolveSemanticCapabilityModel(fixture);
+    for (let i = 0; i < model.sources.length; i++) {
+        const source = model.sources[i];
+        Echo("[ABE] " + source.kind + " | " + source.name + " | depth=" + String(source.depth) + " | attrs=" + String(source.attributes.length));
+        for (let a = 0; a < source.attributes.length; a++) {
+            const attribute = source.attributes[a];
+            const functions = attribute.channelFunctions || [];
+            let functionText = "";
+            for (let fn = 0; fn < functions.length; fn++) {
+                if (functionText.length > 0) functionText += ", ";
+                functionText += functions[fn].name;
+            }
+            Echo("[ABE]   " + attribute.name + (functionText.length > 0 ? " => " + functionText : ""));
+        }
+    }
+
+    Echo("[ABE] =======================================");
+    Echo("[ABE] SEMANTIC CAPABILITY MODEL COMPLETE");
+    Echo("[ABE] =======================================");
 }
 
 export function DebugFixtureCapabilityHierarchy(fixtureHandle: any, fixtureNumber: number): void {
