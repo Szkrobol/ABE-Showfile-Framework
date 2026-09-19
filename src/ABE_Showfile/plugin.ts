@@ -565,7 +565,22 @@ function TestSemanticCapabilityDebug(discovery: ABEDiscoveredPatch): void {
             for (let f = 0; f < zone.fixtures.length; f++) {
                 const fixture = zone.fixtures[f];
                 if (fixture.number !== targets[t]) continue;
-                const handle = GetPatchFixtureHandle(discovery, fixture.number);
+                let handle: any = null;
+                try {
+                    const context = GetPatchContext();
+                    if (context !== null) {
+                        const grouping = FindGroupingFixture(context.fixtures, fixture.parentNumber);
+                        if (grouping !== null) {
+                            const children = GetObjectChildren(grouping);
+                            for (let i = 0; i < children.length; i++) {
+                                if (GetPatchedFixtureNumber(children[i]) === fixture.number) {
+                                    handle = children[i];
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                } catch (err) { handle = null; }
                 if (handle !== null) DebugSemanticCapabilityModel(handle, fixture.number);
             }
         }
