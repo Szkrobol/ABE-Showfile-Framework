@@ -7,6 +7,7 @@ import {
     ABENativeStrobeFunction,
     ABEChannelFunction,
     ABECapabilitySourceKind,
+    ABESemanticCapabilityRole,
     ABESemanticCapabilityModel,
     ABESemanticCapabilitySource,
     CreateEmptyCapabilities,
@@ -596,6 +597,32 @@ export function CollectFixtureHierarchyAttributes(fixture: any): ABEDiscoveredAt
     return result;
 }
 
+function ClassifySemanticRoles(attribute: ABEDiscoveredAttribute): ABESemanticCapabilityRole[] {
+    const roles: ABESemanticCapabilityRole[] = [];
+    const name = attribute.name.trim().toLowerCase();
+    const functions = attribute.channelFunctions || [];
+    let functionText = "";
+    for (let i = 0; i < functions.length; i++) {
+        if (functionText.length > 0) functionText += " ";
+        functionText += functions[i].name.toLowerCase();
+        for (let s = 0; s < functions[i].channelSets.length; s++) functionText += " " + functions[i].channelSets[s].name.toLowerCase();
+    }
+    const haystack = name + " " + functionText;
+    if (attribute.featureGroup === "DIMMER" || name.indexOf("dimmer") >= 0) roles.push("DIMMER");
+    if (attribute.featureGroup === "POSITION" || name.indexOf("pan") === 0 || name.indexOf("tilt") === 0) roles.push("POSITION");
+    if (attribute.featureGroup === "COLOR" || name.indexOf("color") >= 0 || name.indexOf("colour") >= 0) roles.push("COLOR");
+    if (name.indexOf("colorrgb_") === 0 || name.indexOf("rgb") >= 0) roles.push("COLOR_RGB");
+    if (attribute.featureGroup === "GOBO" || name.indexOf("gobo") >= 0) roles.push("GOBO");
+    if (attribute.featureGroup === "BEAM" || name.indexOf("zoom") >= 0 || name.indexOf("prism") >= 0 || name.indexOf("iris") >= 0) roles.push("BEAM");
+    if (attribute.featureGroup === "FOCUS" || name.indexOf("focus") >= 0) roles.push("FOCUS");
+    if (name.indexOf("frost") >= 0 || haystack.indexOf("frost") >= 0) roles.push("FROST");
+    if (name.indexOf("strobe") >= 0 || name.indexOf("shutter") >= 0 || name.indexOf("flash") >= 0 || name.indexOf("pulse") >= 0 || name.indexOf("random") >= 0 || haystack.indexOf("strobe") >= 0 || haystack.indexOf("flash") >= 0) roles.push("STROBE");
+    if (name.indexOf("effect") >= 0 || name.indexOf("fx") >= 0 || name.indexOf("ramp") >= 0 || name.indexOf("animation") >= 0) roles.push("EFFECT");
+    if (attribute.featureGroup === "CONTROL" || name.indexOf("control") >= 0) roles.push("CONTROL");
+    if (roles.length === 0) roles.push("OTHER");
+    return roles;
+}
+
 function ClassifyCapabilitySource(name: string, depth: number, childCount: number): ABECapabilitySourceKind {
     const normalized = name.trim().toLowerCase();
     if (depth === 0) return "ROOT";
@@ -633,8 +660,16 @@ export function ResolveSemanticCapabilityModel(fixture: any): ABESemanticCapabil
                 depth,
                 number: attribute.sourceNumber !== undefined && attribute.sourceNumber !== null ? attribute.sourceNumber : null,
                 attributes: [],
+                roles: [],
             });
             sourceIndex = sources.length - 1;
+        }
+        attribute.semanticRoles = ClassifySemanticRoles(attribute);
+        for (let r = 0; r < attribute.semanticRoles.length; r++) {
+            const role = attribute.semanticRoles[r];
+            let existsRole = false;
+            for (let sr = 0; sr < sources[sourceIndex].roles.length; sr++) if (sources[sourceIndex].roles[sr] === role) existsRole = true;
+            if (!existsRole) sources[sourceIndex].roles.push(role);
         }
         sources[sourceIndex].attributes.push(attribute);
     }
@@ -652,15 +687,16 @@ export function DebugSemanticCapabilityModel(fixture: any, fixtureNumber: number
     for (let i = 0; i < model.sources.length; i++) {
         const source = model.sources[i];
         Echo("[ABE] " + source.kind + " | " + source.name + " | depth=" + String(source.depth) + " | attrs=" + String(source.attributes.length));
-        for (let a = 0; a < source.attributes.length; a++) {
-            const attribute = source.attributes[a];
-            const functions = attribute.channelFunctions || [];
-            let functionText = "";
-            for (let fn = 0; fn < functions.length; fn++) {
-                if (functionText.length > 0) functionText += ", ";
-                functionText += functions[fn].name;
+        for (let r = 0; r < source.roles.length; r++) {
+            const role = source.roles[r];
+            Echo("[ABE]   ROLE " + role);
+            for (let a = 0; a < source.attributes.length; a++) {
+                const attribute = source.attributes[a];
+                const roles = attribute.semanticRoles || [];
+                for (let ar = 0; ar < roles.length; ar++) {
+                    if (roles[ar] === role) { Echo("[ABE]     " + attribute.name); break; }
+                }
             }
-            Echo("[ABE]   " + attribute.name + (functionText.length > 0 ? " => " + functionText : ""));
         }
     }
 
