@@ -602,7 +602,7 @@ function ClassifyCapabilitySource(name: string, depth: number, childCount: numbe
     if (normalized.indexOf("instance") >= 0) return "INSTANCE";
     if (normalized.indexOf("pixel") >= 0 && normalized.indexOf("group") >= 0) return "PIXEL_GROUP";
     if (normalized.indexOf("pixel_group") >= 0 || normalized.indexOf("pixel group") >= 0) return "PIXEL_GROUP";
-    if (childCount > 0 && depth === 1) return "MODULE";
+    if (depth === 1) return "MODULE";
     return "OTHER";
 }
 
