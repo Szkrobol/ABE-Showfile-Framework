@@ -1,5 +1,5 @@
 import { DiscoverPatch, DebugSubfixtures, ABEDiscoveredPatch } from "./Fixtures/Discovery";
-import { DebugShutterChannels, DebugShutterHierarchy, DebugNativeStrobeDiscovery, DebugFullChannelHierarchy, DebugAdvancedChannelHierarchy, DebugFixtureSubfixtureHierarchy, DebugFixtureCapabilityHierarchy } from "./Fixtures/Capabilities";
+import { DebugShutterChannels, DebugShutterHierarchy, DebugNativeStrobeDiscovery, DebugFullChannelHierarchy, DebugAdvancedChannelHierarchy, DebugFixtureSubfixtureHierarchy, DebugFixtureCapabilityHierarchy, DebugSemanticCapabilityModel } from "./Fixtures/Capabilities";
 import { GetPatchContext, FindGroupingFixture, GetObjectChildren, GetPatchedFixtureNumber } from "./Fixtures/Patch";
 import { SetupConfigCallbacks } from "./Core/ConfigUI";
 import { SetupGroupConfigCallbacks, ShowGroupConfigUI } from "./Groups/ConfigUI";
@@ -557,6 +557,21 @@ function TestPositionMacroBuild(discovery: ABEDiscoveredPatch): void {
     BuildAndCreatePositionMacro(discovery);
 }
 
+function TestSemanticCapabilityDebug(discovery: ABEDiscoveredPatch): void {
+    const targets: number[] = [6001, 7001];
+    for (let t = 0; t < targets.length; t++) {
+        for (let z = 0; z < discovery.zones.length; z++) {
+            const zone = discovery.zones[z];
+            for (let f = 0; f < zone.fixtures.length; f++) {
+                const fixture = zone.fixtures[f];
+                if (fixture.number !== targets[t]) continue;
+                const handle = GetPatchFixtureHandle(discovery, fixture.number);
+                if (handle !== null) DebugSemanticCapabilityModel(handle, fixture.number);
+            }
+        }
+    }
+}
+
 function TestCapabilityHierarchyDebug(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] GENERIC CAPABILITY HIERARCHY DEBUG");
@@ -872,6 +887,7 @@ function Main(...context: any[]): void {
     if (dbg === "26") { TestAdvancedChannelHierarchyDebug(discovery); return; }
     if (dbg === "27") { TestFixtureSubfixtureHierarchyDebug(discovery); return; }
     if (dbg === "28") { TestCapabilityHierarchyDebug(discovery); return; }
+    if (dbg === "29") { TestSemanticCapabilityDebug(discovery); return; }
     if (dbg === "21") { TestNativeStrobeDiscoveryDebug(discovery); return; }
     if (dbg === "22") { TestStrobePlan(discovery); return; }
     if (dbg === "23") { TestStrobeCommand(discovery); return; }
