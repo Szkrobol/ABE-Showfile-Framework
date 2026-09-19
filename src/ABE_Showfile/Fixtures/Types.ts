@@ -23,15 +23,41 @@ export interface ABEChannelSet {
     name: string;
 }
 
+export interface ABEChannelFunction {
+    name: string;
+    channelSets: ABEChannelSet[];
+}
+
 export interface ABEDiscoveredAttribute {
     name: string;
     featureGroup: ABEFeatureGroup;
     uiChannelIndex: number | null;
     channelSets: ABEChannelSet[];
+    channelFunctions?: ABEChannelFunction[];
     sourceName?: string;
     sourcePath?: string;
     sourceNumber?: number | null;
     sourceDepth?: number;
+}
+
+export type ABECapabilitySourceKind =
+    | "ROOT"
+    | "MODULE"
+    | "PIXEL_GROUP"
+    | "INSTANCE"
+    | "OTHER";
+
+export interface ABESemanticCapabilitySource {
+    kind: ABECapabilitySourceKind;
+    name: string;
+    path: string;
+    depth: number;
+    number: number | null;
+    attributes: ABEDiscoveredAttribute[];
+}
+
+export interface ABESemanticCapabilityModel {
+    sources: ABESemanticCapabilitySource[];
 }
 
 export type ABENativeStrobeFunctionType =
