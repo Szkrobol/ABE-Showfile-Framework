@@ -28,6 +28,10 @@ export interface ABEDiscoveredAttribute {
     featureGroup: ABEFeatureGroup;
     uiChannelIndex: number | null;
     channelSets: ABEChannelSet[];
+    sourceName?: string;
+    sourcePath?: string;
+    sourceNumber?: number | null;
+    sourceDepth?: number;
 }
 
 export type ABENativeStrobeFunctionType =
