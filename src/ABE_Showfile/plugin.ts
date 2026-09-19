@@ -587,6 +587,48 @@ function TestSemanticCapabilityDebug(discovery: ABEDiscoveredPatch): void {
     }
 }
 
+function TestSemanticRolesDebug(discovery: ABEDiscoveredPatch): void {
+    const targets: number[] = [6001, 7001];
+    for (let t = 0; t < targets.length; t++) {
+        for (let z = 0; z < discovery.zones.length; z++) {
+            const zone = discovery.zones[z];
+            for (let f = 0; f < zone.fixtures.length; f++) {
+                const fixture = zone.fixtures[f];
+                if (fixture.number !== targets[t]) continue;
+                let handle: any = null;
+                try {
+                    const context = GetPatchContext();
+                    if (context !== null) {
+                        const grouping = FindGroupingFixture(context.fixtures, fixture.parentNumber);
+                        if (grouping !== null) {
+                            const children = GetObjectChildren(grouping);
+                            for (let i = 0; i < children.length; i++) if (GetPatchedFixtureNumber(children[i]) === fixture.number) { handle = children[i]; break; }
+                        }
+                    }
+                } catch (err) { handle = null; }
+                if (handle === null) continue;
+                const model = ResolveSemanticCapabilityModel(handle);
+                Echo("[ABE] =======================================");
+                Echo("[ABE] SEMANTIC ROLES");
+                Echo("[ABE] FIXTURE=" + String(fixture.number));
+                for (let s = 0; s < model.sources.length; s++) {
+                    const source = model.sources[s];
+                    Echo("[ABE] " + source.kind + " | " + source.name);
+                    for (let r = 0; r < source.roles.length; r++) {
+                        const role = source.roles[r];
+                        Echo("[ABE]   " + role);
+                        for (let a = 0; a < source.attributes.length; a++) {
+                            const roles = source.attributes[a].semanticRoles || [];
+                            for (let ar = 0; ar < roles.length; ar++) if (roles[ar] === role) { Echo("[ABE]     " + source.attributes[a].name); break; }
+                        }
+                    }
+                }
+                Echo("[ABE] =======================================");
+            }
+        }
+    }
+}
+
 function TestCapabilityHierarchyDebug(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] GENERIC CAPABILITY HIERARCHY DEBUG");
@@ -903,6 +945,7 @@ function Main(...context: any[]): void {
     if (dbg === "27") { TestFixtureSubfixtureHierarchyDebug(discovery); return; }
     if (dbg === "28") { TestCapabilityHierarchyDebug(discovery); return; }
     if (dbg === "29") { TestSemanticCapabilityDebug(discovery); return; }
+    if (dbg === "30") { TestSemanticRolesDebug(discovery); return; }
     if (dbg === "21") { TestNativeStrobeDiscoveryDebug(discovery); return; }
     if (dbg === "22") { TestStrobePlan(discovery); return; }
     if (dbg === "23") { TestStrobeCommand(discovery); return; }
