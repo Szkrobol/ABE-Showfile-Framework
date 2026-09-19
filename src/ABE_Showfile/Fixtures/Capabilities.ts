@@ -472,6 +472,123 @@ export function FinalizeStrobeCapability(caps: ABECapabilities): void {
     else caps.strobeMode = "NONE";
 }
 
+export function CollectFixtureHierarchyAttributes(fixture: any): ABEDiscoveredAttribute[] {
+    const result: ABEDiscoveredAttribute[] = [];
+
+    function Collect(handle: any, path: string, depth: number): void {
+        if (handle === null || handle === undefined || depth > 8) return;
+
+        let sourceName = ReadObjectName(handle);
+        if (sourceName.length === 0) sourceName = depth === 0 ? "<ROOT>" : "<OBJECT>";
+
+        let sourceNumber: number | null = null;
+        try {
+            const no = handle.no;
+            if (typeof no === "number") sourceNumber = no;
+        } catch (err) {}
+
+        let channels: any[] = [];
+        try {
+            const returned: any = GetUIChannels(handle, true);
+            if (returned !== null && returned !== undefined) channels = returned as any[];
+        } catch (err) {}
+
+        for (let i = 0; i < channels.length; i++) {
+            const channel = channels[i];
+            const name = GetUIChannelAttributeName(channel);
+            const uiChannelIndex = GetUIChannelIndex(channel);
+            if (name === null) continue;
+
+            let attributeHandle: any = null;
+            if (uiChannelIndex !== null) {
+                try { attributeHandle = GetAttributeByUIChannel(uiChannelIndex - 1); } catch (err) { attributeHandle = null; }
+            }
+
+            const featureGroup = ResolveFeatureGroup(channel, attributeHandle);
+            const channelSets = uiChannelIndex !== null
+                ? ResolveChannelSetsForUIChannel(uiChannelIndex - 1)
+                : [];
+
+            let exists = false;
+            for (let a = 0; a < result.length; a++) {
+                const item = result[a];
+                if (
+                    item.name === name &&
+                    item.uiChannelIndex === uiChannelIndex &&
+                    item.sourcePath === path
+                ) {
+                    exists = true;
+                    if (item.channelSets.length === 0 && channelSets.length > 0) {
+                        item.channelSets = channelSets;
+                    }
+                    break;
+                }
+            }
+
+            if (!exists) {
+                result.push({
+                    name,
+                    featureGroup,
+                    uiChannelIndex,
+                    channelSets,
+                    sourceName,
+                    sourcePath: path,
+                    sourceNumber,
+                    sourceDepth: depth,
+                });
+            }
+        }
+
+        const children = GetObjectChildren(handle);
+        for (let i = 0; i < children.length; i++) {
+            const child = children[i];
+            let childName = ReadObjectName(child);
+            if (childName.length === 0) childName = "OBJECT_" + String(i + 1);
+            Collect(child, path + " > " + childName, depth + 1);
+        }
+    }
+
+    Collect(fixture, ReadObjectName(fixture).length > 0 ? ReadObjectName(fixture) : "<ROOT>", 0);
+    return result;
+}
+
+export function DebugFixtureCapabilityHierarchy(fixtureHandle: any, fixtureNumber: number): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] GENERIC CAPABILITY HIERARCHY DEBUG");
+    Echo("[ABE] FIXTURE=" + String(fixtureNumber));
+    Echo("[ABE] =======================================");
+
+    if (fixtureHandle === null || fixtureHandle === undefined) {
+        Echo("[ABE] FAILED TO RECEIVE PATCH FIXTURE HANDLE");
+        return;
+    }
+
+    const attributes = CollectFixtureHierarchyAttributes(fixtureHandle);
+    Echo("[ABE] DISCOVERED ATTRIBUTES=" + String(attributes.length));
+
+    let currentPath = "";
+    for (let i = 0; i < attributes.length; i++) {
+        const item = attributes[i];
+        const path = item.sourcePath !== undefined ? item.sourcePath : "<UNKNOWN>";
+        if (path !== currentPath) {
+            currentPath = path;
+            Echo("[ABE] SOURCE: " + path);
+        }
+
+        const feature = item.featureGroup.length > 0 ? item.featureGroup : "UNKNOWN";
+        Echo(
+            "[ABE]   " + item.name +
+            " | FEATURE=" + feature +
+            " | UI=" + String(item.uiChannelIndex) +
+            " | SETS=" + String(item.channelSets.length)
+        );
+    }
+
+    Echo("[ABE] =======================================");
+    Echo("[ABE] GENERIC CAPABILITY HIERARCHY DEBUG COMPLETE");
+    Echo("[ABE] =======================================");
+}
+
 export function DetectCapabilities(fixture: any): { caps: ABECapabilities; channels: number; attributes: ABEDiscoveredAttribute[] } {
     const caps = CreateEmptyCapabilities();
     if (fixture == null) return { caps, channels: 0, attributes: [] };
