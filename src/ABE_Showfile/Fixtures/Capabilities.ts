@@ -613,7 +613,11 @@ function ClassifySemanticRoles(attribute: ABEDiscoveredAttribute): ABESemanticCa
     if (attribute.featureGroup === "COLOR" || name.indexOf("color") >= 0 || name.indexOf("colour") >= 0) roles.push("COLOR");
     if (name.indexOf("colorrgb_") === 0 || name.indexOf("rgb") >= 0) roles.push("COLOR_RGB");
     if (attribute.featureGroup === "GOBO" || name.indexOf("gobo") >= 0) roles.push("GOBO");
-    if (attribute.featureGroup === "BEAM" || name.indexOf("zoom") >= 0 || name.indexOf("prism") >= 0 || name.indexOf("iris") >= 0) roles.push("BEAM");
+    if ((attribute.featureGroup === "BEAM" || name.indexOf("zoom") >= 0 || name.indexOf("prism") >= 0 || name.indexOf("iris") >= 0) &&
+        name.indexOf("strobe") < 0 && name.indexOf("shutter") < 0 && name.indexOf("flash") < 0 &&
+        name.indexOf("pulse") < 0 && name.indexOf("random") < 0 && name.indexOf("effect") < 0 &&
+        name.indexOf("rate") < 0 && name.indexOf("speed") < 0 && name.indexOf("fade") < 0 &&
+        name.indexOf("duration") < 0 && name.indexOf("mode") < 0) roles.push("BEAM");
     if (attribute.featureGroup === "FOCUS" || name.indexOf("focus") >= 0) roles.push("FOCUS");
     if (name.indexOf("frost") >= 0 || haystack.indexOf("frost") >= 0) roles.push("FROST");
     if (name.indexOf("strobe") >= 0 || name.indexOf("shutter") >= 0 || name.indexOf("flash") >= 0 || name.indexOf("pulse") >= 0 || name.indexOf("random") >= 0 || haystack.indexOf("strobe") >= 0 || haystack.indexOf("flash") >= 0) roles.push("STROBE");
