@@ -746,6 +746,60 @@ export function FindSemanticAttribute(model: ABESemanticCapabilityModel, role: A
     return fallback;
 }
 
+export function GetSemanticSourceByKind(model: ABESemanticCapabilityModel, kind: ABECapabilitySourceKind): ABESemanticCapabilitySource | null {
+    for (let i = 0; i < model.sources.length; i++) {
+        if (model.sources[i].kind === kind) return model.sources[i];
+    }
+    return null;
+}
+
+export function FindSemanticAttributeInSource(source: ABESemanticCapabilitySource | null, role: ABESemanticCapabilityRole): ABEDiscoveredAttribute | null {
+    if (source === null) return null;
+    for (let a = 0; a < source.attributes.length; a++) {
+        const attribute = source.attributes[a];
+        const roles = attribute.semanticRoles || [];
+        for (let r = 0; r < roles.length; r++) {
+            if (roles[r] === role) return attribute;
+        }
+    }
+    return null;
+}
+
+export function ResolveSemanticAttribute(model: ABESemanticCapabilityModel, role: ABESemanticCapabilityRole, preferredKinds?: ABECapabilitySourceKind[]): ABEDiscoveredAttribute | null {
+    if (preferredKinds !== undefined) {
+        for (let k = 0; k < preferredKinds.length; k++) {
+            const source = GetSemanticSourceByKind(model, preferredKinds[k]);
+            const attribute = FindSemanticAttributeInSource(source, role);
+            if (attribute !== null) return attribute;
+        }
+    }
+    return FindSemanticAttribute(model, role);
+}
+
+export function ResolveSemanticAttributes(model: ABESemanticCapabilityModel, role: ABESemanticCapabilityRole, preferredKinds?: ABECapabilitySourceKind[]): ABEDiscoveredAttribute[] {
+    const result: ABEDiscoveredAttribute[] = [];
+    const seen: string[] = [];
+    const addFromSource = (source: ABESemanticCapabilitySource | null): void => {
+        if (source === null) return;
+        for (let a = 0; a < source.attributes.length; a++) {
+            const attribute = source.attributes[a];
+            const roles = attribute.semanticRoles || [];
+            for (let r = 0; r < roles.length; r++) {
+                if (roles[r] !== role) continue;
+                const key = (attribute.sourcePath || "") + "|" + attribute.name;
+                let exists = false;
+                for (let s = 0; s < seen.length; s++) if (seen[s] === key) exists = true;
+                if (!exists) { seen.push(key); result.push(attribute); }
+                break;
+            }
+        }
+    };
+    if (preferredKinds !== undefined) for (let k = 0; k < preferredKinds.length; k++) addFromSource(GetSemanticSourceByKind(model, preferredKinds[k]));
+    for (let i = 0; i < model.sources.length; i++) addFromSource(model.sources[i]);
+    return result;
+}
+
+
 export function DebugSemanticCapabilityModel(fixture: any, fixtureNumber: number): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] SEMANTIC CAPABILITY MODEL");
