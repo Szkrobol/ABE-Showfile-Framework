@@ -10,6 +10,7 @@ import {
     ABESemanticCapabilityRole,
     ABESemanticCapabilityModel,
     ABESemanticCapabilitySource,
+    ABEFixtureCapabilityResolver,
     CreateEmptyCapabilities,
 } from "./Types";
 
