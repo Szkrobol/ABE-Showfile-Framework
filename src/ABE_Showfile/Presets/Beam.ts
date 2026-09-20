@@ -639,13 +639,24 @@ function DiscoverPrismChannelSets(fixtureHandle:any):ABEChannelSet[] {
             const name=GetChannelSetName(slot,s+1);
             const normalized=NormalizeName(name);
 
-            // Wheel E is the EffectWheel selector. Keep OPEN as the
-            // explicit Prism OFF state, and keep every slot that is a Prism.
-            if(normalized==="open"){
+            // Wheel E is the EffectWheel selector.
+            // Do not assume that Prism OFF is literally named "open":
+            // fixture manufacturers use names such as OFF, None or No Feature.
+            // A slot is an OFF candidate only when its name explicitly
+            // describes the neutral/non-feature state. Never invent OFF from
+            // an arbitrary non-prism slot because it could be another effect.
+            const isPrism=normalized.indexOf("prism")>=0;
+            const isOff=normalized==="open"||
+                normalized==="off"||
+                normalized==="none"||
+                normalized==="no feature"||
+                normalized==="nofeature"||
+                normalized==="empty";
+            if(isOff&&!isPrism){
                 result.push({index:s+1,name:"Prism OFF"});
                 continue;
             }
-            if(normalized.indexOf("prism")>=0){
+            if(isPrism){
                 result.push({index:s+1,name});
             }
         }
