@@ -681,6 +681,71 @@ export function ResolveSemanticCapabilityModel(fixture: any): ABESemanticCapabil
     return { sources };
 }
 
+export function GetSemanticSourcesByRole(model: ABESemanticCapabilityModel, role: ABESemanticCapabilityRole): ABESemanticCapabilitySource[] {
+    const result: ABESemanticCapabilitySource[] = [];
+    for (let i = 0; i < model.sources.length; i++) {
+        const source = model.sources[i];
+        for (let r = 0; r < source.roles.length; r++) {
+            if (source.roles[r] === role) {
+                result.push(source);
+                break;
+            }
+        }
+    }
+    return result;
+}
+
+export function GetSemanticAttributesByRole(model: ABESemanticCapabilityModel, role: ABESemanticCapabilityRole): ABEDiscoveredAttribute[] {
+    const result: ABEDiscoveredAttribute[] = [];
+    for (let i = 0; i < model.sources.length; i++) {
+        const source = model.sources[i];
+        for (let a = 0; a < source.attributes.length; a++) {
+            const attribute = source.attributes[a];
+            const roles = attribute.semanticRoles || [];
+            for (let r = 0; r < roles.length; r++) {
+                if (roles[r] === role) {
+                    result.push(attribute);
+                    break;
+                }
+            }
+        }
+    }
+    return result;
+}
+
+export function FindSemanticAttribute(model: ABESemanticCapabilityModel, role: ABESemanticCapabilityRole, preferredSourceKind?: ABECapabilitySourceKind): ABEDiscoveredAttribute | null {
+    let fallback: ABEDiscoveredAttribute | null = null;
+    for (let i = 0; i < model.sources.length; i++) {
+        const source = model.sources[i];
+        if (preferredSourceKind !== undefined && source.kind !== preferredSourceKind) continue;
+        for (let a = 0; a < source.attributes.length; a++) {
+            const attribute = source.attributes[a];
+            const roles = attribute.semanticRoles || [];
+            for (let r = 0; r < roles.length; r++) {
+                if (roles[r] === role) return attribute;
+            }
+        }
+    }
+    if (preferredSourceKind !== undefined) {
+        for (let i = 0; i < model.sources.length; i++) {
+            const source = model.sources[i];
+            for (let a = 0; a < source.attributes.length; a++) {
+                const attribute = source.attributes[a];
+                const roles = attribute.semanticRoles || [];
+                for (let r = 0; r < roles.length; r++) {
+                    if (roles[r] === role) {
+                        fallback = attribute;
+                        break;
+                    }
+                }
+                if (fallback !== null) break;
+            }
+            if (fallback !== null) break;
+        }
+    }
+    return fallback;
+}
+
 export function DebugSemanticCapabilityModel(fixture: any, fixtureNumber: number): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] SEMANTIC CAPABILITY MODEL");
