@@ -1,4 +1,4 @@
-import { ABEFixture, ABEChannelSet } from "../Fixtures/Types";
+import { ABEFixture, ABEChannelSet } from "../Fixtures/Types";\nimport { ResolveSemanticCapabilityModel, ResolveSemanticAttributes } from "../Fixtures/Capabilities";
 import { ABEPresetCaptureStep } from "./Types";
 import { GetPatchContext, FindGroupingFixture, GetObjectChildren, GetPatchedFixtureNumber } from "../Fixtures/Patch";
 import { GetZonePresetNumber, PRESET_BEAM_EFFECT_START } from "./Numbers";
@@ -706,6 +706,16 @@ function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABE
 }
 function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAttributeInfo[] {
     const result:ABEBeamAttributeInfo[]=[];
+    // Semantic discovery is authoritative; legacy name scanning remains only as a fallback.
+    const model = ResolveSemanticCapabilityModel(fixtureHandle);
+    const semantic = ResolveSemanticAttributes(model, "BEAM");
+    for(let i=0;i<semantic.length;i++){
+        const discovered=semantic[i];
+        if(discovered.uiChannelIndex===null)continue;
+        const info=GetAttributeChannelSets(fixtureHandle,discovered.name,discovered.uiChannelIndex);
+        if(info!==null){let exists=false;for(let r=0;r<result.length;r++)if(result[r].attribute===info.attribute)exists=true;if(!exists)result.push(info);}
+    }
+    if(result.length>0)return result;
     const channels:any=GetUIChannels(fixtureHandle,true);
     if(channels===null||channels===undefined)return result;
     for(const key in channels){
@@ -714,19 +724,8 @@ function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAtt
         if(attribute.length===0||!IsBeamName(attribute))continue;
         const rawIndex=channel.INDEX;
         if(typeof rawIndex!=="number")continue;
-        const uiIndex=rawIndex-1;
-        let exists=false;for(let i=0;i<result.length;i++)if(result[i].attribute===attribute){exists=true;break;}
-        if(exists)continue;
-        const info=GetAttributeChannelSets(fixtureHandle,attribute,uiIndex);
-        if(info!==null)result.push(info);
-    }
-    for(let i=0;i<fixture.attributes.length;i++){
-        const discovered=fixture.attributes[i];
-        if(!IsBeamName(discovered.name)||discovered.uiChannelIndex===null)continue;
-        let exists=false;for(let r=0;r<result.length;r++)if(result[r].attribute===discovered.name){exists=true;break;}
-        if(exists)continue;
-        const info=GetAttributeChannelSets(fixtureHandle,discovered.name,discovered.uiChannelIndex);
-        if(info!==null)result.push(info);
+        const info=GetAttributeChannelSets(fixtureHandle,attribute,rawIndex-1);
+        if(info!==null){let exists=false;for(let r=0;r<result.length;r++)if(result[r].attribute===attribute)exists=true;if(!exists)result.push(info);}
     }
     return result;
 }
