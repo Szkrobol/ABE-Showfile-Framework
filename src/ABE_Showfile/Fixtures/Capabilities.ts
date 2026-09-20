@@ -800,6 +800,21 @@ export function ResolveSemanticAttributes(model: ABESemanticCapabilityModel, rol
 }
 
 
+export function CreateSemanticCapabilityResolver(fixture: any): ABEFixtureCapabilityResolver {
+    const model = ResolveSemanticCapabilityModel(fixture);
+    return {
+        get: (role: ABESemanticCapabilityRole, preferredKinds?: ABECapabilitySourceKind[]): ABEDiscoveredAttribute | null =>
+            ResolveSemanticAttribute(model, role, preferredKinds),
+        getAll: (role: ABESemanticCapabilityRole, preferredKinds?: ABECapabilitySourceKind[]): ABEDiscoveredAttribute[] =>
+            ResolveSemanticAttributes(model, role, preferredKinds),
+    };
+}
+
+export function GetFixtureSemanticCapability(fixture: any, role: ABESemanticCapabilityRole, preferredKinds?: ABECapabilitySourceKind[]): ABEDiscoveredAttribute | null {
+    return CreateSemanticCapabilityResolver(fixture).get(role, preferredKinds);
+}
+
+
 export function DebugSemanticCapabilityModel(fixture: any, fixtureNumber: number): void {
     Echo("[ABE] =======================================");
     Echo("[ABE] SEMANTIC CAPABILITY MODEL");
