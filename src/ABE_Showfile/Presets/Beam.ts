@@ -722,7 +722,11 @@ function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAtt
     const result:ABEBeamAttributeInfo[]=[];
     // Semantic discovery is authoritative; legacy name scanning remains only as a fallback.
     const model = ResolveSemanticCapabilityModel(fixtureHandle);
-    const semantic = ResolveSemanticAttributes(model, "BEAM");
+    // Beam subsystem owns both native BEAM features and FROST.
+    // FROST remains a separate semantic role so other subsystems can identify it independently.
+    const semanticBeam = ResolveSemanticAttributes(model, "BEAM");
+    const semanticFrost = ResolveSemanticAttributes(model, "FROST");
+    const semantic = semanticBeam.concat(semanticFrost);
     for(let i=0;i<semantic.length;i++){
         const discovered=semantic[i];
         if(discovered.uiChannelIndex===null)continue;
