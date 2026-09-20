@@ -689,7 +689,7 @@ function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABE
         result.push({
             key:"BEAM_PRISM_EFFECTWHEEL_"+String(set.index),
             attribute:"EFFECTWHEEL",
-            name:GetFixtureLabel(fixture)+" Prism "+set.name,
+            name:GetFixtureLabel(fixture)+" "+(set.name==="Prism OFF"?"Prism OFF":"Prism "+set.name),
             channelSetIndex:set.index,
             channelSetName:set.name,
             offset
