@@ -186,6 +186,11 @@ export interface ABEFixtureProfile {
     leafAddresses: string[];
 }
 
+export interface ABEFixtureCapabilityResolver {
+    get(role: ABESemanticCapabilityRole, preferredKinds?: ABECapabilitySourceKind[]): ABEDiscoveredAttribute | null;
+    getAll(role: ABESemanticCapabilityRole, preferredKinds?: ABECapabilitySourceKind[]): ABEDiscoveredAttribute[];
+}
+
 export interface ABEFixture {
     number: number;
     name: string;
