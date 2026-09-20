@@ -1,4 +1,5 @@
-import { ABEFixture, ABEChannelSet } from "../Fixtures/Types";\nimport { ResolveSemanticCapabilityModel, ResolveSemanticAttributes } from "../Fixtures/Capabilities";
+import { ABEFixture, ABEChannelSet } from "../Fixtures/Types";
+import { ResolveSemanticCapabilityModel, ResolveSemanticAttributes } from "../Fixtures/Capabilities";
 import { ABEPresetCaptureStep } from "./Types";
 import { GetPatchContext, FindGroupingFixture, GetObjectChildren, GetPatchedFixtureNumber } from "../Fixtures/Patch";
 import { GetZonePresetNumber, PRESET_BEAM_EFFECT_START } from "./Numbers";
