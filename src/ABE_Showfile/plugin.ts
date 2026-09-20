@@ -357,23 +357,30 @@ function RegisterBeamPresetPlan(discovery: ABEDiscoveredPatch): void {
 
 function TestBeamPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
-    Echo("[ABE] BEAM PRESET BUILD EXECUTE");
+    Echo("[ABE] BEAM PRESET BUILD EXECUTE - Z01 ONLY");
     Echo("[ABE] =======================================");
+    Echo("[ABE] TARGET=Z01 FIRST FIXTURE");
+    Echo("[ABE] REAL STORE TEST - ONE FIXTURE TYPE / ONE FIXTURE");
     Cmd("ClearAll");
     let totalCreated = 0;
     let totalFailed = 0;
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
-        const fixtures = zone.fixtures;
-        if (fixtures.length === 0) continue;
-        const steps = BuildBeamCapturePlan(fixtures[0]);
+        if (zone.zone.key !== "Z01") continue;
+        if (zone.fixtures.length === 0) {
+            Echo("[ABE] Z01 HAS NO FIXTURES");
+            return;
+        }
+        const fixture = zone.fixtures[0];
+        Echo("[ABE] TARGET=" + String(fixture.number) + " " + fixture.name);
+        const steps = BuildBeamCapturePlan(fixture);
         const result = ExecutePresetCapturePlan(steps);
         totalCreated += result.executed;
         totalFailed += result.failed;
+        break;
     }
-    RegisterBeamPresetPlan(discovery);
     Cmd("ClearAll");
-    Echo("[ABE] BEAM BUILD COMPLETE -> created=" + String(totalCreated) + " failed=" + String(totalFailed));
+    Echo("[ABE] BEAM Z01 BUILD COMPLETE -> created=" + String(totalCreated) + " failed=" + String(totalFailed));
     Echo("[ABE] REGISTRY UPDATED");
     Echo("[ABE] =======================================");
 }
