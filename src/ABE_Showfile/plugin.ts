@@ -564,6 +564,50 @@ function TestPositionMacroBuild(discovery: ABEDiscoveredPatch): void {
     BuildAndCreatePositionMacro(discovery);
 }
 
+function TestViperCapabilityHierarchyDebug(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] VIPER CAPABILITY / FEATURE GROUP DEBUG");
+    Echo("[ABE] TARGET=Z01 FIRST FIXTURE");
+    Echo("[ABE] =======================================");
+
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.zone.key !== "Z01" || zone.fixtures.length === 0) continue;
+
+        const fixture = zone.fixtures[0];
+        Echo("[ABE] TARGET=" + fixture.name + " (" + String(fixture.number) + ")");
+
+        let fixtureHandle: any = null;
+        try {
+            const context = GetPatchContext();
+            if (context !== null) {
+                const grouping = FindGroupingFixture(context.fixtures, 1000);
+                if (grouping !== null) {
+                    const children = GetObjectChildren(grouping);
+                    for (let i = 0; i < children.length; i++) {
+                        if (GetPatchedFixtureNumber(children[i]) === fixture.number) {
+                            fixtureHandle = children[i];
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (err) {
+            fixtureHandle = null;
+        }
+
+        if (fixtureHandle === null || fixtureHandle === undefined) {
+            Echo("[ABE] FAILED TO RESOLVE PATCH FIXTURE HANDLE");
+            return;
+        }
+
+        DebugFixtureCapabilityHierarchy(fixtureHandle, fixture.number);
+        return;
+    }
+
+    Echo("[ABE] Z01 NOT FOUND");
+}
+
 function TestSemanticCapabilityDebug(discovery: ABEDiscoveredPatch): void {
     const targets: number[] = [6001, 7001];
     for (let t = 0; t < targets.length; t++) {
@@ -953,6 +997,7 @@ function Main(...context: any[]): void {
     if (dbg === "28") { TestCapabilityHierarchyDebug(discovery); return; }
     if (dbg === "29") { TestSemanticCapabilityDebug(discovery); return; }
     if (dbg === "30") { TestSemanticRolesDebug(discovery); return; }
+    if (dbg === "31") { TestViperCapabilityHierarchyDebug(discovery); return; }
     if (dbg === "21") { TestNativeStrobeDiscoveryDebug(discovery); return; }
     if (dbg === "22") { TestStrobePlan(discovery); return; }
     if (dbg === "23") { TestStrobeCommand(discovery); return; }
