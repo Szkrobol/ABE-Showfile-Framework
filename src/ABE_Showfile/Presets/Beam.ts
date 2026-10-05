@@ -4,7 +4,6 @@ import { ABEPresetCaptureStep } from "./Types";
 import { GetPatchContext, FindGroupingFixture, GetObjectChildren, GetPatchedFixtureNumber } from "../Fixtures/Patch";
 import { GetZonePresetNumber, PRESET_BEAM_EFFECT_START } from "./Numbers";
 import { GetZoneGroupNumber, GROUP_ROLE_MASTER } from "../Groups/Numbers";
-import { BuildStrobePlan, ReportStrobePlan } from "./Strobe";
 
 interface ABEBeamAttributeInfo { attribute:string; channelSets:ABEChannelSet[]; }
 interface ABEBeamDefinition { key:string; attribute:string; name:string; channelSetIndex:number; channelSetName:string; offset:number; }
@@ -667,9 +666,6 @@ function DiscoverPrismChannelSets(fixtureHandle:any):ABEChannelSet[] {
     return result;
 }
 
-export const ABE_PRISM_ROTATION_SLOTS = ["STOP", "SLOW", "MEDIUM", "FAST", "SYM"] as const;
-export type ABEPrismRotationSlot = typeof ABE_PRISM_ROTATION_SLOTS[number];
-
 function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABEBeamDefinition[],offsetStart:number):number {
     const prismSets=DiscoverPrismChannelSets(fixtureHandle);
     if(prismSets.length===0)return offsetStart;
@@ -699,52 +695,63 @@ function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABE
         offset++;
     }
 
-    // Prism rotation is intentionally a set of empty placeholders for now.
-    // The fixture-specific EFFECTINDEXROTATE mapping will be added later.
-    // Keep these as separate presets so busking/layout logic can target the
-    // same five semantic rotation slots across fixture types.
-    for(let s=0;s<ABE_PRISM_ROTATION_SLOTS.length;s++){
-        const slot=ABE_PRISM_ROTATION_SLOTS[s];
-        result.push({
-            key:"BEAM_PRISM_ROTATION_"+slot,
-            attribute:"EFFECTINDEXROTATE",
-            name:GetFixtureLabel(fixture)+" Prism Rotation "+slot,
-            channelSetIndex:0,
-            channelSetName:slot,
-            offset
-        });
-        offset++;
-    }
-
     return offset;
 }
+function IsBeamPresetTechnicalAttribute(name:string):boolean {
+    const value=NormalizeName(name);
+    if(value.indexOf("effectmacro")>=0) return true;
+    if(value.indexOf("effectindex")>=0) return true;
+    if(value.indexOf("rate")>=0) return true;
+    if(value.indexOf("speed")>=0) return true;
+    if(value.indexOf("duration")>=0) return true;
+    if(value.indexOf("fade")>=0) return true;
+    if(value.indexOf("time")>=0) return true;
+    // Effects belong to the future Effects subsystem.
+    // EFFECTWHEEL is the exception: it is a real Beam selector.
+    if(value.indexOf("effect")>=0 && value.indexOf("effectwheel")!==0) return true;
+    return false;
+}
+
 function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAttributeInfo[] {
     const result:ABEBeamAttributeInfo[]=[];
-    // Semantic discovery is authoritative; legacy name scanning remains only as a fallback.
-    const model = ResolveSemanticCapabilityModel(fixtureHandle);
-    // Beam subsystem owns both native BEAM features and FROST.
-    // FROST remains a separate semantic role so other subsystems can identify it independently.
-    const semanticBeam = ResolveSemanticAttributes(model, "BEAM");
-    const semanticFrost = ResolveSemanticAttributes(model, "FROST");
-    const semantic = semanticBeam.concat(semanticFrost);
-    for(let i=0;i<semantic.length;i++){
-        const discovered=semantic[i];
+
+    // MA3 Feature Group is the source of truth for the Beam encoder.
+    // This mirrors MA3's AutoCreate ... If FeatureGroup "Beam" /ChannelSet
+    // concept instead of guessing from attribute names.
+    for(let i=0;i<fixture.attributes.length;i++){
+        const discovered=fixture.attributes[i];
         if(discovered.uiChannelIndex===null)continue;
+        if(discovered.featureGroup!=="BEAM")continue;
+        if(IsBeamPresetTechnicalAttribute(discovered.name))continue;
+
         const info=GetAttributeChannelSets(fixtureHandle,discovered.name,discovered.uiChannelIndex);
-        if(info!==null){let exists=false;for(let r=0;r<result.length;r++)if(result[r].attribute===info.attribute)exists=true;if(!exists)result.push(info);}
+        if(info===null)continue;
+
+        let exists=false;
+        for(let r=0;r<result.length;r++){
+            if(NormalizeName(result[r].attribute)===NormalizeName(info.attribute)){exists=true;break;}
+        }
+        if(!exists)result.push(info);
     }
-    if(result.length>0)return result;
-    const channels:any=GetUIChannels(fixtureHandle,true);
-    if(channels===null||channels===undefined)return result;
-    for(const key in channels){
-        const channel=channels[key];
-        const attribute=GetUIChannelAttribute(channel);
-        if(attribute.length===0||!IsBeamName(attribute))continue;
-        const rawIndex=channel.INDEX;
-        if(typeof rawIndex!=="number")continue;
-        const info=GetAttributeChannelSets(fixtureHandle,attribute,rawIndex-1);
-        if(info!==null){let exists=false;for(let r=0;r<result.length;r++)if(result[r].attribute===attribute)exists=true;if(!exists)result.push(info);}
+
+    // Frost is intentionally the only semantic compatibility exception.
+    const model=ResolveSemanticCapabilityModel(fixtureHandle);
+    const frost=ResolveSemanticAttributes(model,"FROST");
+    for(let i=0;i<frost.length;i++){
+        const discovered=frost[i];
+        if(discovered.uiChannelIndex===null)continue;
+        if(IsBeamPresetTechnicalAttribute(discovered.name))continue;
+
+        const info=GetAttributeChannelSets(fixtureHandle,discovered.name,discovered.uiChannelIndex);
+        if(info===null)continue;
+
+        let exists=false;
+        for(let r=0;r<result.length;r++){
+            if(NormalizeName(result[r].attribute)===NormalizeName(info.attribute)){exists=true;break;}
+        }
+        if(!exists)result.push(info);
     }
+
     return result;
 }
 
@@ -767,36 +774,6 @@ function GetDefinitions(fixture:ABEFixture,fixtureHandle:any):ABEBeamDefinition[
 }
 function FindFixtureHandle(fixture:ABEFixture):any|null { const context=GetPatchContext();if(context===null)return null;const grouping=FindGroupingFixture(context.fixtures,fixture.zone.start);if(grouping===null)return null;const children=GetObjectChildren(grouping);for(let i=0;i<children.length;i++){const child=children[i];if(child!==null&&child!==undefined&&GetPatchedFixtureNumber(child)===fixture.number)return child;}return null; }
 
-function AddStrobeCaptureSteps(fixture:ABEFixture,result:ABEPresetCaptureStep[],offset:number):number {
-    const plans=BuildStrobePlan(fixture);
-    const masterGroup=GetZoneGroupNumber(fixture.zone,GROUP_ROLE_MASTER);
-    const label=GetFixtureLabel(fixture);
-    let nextOffset=offset;
-
-    for(let i=0;i<plans.length;i++){
-        const plan=plans[i];
-
-        // Native strobe/random and simple OFF fallbacks already have a
-        // concrete value command and can be stored as ordinary presets.
-        // Phaser-based fallbacks are intentionally not stored yet: they
-        // need the Phaser subsystem before they can become real presets.
-        if(plan.valueCommand.length===0)continue;
-
-        result.push({
-            key:"BEAM_"+plan.key,
-            name:label+" "+plan.name,
-            selectionCommand:"ClearAll; Group "+String(masterGroup),
-            valueCommand:plan.valueCommand,
-            storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,nextOffset))+" \""+label+" "+plan.name+"\" /Overwrite /NoConfirmation",
-            clearCommand:"ClearAll"
-        });
-        nextOffset++;
-    }
-
-    return nextOffset;
-}
-
-
 export function DebugPrismTrace(fixture:ABEFixture):void {
     Echo("[ABE] PRISM TRACE");
     const handle=FindFixtureHandle(fixture);
@@ -816,11 +793,6 @@ export function BuildBeamCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[] 
         const d=definitions[i];
         result.push({key:d.key,name:d.name,selectionCommand:"ClearAll; Group "+String(masterGroup),valueCommand:NormalizeName(d.attribute)==="effectwheel" ? "Attribute \""+d.attribute+"\" At ChannelSet "+String(d.channelSetIndex) : "Attribute \""+d.attribute+"\" At ChannelSet \""+d.channelSetName+"\"",storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,d.offset))+" \""+d.name+"\" /Overwrite /NoConfirmation",clearCommand:"ClearAll"});
     }
-
-    let nextOffset=PRESET_BEAM_EFFECT_START+definitions.length;
-    nextOffset=AddStrobeCaptureSteps(fixture,result,nextOffset);
-
-    if(GetVar(GlobalVars(),"ABE_Debug")==="12")ReportStrobePlan(fixture);
     return result;
 }
 
@@ -834,5 +806,4 @@ export function ReportBeamCapturePlan(fixture:ABEFixture):void {
     const definitions=GetDefinitions(fixture,handle);
     for(let i=0;i<definitions.length;i++){const d=definitions[i];Echo("[ABE]   "+d.name+" -> "+d.attribute+" ChannelSet "+String(d.channelSetIndex)+" ("+d.channelSetName+") | STORE 5."+String(GetZonePresetNumber(fixture.zone,d.offset)));}
     Echo("[ABE]   TOTAL BEAM PRESETS="+String(steps.length));
-    ReportStrobePlan(fixture);
 }
