@@ -34,15 +34,6 @@ function IsTechnicalBeamChannelSet(name:string):boolean {
     if(value.indexOf("rate ")===0&&value.indexOf("%")>=0)return true;
     return false;
 }
-function IsBeamName(name:string):boolean {
-    const value=NormalizeName(name);
-    if(value.indexOf("dimmer")>=0||value==="pan"||value==="tilt"||value.indexOf("color")>=0||value.indexOf("cto")>=0||value.indexOf("gobo")>=0||value==="strobemode"||value==="strobe mode")return false;
-    // Shutter/Strobe belong to the dedicated Strobe subsystem, never to Beam.
-    if(value.indexOf("shutter")>=0||value.indexOf("strobe")>=0||value.indexOf("flash")>=0||value.indexOf("pulse")>=0||value.indexOf("random")>=0)return false;
-    if(value.indexOf("zoom")>=0||value.indexOf("focus")>=0)return false;
-    if(IsTechnicalBeamAttribute(name))return false;
-    return value.indexOf("prism")>=0||value.indexOf("frost")>=0||value.indexOf("iris")>=0||value.indexOf("shutter")>=0||value.indexOf("strobe")>=0||value.indexOf("animation")>=0||value.indexOf("effect")>=0;
-}
 function GetUIChannelAttribute(channel:any):string {
     if(channel===null||channel===undefined)return "";
     try { const sub=channel.SUBATTRIBUTE; if(typeof sub==="string"&&sub.trim().length>0)return sub.trim(); } catch(err){}
