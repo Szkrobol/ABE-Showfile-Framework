@@ -49,7 +49,7 @@ function ReadRGBFromSelection(): ABEColorRGB {
                 if (phaser !== null && phaser !== undefined &&
                     phaser[0] !== null && phaser[0] !== undefined) {
                     result[item.key as "r" | "g" | "b"] =
-                        Number(phaser[0].absolute);
+                        phaser[0].absolute;
                 }
             } catch (err) {}
         }
