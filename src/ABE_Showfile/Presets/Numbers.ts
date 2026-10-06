@@ -4,8 +4,6 @@ import {
 
 /*
  * Position presets are GLOBAL in the Preset pool.
- *
- * 1..22 are semantic position slots shared by the whole showfile.
  */
 export const PRESET_POSITION_STRAIGHT_LOW = 1;
 export const PRESET_POSITION_STRAIGHT_MID = 2;
@@ -36,25 +34,55 @@ export const PRESET_POSITION_CALIBRATION_HIGH = PRESET_POSITION_STRAIGHT_UP;
 export const PRESET_POSITION_CALIBRATION_CENTER = PRESET_POSITION_CENTER_MID;
 
 /*
- * Every preset pool has its own zone-local 1000-number block.
- * Therefore the first generated preset of a zone is exactly zone.start.
+ * Global semantic Color presets.
+ *
+ * Unlike zone-local Beam/Gobo presets, Color is merged into the same
+ * Preset 4.x object for every compatible Zone.
  */
-export const PRESET_DIMMER_0 = 0;
-export const PRESET_DIMMER_10 = 1;
-export const PRESET_DIMMER_20 = 2;
-export const PRESET_DIMMER_30 = 3;
-export const PRESET_DIMMER_40 = 4;
-export const PRESET_DIMMER_50 = 5;
-export const PRESET_DIMMER_60 = 6;
-export const PRESET_DIMMER_70 = 7;
-export const PRESET_DIMMER_80 = 8;
-export const PRESET_DIMMER_90 = 9;
-export const PRESET_DIMMER_100 = 10;
+export const PRESET_COLOR_WHITE = 1;
+export const PRESET_COLOR_SCARLET = 2;
+export const PRESET_COLOR_RED = 3;
+export const PRESET_COLOR_SURPRISE_PEACH = 4;
+export const PRESET_COLOR_ORANGE = 5;
+export const PRESET_COLOR_LIGHT_AMBER = 6;
+export const PRESET_COLOR_YELLOW = 7;
+export const PRESET_COLOR_LIME_GREEN = 8;
+export const PRESET_COLOR_GREEN = 9;
+export const PRESET_COLOR_SOFT_GREEN = 10;
+export const PRESET_COLOR_SUMMER_BLUE = 11;
+export const PRESET_COLOR_BLUE = 12;
+export const PRESET_COLOR_PALE_VIOLET = 13;
+export const PRESET_COLOR_VIOLET = 14;
+export const PRESET_COLOR_ROSE_PINK = 15;
+export const PRESET_COLOR_PINK = 16;
+export const PRESET_COLOR_ZIRCON_WARM_AMBER_2 = 17;
+export const PRESET_COLOR_ZIRCON_COOL_BLUE_6 = 18;
 
-/* Gobo presets start at the beginning of the zone block. */
+/*
+ * Global semantic Appearance numbers for the base Color palette.
+ * These are intentionally not zone-local because the Color presets are global.
+ */
+export const APPEARANCE_COLOR_WHITE = 1;
+export const APPEARANCE_COLOR_SCARLET = 2;
+export const APPEARANCE_COLOR_RED = 3;
+export const APPEARANCE_COLOR_SURPRISE_PEACH = 4;
+export const APPEARANCE_COLOR_ORANGE = 5;
+export const APPEARANCE_COLOR_LIGHT_AMBER = 6;
+export const APPEARANCE_COLOR_YELLOW = 7;
+export const APPEARANCE_COLOR_LIME_GREEN = 8;
+export const APPEARANCE_COLOR_GREEN = 9;
+export const APPEARANCE_COLOR_SOFT_GREEN = 10;
+export const APPEARANCE_COLOR_SUMMER_BLUE = 11;
+export const APPEARANCE_COLOR_BLUE = 12;
+export const APPEARANCE_COLOR_PALE_VIOLET = 13;
+export const APPEARANCE_COLOR_VIOLET = 14;
+export const APPEARANCE_COLOR_ROSE_PINK = 15;
+export const APPEARANCE_COLOR_PINK = 16;
+export const APPEARANCE_COLOR_ZIRCON_WARM_AMBER_2 = 17;
+export const APPEARANCE_COLOR_ZIRCON_COOL_BLUE_6 = 18;
+
 export const PRESET_GOBO_START_OFFSET = 0;
 
-/* Dynamic Beam presets start at the beginning of the zone block. */
 export const PRESET_BEAM_ZOOM_NARROW = 100;
 export const PRESET_BEAM_ZOOM_MID = 101;
 export const PRESET_BEAM_ZOOM_WIDE = 102;
@@ -77,10 +105,7 @@ export const PRESET_BEAM_EFFECT_START = 0;
 export const PRESET_POSITION_TEMP_START = 900;
 export const PRESET_POSITION_TEMP_END = 903;
 
-export function GetZonePresetNumber(
-    zone: ABEZone,
-    offset: number,
-): number {
+export function GetZonePresetNumber(zone: ABEZone, offset: number): number {
     return zone.start + offset;
 }
 
@@ -88,8 +113,6 @@ export function GetGlobalPositionPresetNumber(offset: number): number {
     return offset;
 }
 
-export function GetGoboPresetStart(
-    zone: ABEZone,
-): number {
+export function GetGoboPresetStart(zone: ABEZone): number {
     return GetZonePresetNumber(zone, PRESET_GOBO_START_OFFSET);
 }
