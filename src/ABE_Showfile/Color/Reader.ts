@@ -20,34 +20,52 @@ function GetAttributeUIIndex(
 }
 
 function ReadRGBFromSelection(): ABEColorRGB {
-    const selected = SelectionFirst(true);
+    let selected = SelectionFirst();
     if (selected === null || selected === undefined) {
         return { r: null, g: null, b: null };
     }
 
-    const result: ABEColorRGB = { r: null, g: null, b: null };
-    const attributes = [
-        { key: "r", name: "ColorRGB_R" },
-        { key: "g", name: "ColorRGB_G" },
-        { key: "b", name: "ColorRGB_B" },
-    ];
+    /*
+     * Do not assume that the first selected subfixture owns the color
+     * attributes. Multi-instance fixtures such as ColorStrike can have
+     * RGB only on a child/pixel level. Scan the current selection until
+     * one subfixture exposes all three RGB channels.
+     */
+    while (selected !== null && selected !== undefined) {
+        const result: ABEColorRGB = { r: null, g: null, b: null };
+        const attributes = [
+            { key: "r", name: "ColorRGB_R" },
+            { key: "g", name: "ColorRGB_G" },
+            { key: "b", name: "ColorRGB_B" },
+        ];
 
-    for (let i = 0; i < attributes.length; i++) {
-        const item = attributes[i];
-        const uiIndex = GetAttributeUIIndex(selected, item.name);
-        if (uiIndex === null) continue;
+        for (let i = 0; i < attributes.length; i++) {
+            const item = attributes[i];
+            const uiIndex = GetAttributeUIIndex(selected, item.name);
+            if (uiIndex === null) continue;
+
+            try {
+                const phaser = GetProgPhaser(uiIndex, false);
+                if (phaser !== null && phaser !== undefined &&
+                    phaser[0] !== null && phaser[0] !== undefined) {
+                    result[item.key as "r" | "g" | "b"] =
+                        Number(phaser[0].absolute);
+                }
+            } catch (err) {}
+        }
+
+        if (result.r !== null && result.g !== null && result.b !== null) {
+            return result;
+        }
 
         try {
-            const phaser = GetProgPhaser(uiIndex, false);
-            if (phaser !== null && phaser !== undefined &&
-                phaser[1] !== null && phaser[1] !== undefined) {
-                result[item.key as "r" | "g" | "b"] =
-                    Number(phaser[0].absolute);
-            }
-        } catch (err) {}
+            selected = SelectionNext(selected);
+        } catch (err) {
+            selected = null;
+        }
     }
 
-    return result;
+    return { r: null, g: null, b: null };
 }
 
 /**
