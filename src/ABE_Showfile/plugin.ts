@@ -1,3 +1,4 @@
+import { ABEFixture } from "./Fixtures/Types";
 import { ReportColorPlan, ExecuteColorPresetBuild } from "./Color";
 import { DiscoverPatch, DebugSubfixtures, ABEDiscoveredPatch } from "./Fixtures/Discovery";
 import { DebugShutterChannels, DebugShutterHierarchy, DebugNativeStrobeDiscovery, DebugFullChannelHierarchy, DebugAdvancedChannelHierarchy, DebugFixtureSubfixtureHierarchy, DebugFixtureCapabilityHierarchy, DebugSemanticCapabilityModel, ResolveSemanticCapabilityModel } from "./Fixtures/Capabilities";
