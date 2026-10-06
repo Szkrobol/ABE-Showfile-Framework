@@ -666,6 +666,19 @@ function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABE
 
     return offset;
 }
+function IsIrisAttribute(name:string):boolean {
+    return NormalizeName(name)==="iris";
+}
+
+function HasIrisAttribute(fixture:ABEFixture):boolean {
+    for(let i=0;i<fixture.attributes.length;i++){
+        const discovered=fixture.attributes[i];
+        if(discovered.featureGroup!=="BEAM")continue;
+        if(IsIrisAttribute(discovered.name))return true;
+    }
+    return false;
+}
+
 function IsBeamPresetTechnicalAttribute(name:string):boolean {
     const value=NormalizeName(name);
     if(value.indexOf("effectmacro")>=0) return true;
@@ -693,6 +706,10 @@ function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAtt
         if(discovered.featureGroup!=="BEAM")continue;
         // Shutter/Strobe has its own subsystem. Never generate Shutter1 as a Beam preset.
         if(NormalizeName(discovered.name)==="shutter1")continue;
+        // Iris gets semantic calibration placeholders below. Do not write
+        // fixture-native Iris ChannelSets automatically because their
+        // physical meaning is not reliable across fixture types.
+        if(IsIrisAttribute(discovered.name))continue;
         if(IsBeamPresetTechnicalAttribute(discovered.name))continue;
 
         const info=GetAttributeChannelSets(fixtureHandle,discovered.name,discovered.uiChannelIndex);
@@ -740,6 +757,31 @@ function GetDefinitions(fixture:ABEFixture,fixtureHandle:any):ABEBeamDefinition[
             offset++;
         }
     }
+
+    // Iris uses the same semantic-slot idea as Focus/Zoom, but remains
+    // deliberately empty for now. The correct Iris values need fixture-type
+    // calibration, so ABE creates stable busking slots without guessing
+    // fixture-native ChannelSets.
+    if(HasIrisAttribute(fixture)){
+        const irisSlots=[
+            {key:"BEAM_IRIS_OPEN",name:GetFixtureLabel(fixture)+" Iris Open"},
+            {key:"BEAM_IRIS_MID",name:GetFixtureLabel(fixture)+" Iris Mid"},
+            {key:"BEAM_IRIS_CLOSED",name:GetFixtureLabel(fixture)+" Iris Closed"}
+        ];
+        for(let i=0;i<irisSlots.length;i++){
+            result.push({
+                key:irisSlots[i].key,
+                attribute:"Iris",
+                name:irisSlots[i].name,
+                channelSetIndex:-1,
+                channelSetName:"",
+                offset,
+                valueCommand:""
+            });
+            offset++;
+        }
+    }
+
     AddPrismWheelDefinition(fixture,fixtureHandle,result,offset);
     return result;
 }
@@ -782,4 +824,11 @@ export function ReportBeamCapturePlan(fixture:ABEFixture):void {
         if(definitions[i].key.indexOf("BEAM_PRISM_ROTATION_")===0)rotationPlaceholders++;
     }
     if(rotationPlaceholders>0)Echo("[ABE]   PRISM ROTATION PLACEHOLDERS="+String(rotationPlaceholders)+" (MANUAL FIXTURE-TYPE CONFIG)");
+    let irisPlaceholders=0;
+    for(let i=0;i<definitions.length;i++){
+        if(definitions[i].key==="BEAM_IRIS_OPEN"||
+           definitions[i].key==="BEAM_IRIS_MID"||
+           definitions[i].key==="BEAM_IRIS_CLOSED")irisPlaceholders++;
+    }
+    if(irisPlaceholders>0)Echo("[ABE]   IRIS PLACEHOLDERS="+String(irisPlaceholders)+" (MANUAL FIXTURE-TYPE CALIBRATION)");
 }
