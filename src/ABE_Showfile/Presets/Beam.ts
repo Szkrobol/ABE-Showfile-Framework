@@ -6,7 +6,7 @@ import { GetZonePresetNumber, PRESET_BEAM_EFFECT_START } from "./Numbers";
 import { GetZoneGroupNumber, GROUP_ROLE_MASTER } from "../Groups/Numbers";
 
 interface ABEBeamAttributeInfo { attribute:string; channelSets:ABEChannelSet[]; }
-interface ABEBeamDefinition { key:string; attribute:string; name:string; channelSetIndex:number; channelSetName:string; offset:number; }
+interface ABEBeamDefinition { key:string; attribute:string; name:string; channelSetIndex:number; channelSetName:string; offset:number; valueCommand?:string; }
 
 function GetStringProperty(handle:any,property:string):string { try { const value=handle.Get(handle,property); if(value!==null&&value!==undefined)return String(value); } catch(err){} return ""; }
 function GetNamedAddress(handle:any):string { try { const address=handle.ToAddr(handle,true); if(address!==null&&address!==undefined)return String(address); } catch(err){} return ""; }
@@ -610,6 +610,8 @@ function DiscoverPrismChannelSets(fixtureHandle:any):ABEChannelSet[] {
     return result;
 }
 
+const ABE_PRISM_ROTATION_SLOTS = ["STOP","SLOW","MID","FAST","SYM"] as const;
+
 function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABEBeamDefinition[],offsetStart:number):number {
     const prismSets=DiscoverPrismChannelSets(fixtureHandle);
     if(prismSets.length===0)return offsetStart;
@@ -617,6 +619,9 @@ function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABE
     let offset=offsetStart;
     for(let i=0;i<prismSets.length;i++){
         const set=prismSets[i];
+
+        // Prism OFF and the prism wheel selections are real presets:
+        // capture the actual Wheel E channel-set value from MA3.
         let exists=false;
         for(let x=0;x<result.length;x++){
             const existing=result[x];
@@ -626,17 +631,37 @@ function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABE
                 break;
             }
         }
-        if(exists)continue;
+        if(!exists){
+            result.push({
+                key:"BEAM_PRISM_EFFECTWHEEL_"+String(set.index),
+                attribute:"EFFECTWHEEL",
+                name:GetFixtureLabel(fixture)+" "+set.name,
+                channelSetIndex:set.index,
+                channelSetName:set.name,
+                offset,
+                valueCommand:"Attribute \"EFFECTWHEEL\" At ChannelSet "+String(set.index)
+            });
+            offset++;
+        }
 
-        result.push({
-            key:"BEAM_PRISM_EFFECTWHEEL_"+String(set.index),
-            attribute:"EFFECTWHEEL",
-            name:GetFixtureLabel(fixture)+" "+(set.name==="Prism OFF"?"Prism OFF":"Prism "+set.name),
-            channelSetIndex:set.index,
-            channelSetName:set.name,
-            offset
-        });
-        offset++;
+        // Rotation is deliberately NOT auto-mapped. Manufacturers expose
+        // different EFFECTINDEX/EFFECTMACRO implementations, so create
+        // empty fixture-type configuration slots for the operator instead.
+        if(set.name==="Prism OFF")continue;
+
+        for(let r=0;r<ABE_PRISM_ROTATION_SLOTS.length;r++){
+            const rotation=ABE_PRISM_ROTATION_SLOTS[r];
+            result.push({
+                key:"BEAM_PRISM_ROTATION_"+String(set.index)+"_"+rotation.toLowerCase(),
+                attribute:"EFFECTWHEEL",
+                name:GetFixtureLabel(fixture)+" "+set.name+" "+rotation,
+                channelSetIndex:-1,
+                channelSetName:set.name,
+                offset,
+                valueCommand:""
+            });
+            offset++;
+        }
     }
 
     return offset;
@@ -651,8 +676,8 @@ function IsBeamPresetTechnicalAttribute(name:string):boolean {
     if(value.indexOf("fade")>=0) return true;
     if(value.indexOf("time")>=0) return true;
     // Effects belong to the future Effects subsystem.
-    // EFFECTWHEEL is the exception: it is a real Beam selector.
-    if(value.indexOf("effect")>=0 && value.indexOf("effectwheel")!==0) return true;
+    // EFFECTWHEEL is handled separately by the Prism subsystem below.
+    if(value.indexOf("effect")>=0) return true;
     return false;
 }
 
@@ -735,7 +760,7 @@ export function BuildBeamCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[] 
     const definitions=GetDefinitions(fixture,handle);
     for(let i=0;i<definitions.length;i++){
         const d=definitions[i];
-        result.push({key:d.key,name:d.name,selectionCommand:"ClearAll; Group "+String(masterGroup),valueCommand:NormalizeName(d.attribute)==="effectwheel" ? "Attribute \""+d.attribute+"\" At ChannelSet "+String(d.channelSetIndex) : "Attribute \""+d.attribute+"\" At ChannelSet \""+d.channelSetName+"\"",storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,d.offset))+" \""+d.name+"\" /Overwrite /NoConfirmation",clearCommand:"ClearAll"});
+        result.push({key:d.key,name:d.name,selectionCommand:"ClearAll; Group "+String(masterGroup),valueCommand:d.valueCommand!==undefined ? d.valueCommand : (NormalizeName(d.attribute)==="effectwheel" ? "Attribute \""+d.attribute+"\" At ChannelSet "+String(d.channelSetIndex) : "Attribute \""+d.attribute+"\" At ChannelSet \""+d.channelSetName+"\""),storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,d.offset))+" \""+d.name+"\" /Overwrite /NoConfirmation",clearCommand:"ClearAll"});
     }
     return result;
 }
@@ -750,4 +775,9 @@ export function ReportBeamCapturePlan(fixture:ABEFixture):void {
     const definitions=GetDefinitions(fixture,handle);
     for(let i=0;i<definitions.length;i++){const d=definitions[i];Echo("[ABE]   "+d.name+" -> "+d.attribute+" ChannelSet "+String(d.channelSetIndex)+" ("+d.channelSetName+") | STORE 5."+String(GetZonePresetNumber(fixture.zone,d.offset)));}
     Echo("[ABE]   TOTAL BEAM PRESETS="+String(steps.length));
+    let rotationPlaceholders=0;
+    for(let i=0;i<definitions.length;i++){
+        if(definitions[i].key.indexOf("BEAM_PRISM_ROTATION_")===0)rotationPlaceholders++;
+    }
+    if(rotationPlaceholders>0)Echo("[ABE]   PRISM ROTATION PLACEHOLDERS="+String(rotationPlaceholders)+" (MANUAL FIXTURE-TYPE CONFIG)");
 }
