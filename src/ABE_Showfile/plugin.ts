@@ -175,21 +175,32 @@ function TestDimmerPresetBuild(discovery: ABEDiscoveredPatch): void {
 
 function TestPrismWheelMapping(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
-    Echo("[ABE] BMFL PRISM DEBUG");
+    Echo("[ABE] PRISM DEBUG - VIPER + POINTE");
     Echo("[ABE] =======================================");
-    for (let z = 0; z < discovery.zones.length; z++) {
-        const zone = discovery.zones[z];
-        if (zone.zone.key !== "Z02") continue;
-        if (zone.fixtures.length === 0) {
-            Echo("[ABE] Z02 HAS NO FIXTURES");
-            return;
+
+    const targets = ["Z01", "Z03"];
+
+    for (let t = 0; t < targets.length; t++) {
+        const target = targets[t];
+
+        for (let z = 0; z < discovery.zones.length; z++) {
+            const zone = discovery.zones[z];
+            if (zone.zone.key !== target) continue;
+
+            if (zone.fixtures.length === 0) {
+                Echo("[ABE] " + target + " HAS NO FIXTURES");
+                continue;
+            }
+
+            const fixture = zone.fixtures[0];
+            Echo("[ABE] TARGET=" + target + " " + fixture.name + " (" + String(fixture.number) + ")");
+            DebugPrismWheelMapping(fixture);
         }
-        const fixture = zone.fixtures[0];
-        Echo("[ABE] TARGET=" + fixture.name + " (" + String(fixture.number) + ")");
-        DebugPrismWheelMapping(fixture);
-        return;
     }
-    Echo("[ABE] Z02 NOT FOUND");
+
+    Echo("[ABE] =======================================");
+    Echo("[ABE] PRISM DEBUG COMPLETE");
+    Echo("[ABE] =======================================");
 }
 
 function TestBeamPresetBuild(discovery: ABEDiscoveredPatch): void {
@@ -357,31 +368,39 @@ function RegisterBeamPresetPlan(discovery: ABEDiscoveredPatch): void {
 
 function TestBeamPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
-    Echo("[ABE] BEAM PRESET BUILD EXECUTE - Z01 ONLY");
+    Echo("[ABE] BEAM PRESET BUILD EXECUTE - ALL ZONES");
     Echo("[ABE] =======================================");
-    Echo("[ABE] TARGET=Z01 FIRST FIXTURE");
-    Echo("[ABE] REAL STORE TEST - ONE FIXTURE TYPE / ONE FIXTURE");
+    Echo("[ABE] REAL STORE BUILD - FIRST FIXTURE OF EACH ZONE");
+    Echo("[ABE] ONE PRESET SET PER FIXTURE TYPE / ZONE");
     Cmd("ClearAll");
     let totalCreated = 0;
     let totalFailed = 0;
+    let totalPlanned = 0;
+
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
-        if (zone.zone.key !== "Z01") continue;
-        if (zone.fixtures.length === 0) {
-            Echo("[ABE] Z01 HAS NO FIXTURES");
-            return;
-        }
+        if (zone.fixtures.length === 0) continue;
+
         const fixture = zone.fixtures[0];
-        Echo("[ABE] TARGET=" + String(fixture.number) + " " + fixture.name);
         const steps = BuildBeamCapturePlan(fixture);
+        if (steps.length === 0) continue;
+
+        Echo("[ABE] ---------------------------------------");
+        Echo("[ABE] ZONE=" + zone.zone.key + " FIXTURE=" + String(fixture.number) + " " + fixture.name);
+        Echo("[ABE] BEAM STEPS=" + String(steps.length));
+
         const result = ExecutePresetCapturePlan(steps);
+        totalPlanned += steps.length;
         totalCreated += result.executed;
         totalFailed += result.failed;
-        break;
+
+        Echo("[ABE] RESULT -> created=" + String(result.executed) + " failed=" + String(result.failed));
     }
+
     Cmd("ClearAll");
-    Echo("[ABE] BEAM Z01 BUILD COMPLETE -> created=" + String(totalCreated) + " failed=" + String(totalFailed));
-    Echo("[ABE] REGISTRY UPDATED");
+    Echo("[ABE] =======================================");
+    Echo("[ABE] BEAM BUILD COMPLETE");
+    Echo("[ABE] planned=" + String(totalPlanned) + " created=" + String(totalCreated) + " failed=" + String(totalFailed));
     Echo("[ABE] =======================================");
 }
 
@@ -562,6 +581,50 @@ function TestDerivedGlobalPositionBuildExecute(discovery: ABEDiscoveredPatch): v
 function TestPositionMacroBuild(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] POSITION MACRO BUILD");
     BuildAndCreatePositionMacro(discovery);
+}
+
+function TestViperCapabilityHierarchyDebug(discovery: ABEDiscoveredPatch): void {
+    Echo("[ABE] =======================================");
+    Echo("[ABE] VIPER CAPABILITY / FEATURE GROUP DEBUG");
+    Echo("[ABE] TARGET=Z01 FIRST FIXTURE");
+    Echo("[ABE] =======================================");
+
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const zone = discovery.zones[z];
+        if (zone.zone.key !== "Z01" || zone.fixtures.length === 0) continue;
+
+        const fixture = zone.fixtures[0];
+        Echo("[ABE] TARGET=" + fixture.name + " (" + String(fixture.number) + ")");
+
+        let fixtureHandle: any = null;
+        try {
+            const context = GetPatchContext();
+            if (context !== null) {
+                const grouping = FindGroupingFixture(context.fixtures, 1000);
+                if (grouping !== null) {
+                    const children = GetObjectChildren(grouping);
+                    for (let i = 0; i < children.length; i++) {
+                        if (GetPatchedFixtureNumber(children[i]) === fixture.number) {
+                            fixtureHandle = children[i];
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (err) {
+            fixtureHandle = null;
+        }
+
+        if (fixtureHandle === null || fixtureHandle === undefined) {
+            Echo("[ABE] FAILED TO RESOLVE PATCH FIXTURE HANDLE");
+            return;
+        }
+
+        DebugFixtureCapabilityHierarchy(fixtureHandle, fixture.number);
+        return;
+    }
+
+    Echo("[ABE] Z01 NOT FOUND");
 }
 
 function TestSemanticCapabilityDebug(discovery: ABEDiscoveredPatch): void {
@@ -953,6 +1016,7 @@ function Main(...context: any[]): void {
     if (dbg === "28") { TestCapabilityHierarchyDebug(discovery); return; }
     if (dbg === "29") { TestSemanticCapabilityDebug(discovery); return; }
     if (dbg === "30") { TestSemanticRolesDebug(discovery); return; }
+    if (dbg === "31") { TestViperCapabilityHierarchyDebug(discovery); return; }
     if (dbg === "21") { TestNativeStrobeDiscoveryDebug(discovery); return; }
     if (dbg === "22") { TestStrobePlan(discovery); return; }
     if (dbg === "23") { TestStrobeCommand(discovery); return; }
@@ -989,4 +1053,3 @@ function TestShutterHierarchyDebug(discovery: ABEDiscoveredPatch): void {
     }
     Echo("[ABE] Z04 NOT FOUND");
 }
-

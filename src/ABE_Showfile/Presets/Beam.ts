@@ -4,10 +4,9 @@ import { ABEPresetCaptureStep } from "./Types";
 import { GetPatchContext, FindGroupingFixture, GetObjectChildren, GetPatchedFixtureNumber } from "../Fixtures/Patch";
 import { GetZonePresetNumber, PRESET_BEAM_EFFECT_START } from "./Numbers";
 import { GetZoneGroupNumber, GROUP_ROLE_MASTER } from "../Groups/Numbers";
-import { BuildStrobePlan, ReportStrobePlan } from "./Strobe";
 
 interface ABEBeamAttributeInfo { attribute:string; channelSets:ABEChannelSet[]; }
-interface ABEBeamDefinition { key:string; attribute:string; name:string; channelSetIndex:number; channelSetName:string; offset:number; }
+interface ABEBeamDefinition { key:string; attribute:string; name:string; channelSetIndex:number; channelSetName:string; offset:number; valueCommand?:string; }
 
 function GetStringProperty(handle:any,property:string):string { try { const value=handle.Get(handle,property); if(value!==null&&value!==undefined)return String(value); } catch(err){} return ""; }
 function GetNamedAddress(handle:any):string { try { const address=handle.ToAddr(handle,true); if(address!==null&&address!==undefined)return String(address); } catch(err){} return ""; }
@@ -34,15 +33,6 @@ function IsTechnicalBeamChannelSet(name:string):boolean {
     if(value==="min rate"||value==="max rate")return true;
     if(value.indexOf("rate ")===0&&value.indexOf("%")>=0)return true;
     return false;
-}
-function IsBeamName(name:string):boolean {
-    const value=NormalizeName(name);
-    if(value.indexOf("dimmer")>=0||value==="pan"||value==="tilt"||value.indexOf("color")>=0||value.indexOf("cto")>=0||value.indexOf("gobo")>=0||value==="strobemode"||value==="strobe mode")return false;
-    // Shutter/Strobe belong to the dedicated Strobe subsystem, never to Beam.
-    if(value.indexOf("shutter")>=0||value.indexOf("strobe")>=0||value.indexOf("flash")>=0||value.indexOf("pulse")>=0||value.indexOf("random")>=0)return false;
-    if(value.indexOf("zoom")>=0||value.indexOf("focus")>=0)return false;
-    if(IsTechnicalBeamAttribute(name))return false;
-    return value.indexOf("prism")>=0||value.indexOf("frost")>=0||value.indexOf("iris")>=0||value.indexOf("shutter")>=0||value.indexOf("strobe")>=0||value.indexOf("animation")>=0||value.indexOf("effect")>=0;
 }
 function GetUIChannelAttribute(channel:any):string {
     if(channel===null||channel===undefined)return "";
@@ -489,127 +479,80 @@ function DebugFixtureTypeWheels(fixture:ABEFixture,fixtureHandle:any):void {
 
 export function DebugPrismWheelMapping(fixture:ABEFixture):void {
     Echo("[ABE] =======================================");
-    Echo("[ABE] DEBUG PRISM WHEEL E MAPPING");
+    Echo("[ABE] PRISM WHEEL SUMMARY");
     Echo("[ABE] FIXTURE "+fixture.name+" ("+String(fixture.number)+")");
     Echo("[ABE] =======================================");
 
     const fixtureHandle=FindFixtureHandle(fixture);
-    if(fixtureHandle===null||fixtureHandle===undefined){Echo("[ABE] FIXTURE HANDLE = NIL");return;}
-
-    // Deep definition probe: inspect the EFFECTWHEEL ChannelFunction and its ChannelSets.
-    DebugEffectWheelDefinition(fixture,fixtureHandle);
-    DebugEffectWheelObject(fixture,fixtureHandle);
-
-    const channels:any=GetUIChannels(fixtureHandle,true);
-    if(channels===null||channels===undefined){Echo("[ABE] GetUIChannels = NIL");return;}
-
-    let count=0;
-    for(const key in channels){
-        const channel=channels[key];
-        if(channel===null||channel===undefined)continue;
-
-        let rawIndex:any=null;
-        let subAttribute="";
-        try{rawIndex=channel.INDEX;}catch(err){}
-        try{const v=channel.SUBATTRIBUTE;if(typeof v==="string")subAttribute=v.trim();}catch(err){}
-        if(typeof rawIndex!=="number")continue;
-
-        const uiIndex=rawIndex-1;
-        const mainAttribute=GetMainAttributeName(uiIndex);
-        let attributeIndex:any=null;
-        if(mainAttribute.length>0){try{attributeIndex=GetAttributeIndex(mainAttribute);}catch(err){attributeIndex=null;}}
-
-        let channelFunction:any=null;
-        if(attributeIndex!==null&&attributeIndex!==undefined){
-            try{channelFunction=GetChannelFunction(uiIndex,attributeIndex);}catch(err){channelFunction=null;}
-        }
-
-        const channelFunctionAddr=channelFunction===null||channelFunction===undefined?"<nil>":GetNamedAddress(channelFunction);
-
-        Echo("[ABE] UI #"+String(count+1)+" RAW INDEX="+String(rawIndex)+" SUBATTRIBUTE="+(subAttribute.length>0?subAttribute:"<nil>"));
-        Echo("[ABE]   NORMALIZED INDEX="+String(uiIndex));
-        Echo("[ABE]   MAIN ATTRIBUTE="+(mainAttribute.length>0?mainAttribute:"<nil>"));
-        Echo("[ABE]   ATTRIBUTE INDEX="+(attributeIndex===null||attributeIndex===undefined?"<nil>":String(attributeIndex)));
-        Echo("[ABE]   CHANNEL FUNCTION="+channelFunctionAddr);
-
-        if(channelFunction!==null&&channelFunction!==undefined){
-            const children=GetObjectChildren(channelFunction);
-            Echo("[ABE]   CHANNEL SETS="+String(children.length));
-            for(let i=0;i<children.length&&i<30;i++){
-                const cs=children[i];
-                if(cs===null||cs===undefined)continue;
-                const name=GetChannelSetName(cs,i+1);
-                Echo("[ABE]     SET #"+String(i+1)+" NAME="+name+" ADDR="+GetNamedAddress(cs));
-                const wheelSlot=GetStringProperty(cs,"WHEELSLOTINDEX");
-                if(wheelSlot.length>0)Echo("[ABE]       WHEELSLOTINDEX="+wheelSlot);
-                const dmxFrom=GetStringProperty(cs,"DMXFROM");
-                if(dmxFrom.length>0)Echo("[ABE]       DMXFROM="+dmxFrom);
-                const dmxTo=GetStringProperty(cs,"DMXTO");
-                if(dmxTo.length>0)Echo("[ABE]       DMXTO="+dmxTo);
-            }
-        }
-        count++;
+    if(fixtureHandle===null||fixtureHandle===undefined){
+        Echo("[ABE] FIXTURE HANDLE = NIL");
+        return;
     }
 
-    Echo("[ABE] UI CHANNEL COUNT="+String(count));
-
-    Echo("[ABE] =======================================");
-    Echo("[ABE] FIXTURE TYPE WHEEL E SLOT MAPPING");
     let fixtureType:any=null;
     try{fixtureType=fixtureHandle.FixtureType;}catch(err){fixtureType=null;}
     let wheels:any=null;
     if(fixtureType!==null&&fixtureType!==undefined){
         try{wheels=fixtureType.Wheels;}catch(err){wheels=null;}
-        if(wheels===null||wheels===undefined){try{wheels=fixtureType.Get(fixtureType,"Wheels");}catch(err){wheels=null;}}
+        if(wheels===null||wheels===undefined){
+            try{wheels=fixtureType.Get(fixtureType,"Wheels");}catch(err){wheels=null;}
+        }
     }
+
     if(wheels!==null&&wheels!==undefined){
         const wheelChildren=GetObjectChildren(wheels);
+        let foundE=false;
         for(let w=0;w<wheelChildren.length;w++){
             const wheel=wheelChildren[w];
             if(wheel===null||wheel===undefined)continue;
-            let wheelName="";
-            try{const v=wheel.name;if(typeof v==="string")wheelName=v.trim();}catch(err){}
-            if(wheelName.length===0)wheelName=GetStringProperty(wheel,"NAME");
+            const wheelName=GetStringProperty(wheel,"NAME");
             if(NormalizeName(wheelName)!=="e")continue;
+
+            foundE=true;
             const slots=GetObjectChildren(wheel);
             Echo("[ABE] WHEEL E SLOTS="+String(slots.length));
             for(let s=0;s<slots.length;s++){
                 const slot=slots[s];
                 if(slot===null||slot===undefined)continue;
                 const slotName=GetChannelSetName(slot,s+1);
-                Echo("[ABE]   SLOT #"+String(s+1)+" NAME="+slotName);
-                Echo("[ABE]     ADDR="+GetNamedAddress(slot));
-                Echo("[ABE]     DMXFROM="+GetStringProperty(slot,"DMXFROM"));
-                Echo("[ABE]     DMXTO="+GetStringProperty(slot,"DMXTO"));
-                Echo("[ABE]     WHEELSLOTINDEX="+GetStringProperty(slot,"WHEELSLOTINDEX"));
-                Echo("[ABE]     PHYSICALFROM="+GetStringProperty(slot,"PHYSICALFROM"));
-                Echo("[ABE]     PHYSICALTO="+GetStringProperty(slot,"PHYSICALTO"));
+                Echo("[ABE]   SLOT "+String(s+1)+" = "+slotName);
             }
             break;
         }
+        if(!foundE)Echo("[ABE] WHEEL E = NOT FOUND");
     }else{
         Echo("[ABE] WHEELS = NIL");
     }
-    Echo("[ABE] =======================================");
 
-    // Optional runtime probe for the Viper Effect Wheel (Wheel E).
-    // Set GlobalVars ABE_PrismTestValue to a numeric value before running ABE_Debug=14.
-    const prismTestValue=GetVar(GlobalVars(),"ABE_PrismTestValue");
-    if(prismTestValue!==undefined&&prismTestValue!==null&&String(prismTestValue).trim().length>0){
-        Echo("[ABE] =======================================");
-        Echo("[ABE] EFFECTWHEEL RUNTIME TEST");
-        Echo("[ABE] FIXTURE="+String(fixture.number));
-        Echo("[ABE] ATTRIBUTE INDEX=376");
-        Echo("[ABE] TEST VALUE="+String(prismTestValue));
-        Echo("[ABE] COMMAND: Fixture "+String(fixture.number)+" Attribute \"EFFECTWHEEL\" At "+String(prismTestValue));
-        Cmd("ClearAll");
-        Cmd("Fixture "+String(fixture.number));
-        Cmd("Attribute \"EFFECTWHEEL\" At "+String(prismTestValue));
-        Echo("[ABE] EFFECTWHEEL COMMAND SENT");
-        Echo("[ABE] Programmer left active for manual inspection");
-        Echo("[ABE] =======================================");
+    const channels:any=GetUIChannels(fixtureHandle,true);
+    if(channels!==null&&channels!==undefined){
+        Echo("[ABE] ROTATION-RELATED UI ATTRIBUTES");
+        let foundRotation=false;
+        for(const key in channels){
+            const channel=channels[key];
+            if(channel===null||channel===undefined)continue;
+            let subAttribute="";
+            try{const v=channel.SUBATTRIBUTE;if(typeof v==="string")subAttribute=v.trim();}catch(err){}
+            const normalized=NormalizeName(subAttribute);
+            if(normalized.indexOf("effectindex")<0&&normalized.indexOf("effectmacro")<0)continue;
+
+            let rawIndex:any=null;
+            try{rawIndex=channel.INDEX;}catch(err){}
+            Echo("[ABE]   UI "+String(rawIndex)+" = "+subAttribute);
+            foundRotation=true;
+        }
+        if(!foundRotation)Echo("[ABE]   NONE");
+    }else{
+        Echo("[ABE] UI CHANNELS = NIL");
     }
 
+    const prismSets=DiscoverPrismChannelSets(fixtureHandle);
+    Echo("[ABE] DISCOVERED PRISM SETS="+String(prismSets.length));
+    for(let i=0;i<prismSets.length;i++){
+        Echo("[ABE]   "+String(prismSets[i].index)+" = "+prismSets[i].name);
+    }
+
+    Echo("[ABE] ROTATION VALUES: MANUAL / NOT AUTO-DETECTED");
     Echo("[ABE] =======================================");
 }
 
@@ -667,8 +610,7 @@ function DiscoverPrismChannelSets(fixtureHandle:any):ABEChannelSet[] {
     return result;
 }
 
-export const ABE_PRISM_ROTATION_SLOTS = ["STOP", "SLOW", "MEDIUM", "FAST", "SYM"] as const;
-export type ABEPrismRotationSlot = typeof ABE_PRISM_ROTATION_SLOTS[number];
+const ABE_PRISM_ROTATION_SLOTS = ["STOP","SLOW","MID","FAST","SYM"] as const;
 
 function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABEBeamDefinition[],offsetStart:number):number {
     const prismSets=DiscoverPrismChannelSets(fixtureHandle);
@@ -677,6 +619,9 @@ function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABE
     let offset=offsetStart;
     for(let i=0;i<prismSets.length;i++){
         const set=prismSets[i];
+
+        // Prism OFF and the prism wheel selections are real presets:
+        // capture the actual Wheel E channel-set value from MA3.
         let exists=false;
         for(let x=0;x<result.length;x++){
             const existing=result[x];
@@ -686,65 +631,115 @@ function AddPrismWheelDefinition(fixture:ABEFixture,fixtureHandle:any,result:ABE
                 break;
             }
         }
-        if(exists)continue;
+        if(!exists){
+            result.push({
+                key:"BEAM_PRISM_EFFECTWHEEL_"+String(set.index),
+                attribute:"EFFECTWHEEL",
+                name:GetFixtureLabel(fixture)+" "+set.name,
+                channelSetIndex:set.index,
+                channelSetName:set.name,
+                offset,
+                valueCommand:"Attribute \"EFFECTWHEEL\" At ChannelSet "+String(set.index)
+            });
+            offset++;
+        }
 
-        result.push({
-            key:"BEAM_PRISM_EFFECTWHEEL_"+String(set.index),
-            attribute:"EFFECTWHEEL",
-            name:GetFixtureLabel(fixture)+" "+(set.name==="Prism OFF"?"Prism OFF":"Prism "+set.name),
-            channelSetIndex:set.index,
-            channelSetName:set.name,
-            offset
-        });
-        offset++;
-    }
+        // Rotation is deliberately NOT auto-mapped. Manufacturers expose
+        // different EFFECTINDEX/EFFECTMACRO implementations, so create
+        // empty fixture-type configuration slots for the operator instead.
+        if(set.name==="Prism OFF")continue;
 
-    // Prism rotation is intentionally a set of empty placeholders for now.
-    // The fixture-specific EFFECTINDEXROTATE mapping will be added later.
-    // Keep these as separate presets so busking/layout logic can target the
-    // same five semantic rotation slots across fixture types.
-    for(let s=0;s<ABE_PRISM_ROTATION_SLOTS.length;s++){
-        const slot=ABE_PRISM_ROTATION_SLOTS[s];
-        result.push({
-            key:"BEAM_PRISM_ROTATION_"+slot,
-            attribute:"EFFECTINDEXROTATE",
-            name:GetFixtureLabel(fixture)+" Prism Rotation "+slot,
-            channelSetIndex:0,
-            channelSetName:slot,
-            offset
-        });
-        offset++;
+        for(let r=0;r<ABE_PRISM_ROTATION_SLOTS.length;r++){
+            const rotation=ABE_PRISM_ROTATION_SLOTS[r];
+            result.push({
+                key:"BEAM_PRISM_ROTATION_"+String(set.index)+"_"+rotation.toLowerCase(),
+                attribute:"EFFECTWHEEL",
+                name:GetFixtureLabel(fixture)+" "+set.name+" "+rotation,
+                channelSetIndex:-1,
+                channelSetName:set.name,
+                offset,
+                valueCommand:""
+            });
+            offset++;
+        }
     }
 
     return offset;
 }
+function IsIrisAttribute(name:string):boolean {
+    return NormalizeName(name)==="iris";
+}
+
+function HasIrisAttribute(fixture:ABEFixture):boolean {
+    for(let i=0;i<fixture.attributes.length;i++){
+        const discovered=fixture.attributes[i];
+        if(discovered.featureGroup!=="BEAM")continue;
+        if(IsIrisAttribute(discovered.name))return true;
+    }
+    return false;
+}
+
+function IsBeamPresetTechnicalAttribute(name:string):boolean {
+    const value=NormalizeName(name);
+    if(value.indexOf("effectmacro")>=0) return true;
+    if(value.indexOf("effectindex")>=0) return true;
+    if(value.indexOf("rate")>=0) return true;
+    if(value.indexOf("speed")>=0) return true;
+    if(value.indexOf("duration")>=0) return true;
+    if(value.indexOf("fade")>=0) return true;
+    if(value.indexOf("time")>=0) return true;
+    // Effects belong to the future Effects subsystem.
+    // EFFECTWHEEL is handled separately by the Prism subsystem below.
+    if(value.indexOf("effect")>=0) return true;
+    return false;
+}
+
 function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAttributeInfo[] {
     const result:ABEBeamAttributeInfo[]=[];
-    // Semantic discovery is authoritative; legacy name scanning remains only as a fallback.
-    const model = ResolveSemanticCapabilityModel(fixtureHandle);
-    // Beam subsystem owns both native BEAM features and FROST.
-    // FROST remains a separate semantic role so other subsystems can identify it independently.
-    const semanticBeam = ResolveSemanticAttributes(model, "BEAM");
-    const semanticFrost = ResolveSemanticAttributes(model, "FROST");
-    const semantic = semanticBeam.concat(semanticFrost);
-    for(let i=0;i<semantic.length;i++){
-        const discovered=semantic[i];
+
+    // MA3 Feature Group is the source of truth for the Beam encoder.
+    // This mirrors MA3's AutoCreate ... If FeatureGroup "Beam" /ChannelSet
+    // concept instead of guessing from attribute names.
+    for(let i=0;i<fixture.attributes.length;i++){
+        const discovered=fixture.attributes[i];
         if(discovered.uiChannelIndex===null)continue;
+        if(discovered.featureGroup!=="BEAM")continue;
+        // Shutter/Strobe has its own subsystem. Never generate Shutter1 as a Beam preset.
+        if(NormalizeName(discovered.name)==="shutter1")continue;
+        // Iris gets semantic calibration placeholders below. Do not write
+        // fixture-native Iris ChannelSets automatically because their
+        // physical meaning is not reliable across fixture types.
+        if(IsIrisAttribute(discovered.name))continue;
+        if(IsBeamPresetTechnicalAttribute(discovered.name))continue;
+
         const info=GetAttributeChannelSets(fixtureHandle,discovered.name,discovered.uiChannelIndex);
-        if(info!==null){let exists=false;for(let r=0;r<result.length;r++)if(result[r].attribute===info.attribute)exists=true;if(!exists)result.push(info);}
+        if(info===null)continue;
+
+        let exists=false;
+        for(let r=0;r<result.length;r++){
+            if(NormalizeName(result[r].attribute)===NormalizeName(info.attribute)){exists=true;break;}
+        }
+        if(!exists)result.push(info);
     }
-    if(result.length>0)return result;
-    const channels:any=GetUIChannels(fixtureHandle,true);
-    if(channels===null||channels===undefined)return result;
-    for(const key in channels){
-        const channel=channels[key];
-        const attribute=GetUIChannelAttribute(channel);
-        if(attribute.length===0||!IsBeamName(attribute))continue;
-        const rawIndex=channel.INDEX;
-        if(typeof rawIndex!=="number")continue;
-        const info=GetAttributeChannelSets(fixtureHandle,attribute,rawIndex-1);
-        if(info!==null){let exists=false;for(let r=0;r<result.length;r++)if(result[r].attribute===attribute)exists=true;if(!exists)result.push(info);}
+
+    // Frost is intentionally the only semantic compatibility exception.
+    const model=ResolveSemanticCapabilityModel(fixtureHandle);
+    const frost=ResolveSemanticAttributes(model,"FROST");
+    for(let i=0;i<frost.length;i++){
+        const discovered=frost[i];
+        if(discovered.uiChannelIndex===null)continue;
+        if(IsBeamPresetTechnicalAttribute(discovered.name))continue;
+
+        const info=GetAttributeChannelSets(fixtureHandle,discovered.name,discovered.uiChannelIndex);
+        if(info===null)continue;
+
+        let exists=false;
+        for(let r=0;r<result.length;r++){
+            if(NormalizeName(result[r].attribute)===NormalizeName(info.attribute)){exists=true;break;}
+        }
+        if(!exists)result.push(info);
     }
+
     return result;
 }
 
@@ -762,40 +757,35 @@ function GetDefinitions(fixture:ABEFixture,fixtureHandle:any):ABEBeamDefinition[
             offset++;
         }
     }
+
+    // Iris uses the same semantic-slot idea as Focus/Zoom, but remains
+    // deliberately empty for now. The correct Iris values need fixture-type
+    // calibration, so ABE creates stable busking slots without guessing
+    // fixture-native ChannelSets.
+    if(HasIrisAttribute(fixture)){
+        const irisSlots=[
+            {key:"BEAM_IRIS_OPEN",name:GetFixtureLabel(fixture)+" Iris Open"},
+            {key:"BEAM_IRIS_MID",name:GetFixtureLabel(fixture)+" Iris Mid"},
+            {key:"BEAM_IRIS_CLOSED",name:GetFixtureLabel(fixture)+" Iris Closed"}
+        ];
+        for(let i=0;i<irisSlots.length;i++){
+            result.push({
+                key:irisSlots[i].key,
+                attribute:"Iris",
+                name:irisSlots[i].name,
+                channelSetIndex:-1,
+                channelSetName:"",
+                offset,
+                valueCommand:""
+            });
+            offset++;
+        }
+    }
+
     AddPrismWheelDefinition(fixture,fixtureHandle,result,offset);
     return result;
 }
 function FindFixtureHandle(fixture:ABEFixture):any|null { const context=GetPatchContext();if(context===null)return null;const grouping=FindGroupingFixture(context.fixtures,fixture.zone.start);if(grouping===null)return null;const children=GetObjectChildren(grouping);for(let i=0;i<children.length;i++){const child=children[i];if(child!==null&&child!==undefined&&GetPatchedFixtureNumber(child)===fixture.number)return child;}return null; }
-
-function AddStrobeCaptureSteps(fixture:ABEFixture,result:ABEPresetCaptureStep[],offset:number):number {
-    const plans=BuildStrobePlan(fixture);
-    const masterGroup=GetZoneGroupNumber(fixture.zone,GROUP_ROLE_MASTER);
-    const label=GetFixtureLabel(fixture);
-    let nextOffset=offset;
-
-    for(let i=0;i<plans.length;i++){
-        const plan=plans[i];
-
-        // Native strobe/random and simple OFF fallbacks already have a
-        // concrete value command and can be stored as ordinary presets.
-        // Phaser-based fallbacks are intentionally not stored yet: they
-        // need the Phaser subsystem before they can become real presets.
-        if(plan.valueCommand.length===0)continue;
-
-        result.push({
-            key:"BEAM_"+plan.key,
-            name:label+" "+plan.name,
-            selectionCommand:"ClearAll; Group "+String(masterGroup),
-            valueCommand:plan.valueCommand,
-            storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,nextOffset))+" \""+label+" "+plan.name+"\" /Overwrite /NoConfirmation",
-            clearCommand:"ClearAll"
-        });
-        nextOffset++;
-    }
-
-    return nextOffset;
-}
-
 
 export function DebugPrismTrace(fixture:ABEFixture):void {
     Echo("[ABE] PRISM TRACE");
@@ -814,13 +804,8 @@ export function BuildBeamCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[] 
     const definitions=GetDefinitions(fixture,handle);
     for(let i=0;i<definitions.length;i++){
         const d=definitions[i];
-        result.push({key:d.key,name:d.name,selectionCommand:"ClearAll; Group "+String(masterGroup),valueCommand:NormalizeName(d.attribute)==="effectwheel" ? "Attribute \""+d.attribute+"\" At ChannelSet "+String(d.channelSetIndex) : "Attribute \""+d.attribute+"\" At ChannelSet \""+d.channelSetName+"\"",storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,d.offset))+" \""+d.name+"\" /Overwrite /NoConfirmation",clearCommand:"ClearAll"});
+        result.push({key:d.key,name:d.name,selectionCommand:"ClearAll; Group "+String(masterGroup),valueCommand:d.valueCommand!==undefined ? d.valueCommand : "Attribute \""+d.attribute+"\" At ChannelSet "+String(d.channelSetIndex),storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,d.offset))+" \""+d.name+"\" /Overwrite /NoConfirmation",clearCommand:"ClearAll"});
     }
-
-    let nextOffset=PRESET_BEAM_EFFECT_START+definitions.length;
-    nextOffset=AddStrobeCaptureSteps(fixture,result,nextOffset);
-
-    if(GetVar(GlobalVars(),"ABE_Debug")==="12")ReportStrobePlan(fixture);
     return result;
 }
 
@@ -834,5 +819,16 @@ export function ReportBeamCapturePlan(fixture:ABEFixture):void {
     const definitions=GetDefinitions(fixture,handle);
     for(let i=0;i<definitions.length;i++){const d=definitions[i];Echo("[ABE]   "+d.name+" -> "+d.attribute+" ChannelSet "+String(d.channelSetIndex)+" ("+d.channelSetName+") | STORE 5."+String(GetZonePresetNumber(fixture.zone,d.offset)));}
     Echo("[ABE]   TOTAL BEAM PRESETS="+String(steps.length));
-    ReportStrobePlan(fixture);
+    let rotationPlaceholders=0;
+    for(let i=0;i<definitions.length;i++){
+        if(definitions[i].key.indexOf("BEAM_PRISM_ROTATION_")===0)rotationPlaceholders++;
+    }
+    if(rotationPlaceholders>0)Echo("[ABE]   PRISM ROTATION PLACEHOLDERS="+String(rotationPlaceholders)+" (MANUAL FIXTURE-TYPE CONFIG)");
+    let irisPlaceholders=0;
+    for(let i=0;i<definitions.length;i++){
+        if(definitions[i].key==="BEAM_IRIS_OPEN"||
+           definitions[i].key==="BEAM_IRIS_MID"||
+           definitions[i].key==="BEAM_IRIS_CLOSED")irisPlaceholders++;
+    }
+    if(irisPlaceholders>0)Echo("[ABE]   IRIS PLACEHOLDERS="+String(irisPlaceholders)+" (MANUAL FIXTURE-TYPE CALIBRATION)");
 }
