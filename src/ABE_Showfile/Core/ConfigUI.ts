@@ -364,6 +364,31 @@ function CreateConfigWindow():
     const zones =
         LoadZones();
 
+    const colorReference =
+        GetStoredColorAppearanceReference();
+
+    const colorReferenceFixtures =
+        GetColorReferenceFixtures();
+
+    if (
+        colorReference.mode === "FIXTURE" &&
+        colorReference.fixtureNo !== null
+    ) {
+        let exists = false;
+        for (let i = 0; i < colorReferenceFixtures.length; i++) {
+            if (colorReferenceFixtures[i] === colorReference.fixtureNo) {
+                exists = true;
+                break;
+            }
+        }
+        if (!exists) {
+            colorReference.fixtureNo =
+                colorReferenceFixtures.length > 0
+                    ? colorReferenceFixtures[0]
+                    : null;
+        }
+    }
+
 
     const baseInput =
         Append(
@@ -650,7 +675,7 @@ function CreateConfigWindow():
     colorReferenceInfo.TextAlignmentV = "Centre";
 
     const addButtonRow =
-        zones.length;
+        zones.length + 2;
 
 
     const addButton =
@@ -702,7 +727,7 @@ function CreateConfigWindow():
 
 
     const saveButtonRow =
-        zones.length + 1;
+        zones.length + 3;
 
 
     const saveButton =
@@ -767,11 +792,20 @@ function CreateConfigWindow():
         inputs,
 
         zones,
-    };
 
+        colorReference,
+
+        colorReferenceFixtures,
+
+        colorModeButton,
+
+        colorFixtureButton,
+    };
 
     configContext =
         context;
+
+    UpdateColorReferenceButtons();
 
 
     return context;
