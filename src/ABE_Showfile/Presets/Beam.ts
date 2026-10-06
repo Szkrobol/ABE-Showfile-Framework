@@ -760,7 +760,7 @@ export function BuildBeamCapturePlan(fixture:ABEFixture):ABEPresetCaptureStep[] 
     const definitions=GetDefinitions(fixture,handle);
     for(let i=0;i<definitions.length;i++){
         const d=definitions[i];
-        result.push({key:d.key,name:d.name,selectionCommand:"ClearAll; Group "+String(masterGroup),valueCommand:d.valueCommand!==undefined ? d.valueCommand : (NormalizeName(d.attribute)==="effectwheel" ? "Attribute \""+d.attribute+"\" At ChannelSet "+String(d.channelSetIndex) : "Attribute \""+d.attribute+"\" At ChannelSet \""+d.channelSetName+"\""),storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,d.offset))+" \""+d.name+"\" /Overwrite /NoConfirmation",clearCommand:"ClearAll"});
+        result.push({key:d.key,name:d.name,selectionCommand:"ClearAll; Group "+String(masterGroup),valueCommand:d.valueCommand!==undefined ? d.valueCommand : "Attribute \""+d.attribute+"\" At ChannelSet "+String(d.channelSetIndex),storeCommand:"Store Preset 5."+String(GetZonePresetNumber(fixture.zone,d.offset))+" \""+d.name+"\" /Overwrite /NoConfirmation",clearCommand:"ClearAll"});
     }
     return result;
 }
