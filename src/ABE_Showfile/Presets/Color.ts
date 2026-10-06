@@ -38,6 +38,15 @@ export interface ABEColorBuildResult {
     presets: ABEColorResult[];
 }
 
+export type ABEColorAppearanceReferenceMode = "AUTO" | "FIXTURE" | "MANUAL";
+
+export interface ABEColorAppearanceReference {
+    mode: ABEColorAppearanceReferenceMode;
+    fixtureNo: number | null;
+}
+
+const COLOR_REFERENCE_GLOBAL_VAR = "ABE_ColorAppearanceReference";
+
 function Quote(value: string): string {
     return value.replace(/"/g, '\"');
 }
@@ -135,56 +144,119 @@ function GetAttributeUIIndex(fixtureIndex: number, attributeName: string): numbe
     }
 }
 
-function ReadRGBFromSelection(): ABEColorRGB {
-    let selected = SelectionFirst();
-    if (selected === null || selected === undefined) return { r: null, g: null, b: null };
+function ReadRGBFromFixture(fixtureIndex: number): ABEColorRGB {
+    const result: ABEColorRGB = { r: null, g: null, b: null };
+    const attributes = [
+        { key: "r", name: "ColorRGB_R" },
+        { key: "g", name: "ColorRGB_G" },
+        { key: "b", name: "ColorRGB_B" },
+    ];
 
-    while (selected !== null && selected !== undefined) {
-        const result: ABEColorRGB = { r: null, g: null, b: null };
-        const attributes = [
-            { key: "r", name: "ColorRGB_R" },
-            { key: "g", name: "ColorRGB_G" },
-            { key: "b", name: "ColorRGB_B" },
-        ];
-
-        for (let i = 0; i < attributes.length; i++) {
-            const item = attributes[i];
-            const uiIndex = GetAttributeUIIndex(selected, item.name);
-            if (uiIndex === null) continue;
-
-            try {
-                const phaser = GetProgPhaser(uiIndex, false);
-                if (phaser !== null && phaser !== undefined &&
-                    phaser[0] !== null && phaser[0] !== undefined) {
-                    result[item.key as "r" | "g" | "b"] = phaser[0].absolute;
-                }
-            } catch (err) {}
-        }
-
-        if (result.r !== null && result.g !== null && result.b !== null) return result;
+    for (let i = 0; i < attributes.length; i++) {
+        const item = attributes[i];
+        const uiIndex = GetAttributeUIIndex(fixtureIndex, item.name);
+        if (uiIndex === null) continue;
 
         try {
-            selected = SelectionNext(selected);
-        } catch (err) {
-            selected = null;
+            const phaser = GetProgPhaser(uiIndex, false);
+            if (phaser !== null && phaser !== undefined &&
+                phaser[0] !== null && phaser[0] !== undefined) {
+                result[item.key as "r" | "g" | "b"] = phaser[0].absolute;
+            }
+        } catch (err) {}
+    }
+
+    return result;
+}
+
+function ReadColorPresetFromFixture(
+    fixtureNo: number,
+    presetNumber: number,
+): ABEColorRGB {
+    Cmd("ClearAll");
+    Cmd("Fixture " + String(fixtureNo));
+    Cmd("At Preset 4." + String(presetNumber));
+
+    const color = ReadRGBFromFixture(fixtureNo);
+
+    Cmd("ClearAll");
+    return color;
+}
+
+function GetColorAppearanceReference(): ABEColorAppearanceReference {
+    /*
+     * Setup GUI persistence will use this GlobalVar.
+     * Expected format:
+     *   ABE_ColorAppearanceReference = "AUTO"
+     *   ABE_ColorAppearanceReference = "FIXTURE:1001"
+     *   ABE_ColorAppearanceReference = "MANUAL"
+     *
+     * If the variable is unavailable/invalid, AUTO is the safe default.
+     */
+    try {
+        const value = GetVar(GlobalVars(), COLOR_REFERENCE_GLOBAL_VAR);
+        if (value === null || value === undefined || value === "") {
+            return { mode: "AUTO", fixtureNo: null };
+        }
+
+        if (value === "AUTO") return { mode: "AUTO", fixtureNo: null };
+        if (value === "MANUAL") return { mode: "MANUAL", fixtureNo: null };
+
+        const prefix = "FIXTURE:";
+        if (value.indexOf(prefix) === 0) {
+            const fixtureNo = tonumber(value.substring(prefix.length));
+            if (fixtureNo !== null && fixtureNo !== undefined) {
+                return { mode: "FIXTURE", fixtureNo };
+            }
+        }
+    } catch (err) {}
+
+    return { mode: "AUTO", fixtureNo: null };
+}
+
+function FindFixtureByNumber(fixtures: ABEFixture[], fixtureNo: number): ABEFixture | null {
+    for (let i = 0; i < fixtures.length; i++) {
+        if (fixtures[i].fixtureNo === fixtureNo) return fixtures[i];
+    }
+    return null;
+}
+
+function ReadReferenceRGB(
+    fixtures: ABEFixture[],
+    definition: ABEColorDefinition,
+    reference: ABEColorAppearanceReference,
+): ABEColorRGB {
+    if (reference.mode === "MANUAL") {
+        return { r: null, g: null, b: null };
+    }
+
+    if (reference.mode === "FIXTURE" && reference.fixtureNo !== null) {
+        const fixture = FindFixtureByNumber(fixtures, reference.fixtureNo);
+        if (fixture !== null) {
+            return ReadColorPresetFromFixture(fixture.fixtureNo, definition.offset);
+        }
+
+        Echo("[ABE] COLOR APPEARANCE -> reference fixture " +
+            String(reference.fixtureNo) + " not found in discovery");
+        return { r: null, g: null, b: null };
+    }
+
+    /*
+     * AUTO: first discovered fixture with a complete RGB result.
+     * Later this will be extended to CMY -> Color Wheel -> Gel fallback.
+     */
+    for (let i = 0; i < fixtures.length; i++) {
+        const fixture = fixtures[i];
+        if (!fixture.capabilities.color) continue;
+
+        const rgb = ReadColorPresetFromFixture(fixture.fixtureNo, definition.offset);
+        if (rgb.r !== null && rgb.g !== null && rgb.b !== null) {
+            Echo("[ABE] COLOR APPEARANCE AUTO -> fixture " + String(fixture.fixtureNo));
+            return rgb;
         }
     }
 
     return { r: null, g: null, b: null };
-}
-
-function ReadColorPreset(
-    fixture: ABEFixture,
-    presetNumber: number,
-): ABEColorRGB {
-    Cmd("ClearAll");
-    Cmd("Group " + String(GetZoneGroupNumber(fixture.zone, GROUP_ROLE_ALL)));
-    Cmd("At Preset 4." + String(presetNumber));
-
-    const color = ReadRGBFromSelection();
-
-    Cmd("ClearAll");
-    return color;
 }
 
 function RGB255(value: number | null): number {
@@ -204,16 +276,6 @@ function BuildColorAppearance(definition: ABEColorDefinition, rgb: ABEColorRGB):
     Cmd("Set Appearance " + String(appearanceNumber) + " 'ImageAlpha' '255'");
 }
 
-/*
- * Executes one Zone contribution at a time.
- *
- * This is intentionally still Zone-iterative because every fixture type can
- * resolve Gel differently. The resulting Preset objects are GLOBAL because
- * every Store uses the same Preset 4.x number with /Merge.
- *
- * Appearance reference selection will be added separately. For now readback
- * uses the first fixture of each Zone only as a temporary test mechanism.
- */
 export function ExecuteColorPresetBuild(fixtures: ABEFixture[], readBack: boolean = true): ABEColorBuildResult {
     const zoneFixtures: ABEFixture[] = [];
     const seenZones: { [key: string]: boolean } = {};
@@ -227,43 +289,39 @@ export function ExecuteColorPresetBuild(fixtures: ABEFixture[], readBack: boolea
     }
 
     const definitions = GetColorDefinitions();
-    const rgbByKey: { [key: string]: ABEColorRGB } = {};
 
     for (let z = 0; z < zoneFixtures.length; z++) {
         const fixture = zoneFixtures[z];
         Echo("[ABE] COLOR MERGE -> " + fixture.zone.key + " " + fixture.name);
-
         StoreColorMacro(fixture);
         Cmd("Go Macro " + String(fixture.zone.start + 50));
-
-        /*
-         * Readback is deliberately NOT part of the merge decision.
-         * It will later use the configured global Appearance Reference fixture.
-         */
-        if (readBack) {
-            for (let i = 0; i < definitions.length; i++) {
-                const definition = definitions[i];
-                if (!definition.enabled) continue;
-                const rgb = ReadColorPreset(fixture, definition.offset);
-                if (rgb.r !== null && rgb.g !== null && rgb.b !== null && rgbByKey[definition.key] === undefined) {
-                    rgbByKey[definition.key] = rgb;
-                }
-            }
-        }
     }
 
+    const reference = GetColorAppearanceReference();
+    Echo("[ABE] COLOR APPEARANCE REFERENCE -> " + reference.mode +
+        (reference.fixtureNo !== null ? " " + String(reference.fixtureNo) : ""));
+
     const presets: ABEColorResult[] = [];
+
     for (let i = 0; i < definitions.length; i++) {
         const definition = definitions[i];
         if (!definition.enabled) continue;
+
+        let rgb: ABEColorRGB = { r: null, g: null, b: null };
+
+        if (readBack && reference.mode !== "MANUAL") {
+            rgb = ReadReferenceRGB(fixtures, definition, reference);
+        }
+
         presets.push({
             definition,
             presetNumber: definition.offset,
-            rgb: rgbByKey[definition.key] || { r: null, g: null, b: null },
+            rgb,
         });
-        const rgb = rgbByKey[definition.key];
-        if (rgb !== undefined) {
-            Echo("[ABE] COLOR RGB -> " + definition.name + " = R:" + String(rgb.r) + " G:" + String(rgb.g) + " B:" + String(rgb.b));
+
+        if (rgb.r !== null && rgb.g !== null && rgb.b !== null) {
+            Echo("[ABE] COLOR RGB -> " + definition.name + " = R:" +
+                String(rgb.r) + " G:" + String(rgb.g) + " B:" + String(rgb.b));
             BuildColorAppearance(definition, rgb);
         } else {
             Echo("[ABE] COLOR RGB -> " + definition.name + " = unavailable");
