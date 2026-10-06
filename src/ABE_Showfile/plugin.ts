@@ -979,6 +979,15 @@ function TestStrobeCommand(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] Z05 NOT FOUND");
 }
 
+function GetAllDiscoveredFixtures(discovery: ABEDiscoveredPatch): ABEFixture[] {
+    const result: ABEFixture[] = [];
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const fixtures = discovery.zones[z].fixtures;
+        for (let f = 0; f < fixtures.length; f++) result.push(fixtures[f]);
+    }
+    return result;
+}
+
 function Main(...context: any[]): void {
     Echo(": =======================================");
     Echo(": ABE SHOWFILE");
@@ -1018,8 +1027,8 @@ function Main(...context: any[]): void {
     if (dbg === "29") { TestSemanticCapabilityDebug(discovery); return; }
     if (dbg === "30") { TestSemanticRolesDebug(discovery); return; }
     if (dbg === "31") { TestViperCapabilityHierarchyDebug(discovery); return; }
-    if (dbg === "32") { ReportColorPlan(discovery.fixtures.flatMap((zone) => zone.fixtures)); return; }
-    if (dbg === "33") { ExecuteColorPresetBuild(discovery.fixtures.flatMap((zone) => zone.fixtures), true); return; }
+    if (dbg === "32") { ReportColorPlan(GetAllDiscoveredFixtures(discovery)); return; }
+    if (dbg === "33") { ExecuteColorPresetBuild(GetAllDiscoveredFixtures(discovery), true); return; }
     if (dbg === "21") { TestNativeStrobeDiscoveryDebug(discovery); return; }
     if (dbg === "22") { TestStrobePlan(discovery); return; }
     if (dbg === "23") { TestStrobeCommand(discovery); return; }
