@@ -45,7 +45,9 @@ export interface ABEColorAppearanceReference {
     fixtureNo: number | null;
 }
 
-const COLOR_REFERENCE_GLOBAL_VAR = "ABE_ColorAppearanceReference";
+export const COLOR_APPEARANCE_REFERENCE_GLOBAL_VAR = "ABE_ColorAppearanceReference";
+
+
 
 function Quote(value: string): string {
     return value.replace(/"/g, '\"');
@@ -194,7 +196,7 @@ function GetColorAppearanceReference(): ABEColorAppearanceReference {
      * If the variable is unavailable/invalid, AUTO is the safe default.
      */
     try {
-        const value = GetVar(GlobalVars(), COLOR_REFERENCE_GLOBAL_VAR);
+        const value = GetVar(GlobalVars(), COLOR_APPEARANCE_REFERENCE_GLOBAL_VAR);
         if (value === null || value === undefined || value === "") {
             return { mode: "AUTO", fixtureNo: null };
         }
@@ -214,9 +216,29 @@ function GetColorAppearanceReference(): ABEColorAppearanceReference {
     return { mode: "AUTO", fixtureNo: null };
 }
 
+export function SetColorAppearanceReference(reference: ABEColorAppearanceReference): boolean {
+    let value = "AUTO";
+
+    if (reference.mode === "MANUAL") {
+        value = "MANUAL";
+    } else if (reference.mode === "FIXTURE" && reference.fixtureNo !== null) {
+        value = "FIXTURE:" + String(reference.fixtureNo);
+    }
+
+    return SetVar(
+        GlobalVars(),
+        COLOR_APPEARANCE_REFERENCE_GLOBAL_VAR,
+        value,
+    );
+}
+
+export function GetStoredColorAppearanceReference(): ABEColorAppearanceReference {
+    return GetColorAppearanceReference();
+}
+
 function FindFixtureByNumber(fixtures: ABEFixture[], fixtureNo: number): ABEFixture | null {
     for (let i = 0; i < fixtures.length; i++) {
-        if (fixtures[i].fixtureNo === fixtureNo) return fixtures[i];
+        if (fixtures[i].number === fixtureNo) return fixtures[i];
     }
     return null;
 }
