@@ -1,5 +1,6 @@
 import { ABEFixture } from "../Fixtures/Types";
 import { ABEColorRGB, ABEColorResult, ABEColorZoneResult } from "./Types";
+import { GetZoneGroupNumber, GROUP_ROLE_ALL } from "../Groups/Numbers";
 
 function GetAttributeUIIndex(
     fixtureIndex: number,
@@ -60,7 +61,7 @@ export function ReadColorPreset(
     presetNumber: number,
 ): ABEColorRGB {
     Cmd("ClearAll");
-    Cmd("Group " + String(fixture.zone.start));
+    Cmd("Group " + String(GetZoneGroupNumber(fixture.zone, GROUP_ROLE_ALL)));
     Cmd("At Preset 4." + String(presetNumber));
 
     const color = ReadRGBFromSelection();
