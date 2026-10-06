@@ -691,6 +691,8 @@ function DiscoverBeamAttributes(fixture:ABEFixture,fixtureHandle:any):ABEBeamAtt
         const discovered=fixture.attributes[i];
         if(discovered.uiChannelIndex===null)continue;
         if(discovered.featureGroup!=="BEAM")continue;
+        // Shutter/Strobe has its own subsystem. Never generate Shutter1 as a Beam preset.
+        if(NormalizeName(discovered.name)==="shutter1")continue;
         if(IsBeamPresetTechnicalAttribute(discovered.name))continue;
 
         const info=GetAttributeChannelSets(fixtureHandle,discovered.name,discovered.uiChannelIndex);
