@@ -440,19 +440,23 @@ When a new fact is verified:
 
 ## COLOR SYSTEM — 2026-10-06
 
-### Reference design from old TSZ Color Picker
-The old Color Picker's base-color workflow is deliberately preserved:
-- Base colors are NOT defined as hardcoded RGB values.
-- A grandMA3 predefined Gel/Swatch Book color is applied with `At Gel "Book"."Gel"`.
-- The result is stored as a Color preset in Feature Group 4.
-- The actual RGB result is then read back from the programmer using `ColorRGB_R`, `ColorRGB_G`, and `ColorRGB_B`.
-- Those RGB values are metadata for Appearance generation; they are not the primary color-generation engine.
-- Old readback flow was effectively: `ClearAll` → `Group X At Preset 4.N` → `GetProgPhaser` on RGB UI channels → read absolute values → `ClearAll`.
-- Old Appearance generation converted MA3 RGB percentages (0..100) to ImageR/ImageG/ImageB (0..255) and set ImageAlpha 255.
-- Old Color Picker later expanded one color into six busking appearance states (All Active/Inactive, Single Active/Inactive, FX Active/Inactive). ABE will add that layer later.
+### Architecture decision: global Color Presets
+Color is a global semantic Preset system, following the same principle as Position.
+
+Important:
+- Do NOT create a separate Color Preset set for each Zone.
+- All Zones merge their compatible color values into the SAME global Preset 4.x objects.
+- Example:
+  - Z01 White → `Store Preset 4.1 /Merge`
+  - Z02 White → `Store Preset 4.1 /Merge`
+  - Z03 White → `Store Preset 4.1 /Merge`
+- Therefore Preset 4.1 contains the White values for every compatible Zone.
+- The same applies to all 18 base colors.
+- Color preset numbers are semantic/global: 1..18.
+- This is intentionally different from zone-local Beam/Gobo preset numbering.
 
 ### Base palette
-ABE base palette currently mirrors the established 18-color macro:
+ABE base palette mirrors the established 18-color macro:
 1 White — MA
 2 Scarlet — Lee
 3 Red — MA
@@ -472,30 +476,57 @@ ABE base palette currently mirrors the established 18-color macro:
 17 Zircon Warm Amber 2 — Lee
 18 Zircon Cool Blue 6 — Lee
 
-### ABE implementation
-New modular directory:
-- `src/ABE_Showfile/Color/Types.ts`
-- `Definitions.ts`
-- `Numbers.ts`
-- `Generator.ts`
-- `Reader.ts`
-- `Appearance.ts`
-- `Manager.ts`
-- `index.ts`
+### Current implementation
+Color is now integrated into the existing Presets architecture:
+- `src/ABE_Showfile/Presets/Color.ts`
+- Color definitions live in `Presets/Definitions.ts`.
+- Global Color preset numbers live in `Presets/Numbers.ts`.
+- Temporary `src/ABE_Showfile/Color/` prototype files were removed.
+- `plugin.ts` imports Color from `./Presets/Color`.
 
-Current behavior:
-- One color-generation macro is created per ABE Zone that has color capability.
-- Macro uses the Zone's ALL group and executes the 18 `At Gel` + `Store Preset 4.x` operations.
-- Color preset offsets are currently 200..217 inside the Zone's Preset 4 block, avoiding current dimmer (0..10) and Beam (100..116) offsets.
-- Color-generation macro offset is 50 in the Zone's Macro pool.
-- Base color Appearance offsets are 200..217 in the Appearance pool.
-- Debug `ABE_Debug=32` reports the color plan.
-- Debug `ABE_Debug=33` executes generation, reads back RGB, and creates base Appearances.
-- The generator stores preset labels with the color name as a small improvement over the old unlabeled base macro.
-- Color generation is once per Zone, not once per fixture.
-- User calibration/manual edits must remain supported; regeneration/overwrite policy is NOT finalized yet.
+Current generation model:
+- One generation macro is still created per Zone with color capability because each Zone must resolve `At Gel` against its own fixture set.
+- This does NOT create separate Color Presets.
+- Every Zone macro writes to the same global Preset 4.1..4.18 numbers using `/Merge`.
+- The Zone's ALL group is the selection domain.
+- Macro offset remains +50 inside the Zone's Macro block.
+- Color preset labels are stored with the color name.
+- Global Color Appearance numbers are currently 1..18, matching the semantic color definitions.
 
-### Verified MA3 API/reference points
-- `At Gel "Swatch"."Gel"` is valid grandMA3 command syntax.
-- `GetUIChannelIndex(fixtureIndex, attributeIndex)` resolves UI channel indexes.
-- `GetProgPhaser(uiChannelIndex, false)` exposes the programmer's absolute value; the first phaser step is index 0 in TypeScript (TSTL converts it to Lua table index 1).
+### Appearance reference decision
+Appearance generation will use a global Color Appearance Reference configuration:
+- Mode: AUTO / FIXTURE / MANUAL.
+- FIXTURE mode lets the user select one concrete fixture as the RGB/reference source.
+- AUTO will prefer:
+  1. RGB
+  2. CMY
+  3. Color Wheel
+  4. Gel Definition fallback
+- This is necessary because Color Wheel fixtures may have no RGB channels.
+- The reference fixture is a source for Appearance metadata only; it does not determine which fixture values are merged into the global Preset.
+- The reference fixture is global, not one reference per Zone.
+
+The GUI configuration for Appearance Reference is NOT implemented yet.
+
+### Readback status
+The current test implementation still performs temporary readback per Zone and takes the first successfully readable RGB result for each color. This is only a transitional test mechanism.
+
+Do NOT treat this as final Appearance behavior.
+
+The next Color implementation step is to replace this temporary per-Zone readback with the configured global Appearance Reference fixture and then add the AUTO fallback chain.
+
+### MA3 reference behavior
+The old TSZ Color Picker workflow remains the reference:
+- Base colors are NOT hardcoded RGB values.
+- Use `At Gel "Book"."Gel"`.
+- Store the resulting color as Preset 4.x.
+- RGB can be read from programmer attributes `ColorRGB_R`, `ColorRGB_G`, `ColorRGB_B`.
+- MA3 RGB percentages (0..100) are converted to Appearance ImageR/ImageG/ImageB (0..255).
+- Later busking variants (All/Single/FX Active/Inactive, Split, Sweep, Fade, Delay) remain future work.
+
+### Debug
+Existing Color debug IDs remain:
+- `ABE_Debug=32` — report global Color merge plan.
+- `ABE_Debug=33` — execute Color generation/readback test.
+
+These IDs must be verified against current `plugin.ts` before use, as always.
