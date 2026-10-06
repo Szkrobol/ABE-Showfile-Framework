@@ -436,3 +436,66 @@ When a new fact is verified:
 5. Keep architectural decisions explicit.
 6. Do not claim a test result that has not actually been run.
 7. If the source code contradicts this document, source code/current runtime is authoritative; update this document immediately after confirming the new behavior.
+
+
+## COLOR SYSTEM — 2026-10-06
+
+### Reference design from old TSZ Color Picker
+The old Color Picker's base-color workflow is deliberately preserved:
+- Base colors are NOT defined as hardcoded RGB values.
+- A grandMA3 predefined Gel/Swatch Book color is applied with `At Gel "Book"."Gel"`.
+- The result is stored as a Color preset in Feature Group 4.
+- The actual RGB result is then read back from the programmer using `ColorRGB_R`, `ColorRGB_G`, and `ColorRGB_B`.
+- Those RGB values are metadata for Appearance generation; they are not the primary color-generation engine.
+- Old readback flow was effectively: `ClearAll` → `Group X At Preset 4.N` → `GetProgPhaser` on RGB UI channels → read absolute values → `ClearAll`.
+- Old Appearance generation converted MA3 RGB percentages (0..100) to ImageR/ImageG/ImageB (0..255) and set ImageAlpha 255.
+- Old Color Picker later expanded one color into six busking appearance states (All Active/Inactive, Single Active/Inactive, FX Active/Inactive). ABE will add that layer later.
+
+### Base palette
+ABE base palette currently mirrors the established 18-color macro:
+1 White — MA
+2 Scarlet — Lee
+3 Red — MA
+4 Surprise Peach — Lee
+5 Orange — MA
+6 Light Amber — Lee
+7 Yellow — MA
+8 Lime Green — Lee
+9 Green — MA
+10 Soft Green — Lee
+11 Summer Blue — Lee
+12 Blue — MA
+13 Pale Violet — Lee
+14 Violet — MA
+15 Rose Pink — Lee
+16 Pink — MA
+17 Zircon Warm Amber 2 — Lee
+18 Zircon Cool Blue 6 — Lee
+
+### ABE implementation
+New modular directory:
+- `src/ABE_Showfile/Color/Types.ts`
+- `Definitions.ts`
+- `Numbers.ts`
+- `Generator.ts`
+- `Reader.ts`
+- `Appearance.ts`
+- `Manager.ts`
+- `index.ts`
+
+Current behavior:
+- One color-generation macro is created per ABE Zone that has color capability.
+- Macro uses the Zone's ALL group and executes the 18 `At Gel` + `Store Preset 4.x` operations.
+- Color preset offsets are currently 200..217 inside the Zone's Preset 4 block, avoiding current dimmer (0..10) and Beam (100..116) offsets.
+- Color-generation macro offset is 50 in the Zone's Macro pool.
+- Base color Appearance offsets are 200..217 in the Appearance pool.
+- Debug `ABE_Debug=32` reports the color plan.
+- Debug `ABE_Debug=33` executes generation, reads back RGB, and creates base Appearances.
+- The generator stores preset labels with the color name as a small improvement over the old unlabeled base macro.
+- Color generation is once per Zone, not once per fixture.
+- User calibration/manual edits must remain supported; regeneration/overwrite policy is NOT finalized yet.
+
+### Verified MA3 API/reference points
+- `At Gel "Swatch"."Gel"` is valid grandMA3 command syntax.
+- `GetUIChannelIndex(fixtureIndex, attributeIndex)` resolves UI channel indexes.
+- `GetProgPhaser(uiChannelIndex, false)` exposes the programmer's absolute value; the first phaser step is index 0 in TypeScript (TSTL converts it to Lua table index 1).
