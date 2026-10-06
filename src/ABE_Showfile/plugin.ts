@@ -175,21 +175,32 @@ function TestDimmerPresetBuild(discovery: ABEDiscoveredPatch): void {
 
 function TestPrismWheelMapping(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
-    Echo("[ABE] BMFL PRISM DEBUG");
+    Echo("[ABE] PRISM DEBUG - VIPER + POINTE");
     Echo("[ABE] =======================================");
-    for (let z = 0; z < discovery.zones.length; z++) {
-        const zone = discovery.zones[z];
-        if (zone.zone.key !== "Z02") continue;
-        if (zone.fixtures.length === 0) {
-            Echo("[ABE] Z02 HAS NO FIXTURES");
-            return;
+
+    const targets = ["Z01", "Z03"];
+
+    for (let t = 0; t < targets.length; t++) {
+        const target = targets[t];
+
+        for (let z = 0; z < discovery.zones.length; z++) {
+            const zone = discovery.zones[z];
+            if (zone.zone.key !== target) continue;
+
+            if (zone.fixtures.length === 0) {
+                Echo("[ABE] " + target + " HAS NO FIXTURES");
+                continue;
+            }
+
+            const fixture = zone.fixtures[0];
+            Echo("[ABE] TARGET=" + target + " " + fixture.name + " (" + String(fixture.number) + ")");
+            DebugPrismWheelMapping(fixture);
         }
-        const fixture = zone.fixtures[0];
-        Echo("[ABE] TARGET=" + fixture.name + " (" + String(fixture.number) + ")");
-        DebugPrismWheelMapping(fixture);
-        return;
     }
-    Echo("[ABE] Z02 NOT FOUND");
+
+    Echo("[ABE] =======================================");
+    Echo("[ABE] PRISM DEBUG COMPLETE");
+    Echo("[ABE] =======================================");
 }
 
 function TestBeamPresetBuild(discovery: ABEDiscoveredPatch): void {
