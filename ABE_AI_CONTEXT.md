@@ -530,3 +530,18 @@ Existing Color debug IDs remain:
 - `ABE_Debug=33` — execute Color generation/readback test.
 
 These IDs must be verified against current `plugin.ts` before use, as always.
+
+
+### Color Appearance Reference — implementation update 2026-10-06
+
+- Verified MA3 API: `GlobalVars()`, `GetVar()`, `SetVar()`, and `DelVar()` are the correct Lua variable APIs.
+- Global variable used by ABE: `ABE_ColorAppearanceReference`.
+- Stored values: `AUTO`, `FIXTURE:<fixture number>`, `MANUAL`.
+- Added persistence helpers in `Presets/Color.ts`.
+- Fixed reference-fixture lookup to use `ABEFixture.number`.
+- Added Color Appearance controls to the existing ABE Config UI:
+  - MODE cycles AUTO → FIXTURE → MANUAL → AUTO.
+  - FIXTURE cycles through discovered color-capable fixtures.
+  - SAVE persists the selected reference to GlobalVars.
+- Added `ABE_Debug=34` as a read-only reference debug.
+- GUI behavior has not yet been runtime-tested on the MA3 desk.
