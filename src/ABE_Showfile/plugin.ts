@@ -368,31 +368,39 @@ function RegisterBeamPresetPlan(discovery: ABEDiscoveredPatch): void {
 
 function TestBeamPresetBuildExecute(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");
-    Echo("[ABE] BEAM PRESET BUILD EXECUTE - Z01 ONLY");
+    Echo("[ABE] BEAM PRESET BUILD EXECUTE - ALL ZONES");
     Echo("[ABE] =======================================");
-    Echo("[ABE] TARGET=Z01 FIRST FIXTURE");
-    Echo("[ABE] REAL STORE TEST - ONE FIXTURE TYPE / ONE FIXTURE");
+    Echo("[ABE] REAL STORE BUILD - FIRST FIXTURE OF EACH ZONE");
+    Echo("[ABE] ONE PRESET SET PER FIXTURE TYPE / ZONE");
     Cmd("ClearAll");
     let totalCreated = 0;
     let totalFailed = 0;
+    let totalPlanned = 0;
+
     for (let z = 0; z < discovery.zones.length; z++) {
         const zone = discovery.zones[z];
-        if (zone.zone.key !== "Z01") continue;
-        if (zone.fixtures.length === 0) {
-            Echo("[ABE] Z01 HAS NO FIXTURES");
-            return;
-        }
+        if (zone.fixtures.length === 0) continue;
+
         const fixture = zone.fixtures[0];
-        Echo("[ABE] TARGET=" + String(fixture.number) + " " + fixture.name);
         const steps = BuildBeamCapturePlan(fixture);
+        if (steps.length === 0) continue;
+
+        Echo("[ABE] ---------------------------------------");
+        Echo("[ABE] ZONE=" + zone.zone.key + " FIXTURE=" + String(fixture.number) + " " + fixture.name);
+        Echo("[ABE] BEAM STEPS=" + String(steps.length));
+
         const result = ExecutePresetCapturePlan(steps);
+        totalPlanned += steps.length;
         totalCreated += result.executed;
         totalFailed += result.failed;
-        break;
+
+        Echo("[ABE] RESULT -> created=" + String(result.executed) + " failed=" + String(result.failed));
     }
+
     Cmd("ClearAll");
-    Echo("[ABE] BEAM Z01 BUILD COMPLETE -> created=" + String(totalCreated) + " failed=" + String(totalFailed));
-    Echo("[ABE] REGISTRY UPDATED");
+    Echo("[ABE] =======================================");
+    Echo("[ABE] BEAM BUILD COMPLETE");
+    Echo("[ABE] planned=" + String(totalPlanned) + " created=" + String(totalCreated) + " failed=" + String(totalFailed));
     Echo("[ABE] =======================================");
 }
 
@@ -1045,4 +1053,3 @@ function TestShutterHierarchyDebug(discovery: ABEDiscoveredPatch): void {
     }
     Echo("[ABE] Z04 NOT FOUND");
 }
-
