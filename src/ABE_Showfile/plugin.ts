@@ -1,3 +1,4 @@
+import { ReportColorPlan, ExecuteColorPresetBuild } from "./Color";
 import { DiscoverPatch, DebugSubfixtures, ABEDiscoveredPatch } from "./Fixtures/Discovery";
 import { DebugShutterChannels, DebugShutterHierarchy, DebugNativeStrobeDiscovery, DebugFullChannelHierarchy, DebugAdvancedChannelHierarchy, DebugFixtureSubfixtureHierarchy, DebugFixtureCapabilityHierarchy, DebugSemanticCapabilityModel, ResolveSemanticCapabilityModel } from "./Fixtures/Capabilities";
 import { GetPatchContext, FindGroupingFixture, GetObjectChildren, GetPatchedFixtureNumber } from "./Fixtures/Patch";
@@ -1017,6 +1018,8 @@ function Main(...context: any[]): void {
     if (dbg === "29") { TestSemanticCapabilityDebug(discovery); return; }
     if (dbg === "30") { TestSemanticRolesDebug(discovery); return; }
     if (dbg === "31") { TestViperCapabilityHierarchyDebug(discovery); return; }
+    if (dbg === "32") { ReportColorPlan(discovery.fixtures.flatMap((zone) => zone.fixtures)); return; }
+    if (dbg === "33") { ExecuteColorPresetBuild(discovery.fixtures.flatMap((zone) => zone.fixtures), true); return; }
     if (dbg === "21") { TestNativeStrobeDiscoveryDebug(discovery); return; }
     if (dbg === "22") { TestStrobePlan(discovery); return; }
     if (dbg === "23") { TestStrobeCommand(discovery); return; }
