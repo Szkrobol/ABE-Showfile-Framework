@@ -1,5 +1,5 @@
 import { ABEFixture } from "./Fixtures/Types";
-import { ReportColorPlan, ExecuteColorPresetBuild } from "./Presets/Color";
+import { ReportColorPlan, ExecuteColorPresetBuild, GetStoredColorAppearanceReference } from "./Presets/Color";
 import { DiscoverPatch, DebugSubfixtures, ABEDiscoveredPatch } from "./Fixtures/Discovery";
 import { DebugShutterChannels, DebugShutterHierarchy, DebugNativeStrobeDiscovery, DebugFullChannelHierarchy, DebugAdvancedChannelHierarchy, DebugFixtureSubfixtureHierarchy, DebugFixtureCapabilityHierarchy, DebugSemanticCapabilityModel, ResolveSemanticCapabilityModel } from "./Fixtures/Capabilities";
 import { GetPatchContext, FindGroupingFixture, GetObjectChildren, GetPatchedFixtureNumber } from "./Fixtures/Patch";
@@ -30,6 +30,27 @@ function ReportDiscovery(discovery: ABEDiscoveredPatch): void {
         Echo("[ABE] " + zone.key + " " + zone.name + " -> " + String(discovery.zones[i].fixtures.length) + " fixtures / " + String(cells) + " cells");
     }
     Echo("[ABE] TOTAL CELLS -> " + String(discovery.totalSubfixtures));
+}
+
+function TestColorAppearanceReferenceDebug(discovery: ABEDiscoveredPatch): void {
+    const reference = GetStoredColorAppearanceReference();
+
+    Echo("[ABE] =======================================");
+    Echo("[ABE] COLOR APPEARANCE REFERENCE DEBUG");
+    Echo("[ABE] MODE=" + reference.mode);
+    Echo("[ABE] FIXTURE=" + (reference.fixtureNo !== null ? String(reference.fixtureNo) : "<NONE>"));
+    Echo("[ABE] COLOR-CAPABLE FIXTURES:");
+
+    for (let z = 0; z < discovery.zones.length; z++) {
+        const fixtures = discovery.zones[z].fixtures;
+        for (let f = 0; f < fixtures.length; f++) {
+            const fixture = fixtures[f];
+            if (!fixture.capabilities.color) continue;
+            Echo("[ABE]   " + String(fixture.number) + " " + fixture.name + " " + fixture.zone.key);
+        }
+    }
+
+    Echo("[ABE] =======================================");
 }
 
 function TestNativeStrobeDiscoveryDebug(discovery: ABEDiscoveredPatch): void {
@@ -1030,6 +1051,7 @@ function Main(...context: any[]): void {
     if (dbg === "31") { TestViperCapabilityHierarchyDebug(discovery); return; }
     if (dbg === "32") { ReportColorPlan(GetAllDiscoveredFixtures(discovery)); return; }
     if (dbg === "33") { ExecuteColorPresetBuild(GetAllDiscoveredFixtures(discovery), true); return; }
+    if (dbg === "34") { TestColorAppearanceReferenceDebug(discovery); return; }
     if (dbg === "21") { TestNativeStrobeDiscoveryDebug(discovery); return; }
     if (dbg === "22") { TestStrobePlan(discovery); return; }
     if (dbg === "23") { TestStrobeCommand(discovery); return; }
