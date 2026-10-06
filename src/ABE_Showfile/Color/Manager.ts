@@ -6,10 +6,21 @@ import { BuildColorAppearances } from "./Appearance";
 
 function ColorFixtures(fixtures: ABEFixture[]): ABEFixture[] {
     const result: ABEFixture[] = [];
+    const seenZones: { [key: string]: boolean } = {};
 
+    /*
+     * A color preset is generated once per ABE Zone, not once per fixture.
+     * The Zone group is the selection domain for the whole color system.
+     */
     for (let i = 0; i < fixtures.length; i++) {
-        if (!fixtures[i].capabilities.color) continue;
-        result.push(fixtures[i]);
+        const fixture = fixtures[i];
+        if (!fixture.capabilities.color) continue;
+
+        const zoneKey = fixture.zone.key;
+        if (seenZones[zoneKey]) continue;
+
+        seenZones[zoneKey] = true;
+        result.push(fixture);
     }
 
     return result;
