@@ -18,3 +18,6 @@ wiedza referencyjna z programowania ma3/Stare pluginy/*_Resources.lua
 # OS
 .DS_Store
 Thumbs.db
+
+# Generated grandMA3 plugin package
+/plugins/ABE_Showfile/

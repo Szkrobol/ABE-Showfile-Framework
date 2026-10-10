@@ -3261,12 +3261,18 @@ function ____exports.CreateEmptyCapabilities()
         prism = false,
         frost = false,
         strobe = false,
+        shutter = false,
         zoomAttribute = nil,
         frostAttribute = nil,
-        prismAttribute = nil
+        prismAttribute = nil,
+        strobeAttribute = nil,
+        shutterAttribute = nil,
+        nativeStrobe = nil,
+        strobeMode = "NONE"
     }
 end
 function ____exports.MergeCapabilities(target, source)
+    local strobeMode = target.strobeMode ~= "NONE" and target.strobeMode or source.strobeMode
     return {
         dimmer = target.dimmer or source.dimmer,
         pan = target.pan or source.pan,
@@ -3279,9 +3285,14 @@ function ____exports.MergeCapabilities(target, source)
         prism = target.prism or source.prism,
         frost = target.frost or source.frost,
         strobe = target.strobe or source.strobe,
+        shutter = target.shutter or source.shutter,
         zoomAttribute = target.zoomAttribute ~= nil and target.zoomAttribute or source.zoomAttribute,
         frostAttribute = target.frostAttribute ~= nil and target.frostAttribute or source.frostAttribute,
-        prismAttribute = target.prismAttribute ~= nil and target.prismAttribute or source.prismAttribute
+        prismAttribute = target.prismAttribute ~= nil and target.prismAttribute or source.prismAttribute,
+        strobeAttribute = target.strobeAttribute ~= nil and target.strobeAttribute or source.strobeAttribute,
+        shutterAttribute = target.shutterAttribute ~= nil and target.shutterAttribute or source.shutterAttribute,
+        nativeStrobe = target.nativeStrobe ~= nil and target.nativeStrobe or source.nativeStrobe,
+        strobeMode = strobeMode
     }
 end
 return ____exports
@@ -3289,11 +3300,16 @@ return ____exports
 ["ABE_Showfile.Fixtures.Capabilities"] = function(...) 
 local ____lualib = require("lualib_bundle")
 local __TS__StringTrim = ____lualib.__TS__StringTrim
-local __TS__ArrayIsArray = ____lualib.__TS__ArrayIsArray
+local __TS__StringCharCodeAt = ____lualib.__TS__StringCharCodeAt
+local __TS__StringSubstring = ____lualib.__TS__StringSubstring
+local __TS__StringSplit = ____lualib.__TS__StringSplit
 local ____exports = {}
+local ContainsAttribute, IsZoomAttribute, IsNativeStrobeAttribute
 local ____Types = require("ABE_Showfile.Fixtures.Types")
 local CreateEmptyCapabilities = ____Types.CreateEmptyCapabilities
-local function ContainsAttribute(source, tokens)
+local ____Patch = require("ABE_Showfile.Fixtures.Patch")
+local GetObjectChildren = ____Patch.GetObjectChildren
+function ContainsAttribute(source, tokens)
     local lower = string.lower(source)
     do
         local i = 0
@@ -3305,6 +3321,49 @@ local function ContainsAttribute(source, tokens)
         end
     end
     return false
+end
+function IsZoomAttribute(name)
+    local normalized = string.lower(__TS__StringTrim(name))
+    if normalized == "zoom" then
+        return true
+    end
+    if (string.find(normalized, "zoom", nil, true) or 0) - 1 ~= 0 then
+        return false
+    end
+    do
+        local i = 4
+        while i < #normalized do
+            local code = __TS__StringCharCodeAt(normalized, i)
+            if code < 48 or code > 57 then
+                return false
+            end
+            i = i + 1
+        end
+    end
+    return #normalized > 4
+end
+function IsNativeStrobeAttribute(name)
+    local normalized = string.lower(__TS__StringTrim(name))
+    if normalized == "strobe" then
+        return true
+    end
+    if (string.find(normalized, "strobe", nil, true) or 0) - 1 ~= 0 then
+        return false
+    end
+    if (string.find(normalized, "duration", nil, true) or 0) - 1 >= 0 or (string.find(normalized, "speed", nil, true) or 0) - 1 >= 0 or (string.find(normalized, "rate", nil, true) or 0) - 1 >= 0 or (string.find(normalized, "phase", nil, true) or 0) - 1 >= 0 then
+        return false
+    end
+    do
+        local i = 6
+        while i < #normalized do
+            local code = __TS__StringCharCodeAt(normalized, i)
+            if code < 48 or code > 57 then
+                return false
+            end
+            i = i + 1
+        end
+    end
+    return #normalized > 6
 end
 function ____exports.ApplyAttributeName(caps, name)
     if ContainsAttribute(name, {"dimmer"}) then
@@ -3323,7 +3382,7 @@ function ____exports.ApplyAttributeName(caps, name)
         caps.color = true
         return
     end
-    if ContainsAttribute(name, {"zoom"}) then
+    if IsZoomAttribute(name) then
         caps.zoom = true
         if caps.zoomAttribute == nil then
             caps.zoomAttribute = name
@@ -3356,10 +3415,324 @@ function ____exports.ApplyAttributeName(caps, name)
         end
         return
     end
-    if ContainsAttribute(name, {"shutter", "strobe", "stro"}) then
+    if IsNativeStrobeAttribute(name) then
         caps.strobe = true
+        if caps.strobeAttribute == nil then
+            caps.strobeAttribute = name
+        end
         return
     end
+    if ContainsAttribute(name, {"shutter"}) then
+        caps.shutter = true
+        if caps.shutterAttribute == nil then
+            caps.shutterAttribute = name
+        end
+        return
+    end
+end
+local function NormalizeFeatureGroup(value)
+    local normalized = string.lower(__TS__StringTrim(value))
+    if normalized == "dimmer" then
+        return "DIMMER"
+    end
+    if normalized == "position" then
+        return "POSITION"
+    end
+    if normalized == "gobo" then
+        return "GOBO"
+    end
+    if normalized == "color" or normalized == "colour" then
+        return "COLOR"
+    end
+    if normalized == "beam" then
+        return "BEAM"
+    end
+    if normalized == "focus" then
+        return "FOCUS"
+    end
+    if normalized == "control" then
+        return "CONTROL"
+    end
+    local groups = {
+        {token = "dimmer", group = "DIMMER"},
+        {token = "position", group = "POSITION"},
+        {token = "gobo", group = "GOBO"},
+        {token = "color", group = "COLOR"},
+        {token = "colour", group = "COLOR"},
+        {token = "beam", group = "BEAM"},
+        {token = "focus", group = "FOCUS"},
+        {token = "control", group = "CONTROL"}
+    }
+    do
+        local i = 0
+        while i < #groups do
+            if (string.find(normalized, groups[i + 1].token, nil, true) or 0) - 1 >= 0 then
+                return groups[i + 1].group
+            end
+            i = i + 1
+        end
+    end
+    return ""
+end
+local function ReadObjectName(value)
+    if value == nil or value == nil then
+        return ""
+    end
+    if type(value) == "string" then
+        return __TS__StringTrim(value)
+    end
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local name = value.name
+            if type(name) == "string" and #__TS__StringTrim(name) > 0 then
+                return true, __TS__StringTrim(name)
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local name = value.Get(value, "NAME")
+            if type(name) == "string" and #__TS__StringTrim(name) > 0 then
+                return true, __TS__StringTrim(name)
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return ""
+end
+local function ReadFeatureGroupValue(valueHandle, property)
+    if valueHandle == nil or valueHandle == nil then
+        return ""
+    end
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local value = valueHandle[property]
+            local name = ReadObjectName(value)
+            if #name > 0 then
+                return true, name
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local value = valueHandle.Get(valueHandle, property)
+            local name = ReadObjectName(value)
+            if #name > 0 then
+                return true, name
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return ""
+end
+local function ReadParentHandle(handle)
+    if handle == nil or handle == nil then
+        return nil
+    end
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local parent = handle.Parent(handle)
+            if parent ~= nil and parent ~= nil then
+                return true, parent
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return nil
+end
+local function ResolveFeatureGroupFromAttributeHierarchy(attributeHandle)
+    if attributeHandle == nil or attributeHandle == nil then
+        return ""
+    end
+    local feature = nil
+    do
+        local function ____catch(err)
+            feature = nil
+        end
+        local ____try, ____hasReturned = pcall(function()
+            feature = attributeHandle.Feature
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    if feature == nil or feature == nil then
+        do
+            local function ____catch(err)
+                feature = nil
+            end
+            local ____try, ____hasReturned = pcall(function()
+                feature = attributeHandle.Get(attributeHandle, "Feature")
+            end)
+            if not ____try then
+                ____catch(____hasReturned)
+            end
+        end
+    end
+    if feature == nil or feature == nil then
+        return ""
+    end
+    local textGroup = NormalizeFeatureGroup(ReadObjectName(feature))
+    if textGroup ~= "" then
+        return textGroup
+    end
+    local featureGroup = ReadParentHandle(feature)
+    if featureGroup ~= nil and featureGroup ~= nil then
+        local parentGroup = NormalizeFeatureGroup(ReadObjectName(featureGroup))
+        if parentGroup ~= "" then
+            return parentGroup
+        end
+    end
+    return ""
+end
+local function ResolveFeatureGroupFromHandle(handle)
+    if handle == nil or handle == nil then
+        return ""
+    end
+    local hierarchyGroup = ResolveFeatureGroupFromAttributeHierarchy(handle)
+    if hierarchyGroup ~= "" then
+        return hierarchyGroup
+    end
+    local groupProperties = {
+        "FEATUREGROUP",
+        "FeatureGroup",
+        "featureGroup",
+        "FEATURE_GROUP",
+        "feature_group"
+    }
+    do
+        local i = 0
+        while i < #groupProperties do
+            local group = NormalizeFeatureGroup(ReadFeatureGroupValue(handle, groupProperties[i + 1]))
+            if group ~= "" then
+                return group
+            end
+            i = i + 1
+        end
+    end
+    local featureProperties = {"FEATURE", "Feature", "feature"}
+    do
+        local i = 0
+        while i < #featureProperties do
+            do
+                local feature = nil
+                do
+                    local function ____catch(err)
+                        feature = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        feature = handle[featureProperties[i + 1]]
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                if feature == nil or feature == nil then
+                    do
+                        local function ____catch(err)
+                            feature = nil
+                        end
+                        local ____try, ____hasReturned = pcall(function()
+                            feature = handle.Get(handle, featureProperties[i + 1])
+                        end)
+                        if not ____try then
+                            ____catch(____hasReturned)
+                        end
+                    end
+                end
+                if feature == nil or feature == nil then
+                    goto __continue65
+                end
+                local featureTextGroup = NormalizeFeatureGroup(ReadObjectName(feature))
+                if featureTextGroup ~= "" then
+                    return featureTextGroup
+                end
+                local featureGroup = ReadParentHandle(feature)
+                local parentGroup = NormalizeFeatureGroup(ReadObjectName(featureGroup))
+                if parentGroup ~= "" then
+                    return parentGroup
+                end
+                do
+                    local p = 0
+                    while p < #groupProperties do
+                        local group = NormalizeFeatureGroup(ReadFeatureGroupValue(feature, groupProperties[p + 1]))
+                        if group ~= "" then
+                            return group
+                        end
+                        p = p + 1
+                    end
+                end
+            end
+            ::__continue65::
+            i = i + 1
+        end
+    end
+    return ""
+end
+local function ResolveFeatureGroup(channelHandle, attributeHandle)
+    local fromAttribute = ResolveFeatureGroupFromAttributeHierarchy(attributeHandle)
+    if fromAttribute ~= "" then
+        return fromAttribute
+    end
+    local fromChannel = ResolveFeatureGroupFromHandle(channelHandle)
+    if fromChannel ~= "" then
+        return fromChannel
+    end
+    local fromAttributeProperties = ResolveFeatureGroupFromHandle(attributeHandle)
+    if fromAttributeProperties ~= "" then
+        return fromAttributeProperties
+    end
+    if channelHandle ~= nil and channelHandle ~= nil then
+        local attributeProperties = {"ATTRIBUTE", "Attribute", "attribute"}
+        do
+            local i = 0
+            while i < #attributeProperties do
+                local attribute = nil
+                do
+                    local function ____catch(err)
+                        attribute = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        attribute = channelHandle[attributeProperties[i + 1]]
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                if attribute == nil or attribute == nil then
+                    do
+                        local function ____catch(err)
+                            attribute = nil
+                        end
+                        local ____try, ____hasReturned = pcall(function()
+                            attribute = channelHandle.Get(channelHandle, attributeProperties[i + 1])
+                        end)
+                        if not ____try then
+                            ____catch(____hasReturned)
+                        end
+                    end
+                end
+                local group = ResolveFeatureGroupFromAttributeHierarchy(attribute)
+                if group ~= "" then
+                    return group
+                end
+                i = i + 1
+            end
+        end
+    end
+    return ""
 end
 local function GetUIChannelAttributeName(channel)
     if channel == nil then
@@ -3393,43 +3766,1844 @@ local function GetUIChannelAttributeName(channel)
     end
     return nil
 end
-local function DetectFromChannels(channels, caps)
-    local checked = 0
+local function GetUIChannelIndex(channel)
     do
-        local i = 0
-        while i < #channels do
-            do
-                local name = GetUIChannelAttributeName(channels[i + 1])
-                if name == nil then
-                    goto __continue30
-                end
-                checked = checked + 1
-                ____exports.ApplyAttributeName(caps, name)
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local index = channel.INDEX
+            if type(index) == "number" then
+                return true, index
             end
-            ::__continue30::
-            i = i + 1
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
         end
     end
-    return checked
+    return nil
 end
-function ____exports.DetectCapabilities(fixture)
-    local caps = CreateEmptyCapabilities()
-    if fixture == nil then
-        return {caps = caps, channels = 0}
+local function ReadChannelSetName(handle, index)
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local name = handle.name
+            if type(name) == "string" and #__TS__StringTrim(name) > 0 then
+                return true, __TS__StringTrim(name)
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
     end
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local name = handle.Get(handle, "NAME")
+            if name ~= nil and name ~= nil and #__TS__StringTrim(tostring(name)) > 0 then
+                return true, __TS__StringTrim(tostring(name))
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return "#" .. tostring(index)
+end
+function ____exports.ResolveChannelSetsForUIChannel(uiChannelIndex)
+    local mainAttributeName = ""
+    do
+        pcall(function()
+            local attribute = GetAttributeByUIChannel(uiChannelIndex)
+            if attribute ~= nil and attribute ~= nil then
+                do
+                    pcall(function()
+                        if type(attribute.name) == "string" and #__TS__StringTrim(attribute.name) > 0 then
+                            mainAttributeName = __TS__StringTrim(attribute.name)
+                        end
+                    end)
+                end
+                if #mainAttributeName == 0 then
+                    do
+                        pcall(function()
+                            local name = attribute.Get(attribute, "NAME")
+                            if name ~= nil and name ~= nil then
+                                mainAttributeName = __TS__StringTrim(tostring(name))
+                            end
+                        end)
+                    end
+                end
+            end
+        end)
+    end
+    if #mainAttributeName == 0 then
+        return {}
+    end
+    local attributeIndex = nil
+    do
+        local function ____catch(err)
+            attributeIndex = nil
+        end
+        local ____try, ____hasReturned = pcall(function()
+            attributeIndex = GetAttributeIndex(mainAttributeName)
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    if attributeIndex == nil or attributeIndex == nil then
+        return {}
+    end
+    local channelFunction = nil
+    do
+        local function ____catch(err)
+            channelFunction = nil
+        end
+        local ____try, ____hasReturned = pcall(function()
+            channelFunction = GetChannelFunction(uiChannelIndex, attributeIndex)
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    if channelFunction == nil or channelFunction == nil then
+        return {}
+    end
+    local children = {}
+    do
+        local function ____catch(err)
+            children = {}
+        end
+        local ____try, ____hasReturned = pcall(function()
+            children = GetObjectChildren(channelFunction)
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    local functionHandles = {channelFunction}
+    local parent = ReadParentHandle(channelFunction)
+    if parent ~= nil and parent ~= nil then
+        local siblings = GetObjectChildren(parent)
+        local prefix = string.lower(__TS__StringTrim(mainAttributeName)) .. " "
+        do
+            local s = 0
+            while s < #siblings do
+                do
+                    local sibling = siblings[s + 1]
+                    if sibling == nil or sibling == nil or sibling == channelFunction then
+                        goto __continue124
+                    end
+                    local siblingName = string.lower(ReadObjectName(sibling))
+                    if (string.find(siblingName, prefix, nil, true) or 0) - 1 ~= 0 then
+                        goto __continue124
+                    end
+                    local suffix = __TS__StringTrim(__TS__StringSubstring(siblingName, #prefix))
+                    local numericSuffix = true
+                    if #suffix == 0 then
+                        numericSuffix = false
+                    end
+                    do
+                        local q = 0
+                        while q < #suffix do
+                            local code = __TS__StringCharCodeAt(suffix, q)
+                            if code < 48 or code > 57 then
+                                numericSuffix = false
+                                break
+                            end
+                            q = q + 1
+                        end
+                    end
+                    if numericSuffix then
+                        functionHandles[#functionHandles + 1] = sibling
+                    end
+                end
+                ::__continue124::
+                s = s + 1
+            end
+        end
+    end
+    local result = {}
+    do
+        local f = 0
+        while f < #functionHandles do
+            local functionChildren = f == 0 and children or GetObjectChildren(functionHandles[f + 1])
+            do
+                local i = 0
+                while i < #functionChildren do
+                    do
+                        local child = functionChildren[i + 1]
+                        if child == nil or child == nil then
+                            goto __continue135
+                        end
+                        local name = ReadChannelSetName(child, i + 1)
+                        if string.lower(__TS__StringTrim(name)) == "no feature" then
+                            goto __continue135
+                        end
+                        local exists = false
+                        do
+                            local r = 0
+                            while r < #result do
+                                if string.lower(__TS__StringTrim(result[r + 1].name)) == string.lower(__TS__StringTrim(name)) then
+                                    exists = true
+                                    break
+                                end
+                                r = r + 1
+                            end
+                        end
+                        if not exists then
+                            result[#result + 1] = {index = #result + 1, name = name}
+                        end
+                    end
+                    ::__continue135::
+                    i = i + 1
+                end
+            end
+            f = f + 1
+        end
+    end
+    return result
+end
+local function ReadUIChannels(fixture)
     local channels = {}
     do
         pcall(function()
             local returned = GetUIChannels(fixture, true)
-            if __TS__ArrayIsArray(returned) then
+            if returned ~= nil and returned ~= nil then
                 channels = returned
             end
         end)
     end
+    if #channels > 0 then
+        return channels
+    end
+    local fixtureNumber = nil
+    do
+        pcall(function()
+            local rawNo = fixture.no
+            if type(rawNo) == "number" then
+                fixtureNumber = rawNo
+            end
+        end)
+    end
+    if fixtureNumber ~= nil then
+        do
+            pcall(function()
+                local subfixture = GetSubfixture(fixtureNumber)
+                if subfixture ~= nil and subfixture ~= nil then
+                    local returned = GetUIChannels(subfixture, true)
+                    if returned ~= nil and returned ~= nil then
+                        channels = returned
+                    end
+                end
+            end)
+        end
+    end
+    if #channels > 0 then
+        return channels
+    end
+    local function FindChannels(parent, depth)
+        if depth > 4 or parent == nil or parent == nil then
+            return {}
+        end
+        local children = GetObjectChildren(parent)
+        do
+            local i = 0
+            while i < #children do
+                local child = children[i + 1]
+                do
+                    local ____try, ____hasReturned, ____returnValue = pcall(function()
+                        local returned = GetUIChannels(child, true)
+                        if returned ~= nil and returned ~= nil and #returned > 0 then
+                            return true, returned
+                        end
+                    end)
+                    if ____try and ____hasReturned then
+                        return ____returnValue
+                    end
+                end
+                local nested = FindChannels(child, depth + 1)
+                if #nested > 0 then
+                    return nested
+                end
+                i = i + 1
+            end
+        end
+        return {}
+    end
+    return FindChannels(fixture, 0)
+end
+local function DumpObjectChildren(label, handle, depth)
+    local children = GetObjectChildren(handle)
+    Echo((("[ABE] " .. label) .. " CHILDREN=") .. tostring(#children))
+    do
+        local i = 0
+        while i < #children do
+            local child = children[i + 1]
+            local name = ReadObjectName(child)
+            if #name == 0 then
+                name = "<NO NAME>"
+            end
+            local noText = ""
+            do
+                pcall(function()
+                    local no = child.no
+                    if type(no) == "number" then
+                        noText = " NO=" .. tostring(no)
+                    end
+                end)
+            end
+            local indexText = ""
+            do
+                pcall(function()
+                    local index = child.INDEX
+                    if type(index) == "number" then
+                        indexText = " INDEX=" .. tostring(index)
+                    end
+                end)
+            end
+            Echo((((((("[ABE] " .. label) .. " #") .. tostring(i + 1)) .. " NAME=") .. name) .. noText) .. indexText)
+            if depth > 0 then
+                DumpObjectChildren(
+                    (label .. ".") .. tostring(i + 1),
+                    child,
+                    depth - 1
+                )
+            end
+            i = i + 1
+        end
+    end
+end
+function ____exports.DebugShutterHierarchy(fixtureHandle, fixtureNumber)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] SHUTTER HIERARCHY DEBUG")
+    Echo("[ABE] FIXTURE=" .. tostring(fixtureNumber))
+    Echo("[ABE] =======================================")
+    if fixtureHandle == nil or fixtureHandle == nil then
+        Echo("[ABE] FAILED TO RECEIVE PATCH FIXTURE HANDLE")
+        Echo("[ABE] =======================================")
+        return
+    end
+    local channels = ReadUIChannels(fixtureHandle)
+    Echo("[ABE] UI CHANNELS=" .. tostring(#channels))
+    do
+        local i = 0
+        while i < #channels do
+            do
+                local channel = channels[i + 1]
+                local name = GetUIChannelAttributeName(channel)
+                local index = GetUIChannelIndex(channel)
+                if name ~= "Shutter1" or index == nil then
+                    goto __continue172
+                end
+                Echo((("[ABE] TARGET UI CHANNEL INDEX=" .. tostring(index)) .. " ATTRIBUTE=") .. name)
+                local attributeHandle = nil
+                local attributeIndex = nil
+                do
+                    local function ____catch(err)
+                        attributeHandle = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        attributeHandle = GetAttributeByUIChannel(index - 1)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                do
+                    local function ____catch(err)
+                        attributeIndex = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        attributeIndex = GetAttributeIndex(name)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                Echo("[ABE] ATTRIBUTE INDEX=" .. tostring(attributeIndex))
+                DumpObjectChildren("ATTRIBUTE", attributeHandle, 1)
+                local channelFunction = nil
+                do
+                    local function ____catch(err)
+                        channelFunction = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        channelFunction = GetChannelFunction(index - 1, attributeIndex)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                if channelFunction == nil or channelFunction == nil then
+                    Echo("[ABE] CHANNEL FUNCTION=nil")
+                else
+                    Echo("[ABE] CHANNEL FUNCTION NAME=" .. ReadObjectName(channelFunction))
+                    DumpObjectChildren("CHANNELFUNCTION", channelFunction, 2)
+                    local parent = ReadParentHandle(channelFunction)
+                    if parent ~= nil and parent ~= nil then
+                        Echo("[ABE] CHANNEL FUNCTION PARENT=" .. ReadObjectName(parent))
+                        DumpObjectChildren("CHANNELFUNCTION.PARENT", parent, 1)
+                    end
+                end
+                return
+            end
+            ::__continue172::
+            i = i + 1
+        end
+    end
+    Echo("[ABE] SHUTTER1 UI CHANNEL NOT FOUND")
+    Echo("[ABE] =======================================")
+end
+local function ClassifyNativeStrobeFunction(name)
+    local normalized = string.lower(__TS__StringTrim(name))
+    if (string.find(normalized, "strobemode", nil, true) or 0) - 1 >= 0 or (string.find(normalized, "strobe mode", nil, true) or 0) - 1 >= 0 then
+        return "MODE"
+    end
+    if (string.find(normalized, "stroberandom", nil, true) or 0) - 1 >= 0 or (string.find(normalized, "random", nil, true) or 0) - 1 >= 0 then
+        return "RANDOM"
+    end
+    if (string.find(normalized, "pulseopen", nil, true) or 0) - 1 >= 0 or (string.find(normalized, "pulse open", nil, true) or 0) - 1 >= 0 then
+        return "PULSE"
+    end
+    if (string.find(normalized, "pulseclose", nil, true) or 0) - 1 >= 0 or (string.find(normalized, "pulse close", nil, true) or 0) - 1 >= 0 then
+        return "PULSE"
+    end
+    if (string.find(normalized, "strobe", nil, true) or 0) - 1 >= 0 then
+        return "STROBE"
+    end
+    return ""
+end
+local function ResolveNativeStrobeCapability(fixture)
+    local channels = ReadUIChannels(fixture)
+    do
+        local i = 0
+        while i < #channels do
+            do
+                local channel = channels[i + 1]
+                local name = GetUIChannelAttributeName(channel)
+                local index = GetUIChannelIndex(channel)
+                if name == nil or index == nil or string.lower(__TS__StringTrim(name)) ~= "shutter1" then
+                    goto __continue191
+                end
+                local attributeIndex = nil
+                do
+                    local function ____catch(err)
+                        attributeIndex = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        attributeIndex = GetAttributeIndex(name)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                if attributeIndex == nil or attributeIndex == nil then
+                    goto __continue191
+                end
+                local channelFunction = nil
+                do
+                    local function ____catch(err)
+                        channelFunction = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        channelFunction = GetChannelFunction(index - 1, attributeIndex)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                if channelFunction == nil or channelFunction == nil then
+                    goto __continue191
+                end
+                local parent = ReadParentHandle(channelFunction)
+                if parent == nil or parent == nil then
+                    goto __continue191
+                end
+                local siblings = GetObjectChildren(parent)
+                local functions = {}
+                do
+                    local s = 0
+                    while s < #siblings do
+                        do
+                            local sibling = siblings[s + 1]
+                            local classification = ClassifyNativeStrobeFunction(ReadObjectName(sibling))
+                            if classification == "" then
+                                goto __continue201
+                            end
+                            local ____type
+                            if classification == "RANDOM" then
+                                ____type = "RANDOM"
+                            elseif classification == "MODE" then
+                                ____type = "MODE"
+                            elseif classification == "PULSE" then
+                                ____type = "PULSE"
+                            else
+                                ____type = "STROBE"
+                            end
+                            local rawSets = GetObjectChildren(sibling)
+                            local channelSets = {}
+                            do
+                                local c = 0
+                                while c < #rawSets do
+                                    do
+                                        local child = rawSets[c + 1]
+                                        local childName = ReadObjectName(child)
+                                        if string.lower(__TS__StringTrim(childName)) == "no feature" then
+                                            goto __continue208
+                                        end
+                                        local duplicate = false
+                                        do
+                                            local d = 0
+                                            while d < #channelSets do
+                                                if string.lower(__TS__StringTrim(channelSets[d + 1].name)) == string.lower(__TS__StringTrim(childName)) then
+                                                    duplicate = true
+                                                    break
+                                                end
+                                                d = d + 1
+                                            end
+                                        end
+                                        if not duplicate and #childName > 0 then
+                                            channelSets[#channelSets + 1] = {index = #channelSets + 1, name = childName}
+                                        end
+                                    end
+                                    ::__continue208::
+                                    c = c + 1
+                                end
+                            end
+                            functions[#functions + 1] = {
+                                type = ____type,
+                                name = ReadObjectName(sibling),
+                                attribute = ReadObjectName(sibling),
+                                channelSets = channelSets
+                            }
+                        end
+                        ::__continue201::
+                        s = s + 1
+                    end
+                end
+                local hasStrobe = false
+                do
+                    local f = 0
+                    while f < #functions do
+                        if functions[f + 1].type == "STROBE" then
+                            hasStrobe = true
+                            break
+                        end
+                        f = f + 1
+                    end
+                end
+                if not hasStrobe then
+                    goto __continue191
+                end
+                return {attribute = name, functions = functions}
+            end
+            ::__continue191::
+            i = i + 1
+        end
+    end
+    return nil
+end
+function ____exports.DebugNativeStrobeDiscovery(fixtureHandle, fixtureNumber)
+    Echo("[ABE] ========================================")
+    Echo("[ABE] NATIVE STROBE DISCOVERY DEBUG")
+    Echo("[ABE] FIXTURE=" .. tostring(fixtureNumber))
+    Echo("[ABE] =======================================")
+    if fixtureHandle == nil or fixtureHandle == nil then
+        Echo("[ABE] FAILED TO RECEIVE PATCH FIXTURE HANDLE")
+        Echo("[ABE] =======================================")
+        return
+    end
+    local channels = ReadUIChannels(fixtureHandle)
+    Echo("[ABE] UI CHANNELS=" .. tostring(#channels))
+    local found = false
+    do
+        local i = 0
+        while i < #channels do
+            do
+                local channel = channels[i + 1]
+                local name = GetUIChannelAttributeName(channel)
+                local index = GetUIChannelIndex(channel)
+                Echo((((("[ABE] UI #" .. tostring(i + 1)) .. " ATTRIBUTE=") .. tostring(name)) .. " INDEX=") .. tostring(index))
+                if name == nil or index == nil then
+                    goto __continue221
+                end
+                if string.lower(__TS__StringTrim(name)) ~= "shutter1" then
+                    goto __continue221
+                end
+                found = true
+                Echo((("[ABE] SHUTTER ATTRIBUTE=" .. name) .. " UI CHANNEL=") .. tostring(index))
+                local attributeIndex = nil
+                do
+                    local function ____catch(err)
+                        attributeIndex = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        attributeIndex = GetAttributeIndex(name)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                local channelFunction = nil
+                do
+                    local function ____catch(err)
+                        channelFunction = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        channelFunction = GetChannelFunction(index - 1, attributeIndex)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                if channelFunction == nil or channelFunction == nil then
+                    Echo("[ABE] CHANNEL FUNCTION=nil")
+                    break
+                end
+                local parent = ReadParentHandle(channelFunction)
+                if parent == nil or parent == nil then
+                    Echo("[ABE] CHANNEL FUNCTION PARENT=nil")
+                    break
+                end
+                local siblings = GetObjectChildren(parent)
+                Echo("[ABE] NATIVE STROBE FUNCTION CANDIDATES=" .. tostring(#siblings))
+                do
+                    local s = 0
+                    while s < #siblings do
+                        do
+                            local sibling = siblings[s + 1]
+                            local siblingName = ReadObjectName(sibling)
+                            local classification = ClassifyNativeStrobeFunction(siblingName)
+                            if classification == "" then
+                                goto __continue231
+                            end
+                            Echo((((("[ABE] CANDIDATE #" .. tostring(s + 1)) .. " CLASS=") .. classification) .. " NAME=") .. siblingName)
+                            local childSets = GetObjectChildren(sibling)
+                            do
+                                local c = 0
+                                while c < #childSets do
+                                    local childName = ReadObjectName(childSets[c + 1])
+                                    Echo((("[ABE]   CHANNELSET #" .. tostring(c + 1)) .. " NAME=") .. (#childName > 0 and childName or "<NO NAME>"))
+                                    c = c + 1
+                                end
+                            end
+                        end
+                        ::__continue231::
+                        s = s + 1
+                    end
+                end
+                break
+            end
+            ::__continue221::
+            i = i + 1
+        end
+    end
+    if not found then
+        Echo("[ABE] Shutter1 UI CHANNEL NOT FOUND")
+    end
+    Echo("[ABE] ========================================")
+end
+function ____exports.DebugShutterChannels(fixtureHandle, fixtureNumber)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] SHUTTER CHANNEL DISCOVERY DEBUG")
+    Echo("[ABE] FIXTURE=" .. tostring(fixtureNumber))
+    if fixtureHandle == nil or fixtureHandle == nil then
+        Echo("[ABE] FAILED TO RECEIVE PATCH FIXTURE HANDLE")
+        Echo("[ABE] =======================================")
+        return
+    end
+    Echo("[ABE] PATCH FIXTURE HANDLE RECEIVED")
+    local channels = ReadUIChannels(fixtureHandle)
+    Echo("[ABE] UI CHANNELS=" .. tostring(#channels))
+    do
+        local i = 0
+        while i < #channels do
+            do
+                local channel = channels[i + 1]
+                local name = GetUIChannelAttributeName(channel)
+                local index = GetUIChannelIndex(channel)
+                if name == nil then
+                    goto __continue239
+                end
+                local channelSets = index ~= nil and ____exports.ResolveChannelSetsForUIChannel(index - 1) or ({})
+                Echo((((((("[ABE] CHANNEL #" .. tostring(i + 1)) .. " INDEX=") .. tostring(index)) .. " ATTRIBUTE=") .. name) .. " SETS=") .. tostring(#channelSets))
+                do
+                    local s = 0
+                    while s < #channelSets do
+                        Echo((((("[ABE]   SET #" .. tostring(s + 1)) .. " INDEX=") .. tostring(channelSets[s + 1].index)) .. " NAME=") .. channelSets[s + 1].name)
+                        s = s + 1
+                    end
+                end
+            end
+            ::__continue239::
+            i = i + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+end
+local function DetectFromChannels(channels, caps)
+    local checked = 0
+    local attributes = {}
+    do
+        local i = 0
+        while i < #channels do
+            do
+                local channel = channels[i + 1]
+                local name = GetUIChannelAttributeName(channel)
+                if name == nil then
+                    goto __continue245
+                end
+                checked = checked + 1
+                local uiChannelIndex = GetUIChannelIndex(channel)
+                local attributeHandle = nil
+                if uiChannelIndex ~= nil then
+                    do
+                        local function ____catch(err)
+                            attributeHandle = nil
+                        end
+                        local ____try, ____hasReturned = pcall(function()
+                            attributeHandle = GetAttributeByUIChannel(uiChannelIndex - 1)
+                        end)
+                        if not ____try then
+                            ____catch(____hasReturned)
+                        end
+                    end
+                end
+                local featureGroup = ResolveFeatureGroup(channel, attributeHandle)
+                local channelSets = uiChannelIndex ~= nil and ____exports.ResolveChannelSetsForUIChannel(uiChannelIndex - 1) or ({})
+                local exists = false
+                do
+                    local a = 0
+                    while a < #attributes do
+                        if attributes[a + 1].name == name and attributes[a + 1].uiChannelIndex == uiChannelIndex then
+                            exists = true
+                            if #attributes[a + 1].channelSets == 0 and #channelSets > 0 then
+                                attributes[a + 1].channelSets = channelSets
+                            end
+                            break
+                        end
+                        a = a + 1
+                    end
+                end
+                if not exists then
+                    attributes[#attributes + 1] = {name = name, featureGroup = featureGroup, uiChannelIndex = uiChannelIndex, channelSets = channelSets}
+                end
+                ____exports.ApplyAttributeName(caps, name)
+            end
+            ::__continue245::
+            i = i + 1
+        end
+    end
+    return {checked = checked, attributes = attributes}
+end
+function ____exports.FinalizeStrobeCapability(caps)
+    if caps.strobe then
+        caps.strobeMode = "NATIVE"
+    elseif caps.shutter then
+        caps.strobeMode = "SHUTTER"
+    elseif caps.dimmer then
+        caps.strobeMode = "DIMMER"
+    else
+        caps.strobeMode = "NONE"
+    end
+end
+function ____exports.CollectFixtureHierarchyAttributes(fixture)
+    local result = {}
+    local function Collect(handle, path, depth)
+        if handle == nil or handle == nil or depth > 8 then
+            return
+        end
+        local sourceName = ReadObjectName(handle)
+        if #sourceName == 0 then
+            sourceName = depth == 0 and "<ROOT>" or "<OBJECT>"
+        end
+        local sourceNumber = nil
+        do
+            pcall(function()
+                local no = handle.no
+                if type(no) == "number" then
+                    sourceNumber = no
+                end
+            end)
+        end
+        local channels = {}
+        do
+            pcall(function()
+                local returned = GetUIChannels(handle, true)
+                if returned ~= nil and returned ~= nil then
+                    channels = returned
+                end
+            end)
+        end
+        do
+            local i = 0
+            while i < #channels do
+                do
+                    local channel = channels[i + 1]
+                    local name = GetUIChannelAttributeName(channel)
+                    local uiChannelIndex = GetUIChannelIndex(channel)
+                    if name == nil then
+                        goto __continue287
+                    end
+                    local attributeHandle = nil
+                    if uiChannelIndex ~= nil then
+                        do
+                            local function ____catch(err)
+                                attributeHandle = nil
+                            end
+                            local ____try, ____hasReturned = pcall(function()
+                                attributeHandle = GetAttributeByUIChannel(uiChannelIndex - 1)
+                            end)
+                            if not ____try then
+                                ____catch(____hasReturned)
+                            end
+                        end
+                    end
+                    local featureGroup = ResolveFeatureGroup(channel, attributeHandle)
+                    local channelSets = uiChannelIndex ~= nil and ____exports.ResolveChannelSetsForUIChannel(uiChannelIndex - 1) or ({})
+                    local channelFunctions = {}
+                    if uiChannelIndex ~= nil then
+                        local attributeIndex = nil
+                        local channelFunction = nil
+                        do
+                            local function ____catch(err)
+                                attributeIndex = nil
+                            end
+                            local ____try, ____hasReturned = pcall(function()
+                                attributeIndex = GetAttributeIndex(name)
+                            end)
+                            if not ____try then
+                                ____catch(____hasReturned)
+                            end
+                        end
+                        do
+                            local function ____catch(err)
+                                channelFunction = nil
+                            end
+                            local ____try, ____hasReturned = pcall(function()
+                                channelFunction = GetChannelFunction(uiChannelIndex - 1, attributeIndex)
+                            end)
+                            if not ____try then
+                                ____catch(____hasReturned)
+                            end
+                        end
+                        if channelFunction ~= nil and channelFunction ~= nil then
+                            local parent = ReadParentHandle(channelFunction)
+                            local handles = {channelFunction}
+                            if parent ~= nil and parent ~= nil then
+                                local siblings = GetObjectChildren(parent)
+                                do
+                                    local s = 0
+                                    while s < #siblings do
+                                        do
+                                            local sibling = siblings[s + 1]
+                                            if sibling == channelFunction then
+                                                goto __continue300
+                                            end
+                                            local siblingName = ReadObjectName(sibling)
+                                            if #siblingName > 0 and (string.find(
+                                                string.lower(siblingName),
+                                                string.lower(name) .. " ",
+                                                nil,
+                                                true
+                                            ) or 0) - 1 == 0 then
+                                                handles[#handles + 1] = sibling
+                                            end
+                                        end
+                                        ::__continue300::
+                                        s = s + 1
+                                    end
+                                end
+                            end
+                            do
+                                local h = 0
+                                while h < #handles do
+                                    do
+                                        local functionName = ReadObjectName(handles[h + 1])
+                                        if #functionName == 0 then
+                                            goto __continue304
+                                        end
+                                        local rawSets = GetObjectChildren(handles[h + 1])
+                                        local sets = {}
+                                        do
+                                            local s = 0
+                                            while s < #rawSets do
+                                                do
+                                                    local setName = ReadObjectName(rawSets[s + 1])
+                                                    if #setName == 0 or string.lower(setName) == "no feature" then
+                                                        goto __continue307
+                                                    end
+                                                    local duplicate = false
+                                                    do
+                                                        local d = 0
+                                                        while d < #sets do
+                                                            if string.lower(sets[d + 1].name) == string.lower(setName) then
+                                                                duplicate = true
+                                                                break
+                                                            end
+                                                            d = d + 1
+                                                        end
+                                                    end
+                                                    if not duplicate then
+                                                        sets[#sets + 1] = {index = #sets + 1, name = setName}
+                                                    end
+                                                end
+                                                ::__continue307::
+                                                s = s + 1
+                                            end
+                                        end
+                                        channelFunctions[#channelFunctions + 1] = {name = functionName, channelSets = sets}
+                                    end
+                                    ::__continue304::
+                                    h = h + 1
+                                end
+                            end
+                        end
+                    end
+                    local exists = false
+                    do
+                        local a = 0
+                        while a < #result do
+                            local item = result[a + 1]
+                            if item.name == name and item.uiChannelIndex == uiChannelIndex and item.sourcePath == path then
+                                exists = true
+                                if #item.channelSets == 0 and #channelSets > 0 then
+                                    item.channelSets = channelSets
+                                end
+                                if (not item.channelFunctions or #item.channelFunctions == 0) and #channelFunctions > 0 then
+                                    item.channelFunctions = channelFunctions
+                                end
+                                break
+                            end
+                            a = a + 1
+                        end
+                    end
+                    if not exists then
+                        result[#result + 1] = {
+                            name = name,
+                            featureGroup = featureGroup,
+                            uiChannelIndex = uiChannelIndex,
+                            channelSets = channelSets,
+                            channelFunctions = channelFunctions,
+                            sourceName = sourceName,
+                            sourcePath = path,
+                            sourceNumber = sourceNumber,
+                            sourceDepth = depth
+                        }
+                    end
+                end
+                ::__continue287::
+                i = i + 1
+            end
+        end
+        local children = GetObjectChildren(handle)
+        do
+            local i = 0
+            while i < #children do
+                local child = children[i + 1]
+                local childName = ReadObjectName(child)
+                if #childName == 0 then
+                    childName = "OBJECT_" .. tostring(i + 1)
+                end
+                Collect(child, (path .. " > ") .. childName, depth + 1)
+                i = i + 1
+            end
+        end
+    end
+    Collect(
+        fixture,
+        #ReadObjectName(fixture) > 0 and ReadObjectName(fixture) or "<ROOT>",
+        0
+    )
+    return result
+end
+local function ClassifySemanticRoles(attribute)
+    local roles = {}
+    local name = string.lower(__TS__StringTrim(attribute.name))
+    local functions = attribute.channelFunctions or ({})
+    local functionText = ""
+    do
+        local i = 0
+        while i < #functions do
+            if #functionText > 0 then
+                functionText = functionText .. " "
+            end
+            functionText = functionText .. string.lower(functions[i + 1].name)
+            do
+                local s = 0
+                while s < #functions[i + 1].channelSets do
+                    functionText = functionText .. " " .. string.lower(functions[i + 1].channelSets[s + 1].name)
+                    s = s + 1
+                end
+            end
+            i = i + 1
+        end
+    end
+    local haystack = (name .. " ") .. functionText
+    if attribute.featureGroup == "DIMMER" or (string.find(name, "dimmer", nil, true) or 0) - 1 >= 0 then
+        roles[#roles + 1] = "DIMMER"
+    end
+    if attribute.featureGroup == "POSITION" or (string.find(name, "pan", nil, true) or 0) - 1 == 0 or (string.find(name, "tilt", nil, true) or 0) - 1 == 0 then
+        roles[#roles + 1] = "POSITION"
+    end
+    if attribute.featureGroup == "COLOR" or (string.find(name, "color", nil, true) or 0) - 1 >= 0 or (string.find(name, "colour", nil, true) or 0) - 1 >= 0 then
+        roles[#roles + 1] = "COLOR"
+    end
+    if (string.find(name, "colorrgb_", nil, true) or 0) - 1 == 0 or (string.find(name, "rgb", nil, true) or 0) - 1 >= 0 then
+        roles[#roles + 1] = "COLOR_RGB"
+    end
+    if attribute.featureGroup == "GOBO" or (string.find(name, "gobo", nil, true) or 0) - 1 >= 0 then
+        roles[#roles + 1] = "GOBO"
+    end
+    if ((string.find(name, "zoom", nil, true) or 0) - 1 >= 0 or (string.find(name, "prism", nil, true) or 0) - 1 >= 0 or (string.find(name, "iris", nil, true) or 0) - 1 >= 0 or (string.find(name, "gobo", nil, true) or 0) - 1 >= 0 or (string.find(name, "beam", nil, true) or 0) - 1 >= 0) and (string.find(name, "strobe", nil, true) or 0) - 1 < 0 and (string.find(name, "shutter", nil, true) or 0) - 1 < 0 and (string.find(name, "flash", nil, true) or 0) - 1 < 0 and (string.find(name, "pulse", nil, true) or 0) - 1 < 0 and (string.find(name, "random", nil, true) or 0) - 1 < 0 and (string.find(name, "effect", nil, true) or 0) - 1 < 0 and (string.find(name, "rate", nil, true) or 0) - 1 < 0 and (string.find(name, "speed", nil, true) or 0) - 1 < 0 and (string.find(name, "fade", nil, true) or 0) - 1 < 0 and (string.find(name, "duration", nil, true) or 0) - 1 < 0 and (string.find(name, "mode", nil, true) or 0) - 1 < 0 and (string.find(name, "frost", nil, true) or 0) - 1 < 0 then
+        roles[#roles + 1] = "BEAM"
+    end
+    if attribute.featureGroup == "FOCUS" or (string.find(name, "focus", nil, true) or 0) - 1 >= 0 then
+        roles[#roles + 1] = "FOCUS"
+    end
+    if (string.find(name, "frost", nil, true) or 0) - 1 >= 0 or (string.find(haystack, "frost", nil, true) or 0) - 1 >= 0 then
+        roles[#roles + 1] = "FROST"
+    end
+    if (string.find(name, "strobe", nil, true) or 0) - 1 >= 0 or (string.find(name, "shutter", nil, true) or 0) - 1 >= 0 or (string.find(name, "flash", nil, true) or 0) - 1 >= 0 or (string.find(name, "pulse", nil, true) or 0) - 1 >= 0 or (string.find(name, "random", nil, true) or 0) - 1 >= 0 or (string.find(haystack, "strobe", nil, true) or 0) - 1 >= 0 or (string.find(haystack, "flash", nil, true) or 0) - 1 >= 0 then
+        roles[#roles + 1] = "STROBE"
+    end
+    if (string.find(name, "effect", nil, true) or 0) - 1 >= 0 or (string.find(name, "fx", nil, true) or 0) - 1 >= 0 or (string.find(name, "ramp", nil, true) or 0) - 1 >= 0 or (string.find(name, "animation", nil, true) or 0) - 1 >= 0 then
+        roles[#roles + 1] = "EFFECT"
+    end
+    if attribute.featureGroup == "CONTROL" or (string.find(name, "control", nil, true) or 0) - 1 >= 0 then
+        roles[#roles + 1] = "CONTROL"
+    end
+    if #roles == 0 then
+        roles[#roles + 1] = "OTHER"
+    end
+    return roles
+end
+local function ClassifyCapabilitySource(name, depth, childCount)
+    local normalized = string.lower(__TS__StringTrim(name))
+    if depth == 0 then
+        return "ROOT"
+    end
+    if (string.find(normalized, "instance", nil, true) or 0) - 1 >= 0 then
+        return "INSTANCE"
+    end
+    if (string.find(normalized, "pixel", nil, true) or 0) - 1 >= 0 and (string.find(normalized, "group", nil, true) or 0) - 1 >= 0 then
+        return "PIXEL_GROUP"
+    end
+    if (string.find(normalized, "pixel_group", nil, true) or 0) - 1 >= 0 or (string.find(normalized, "pixel group", nil, true) or 0) - 1 >= 0 then
+        return "PIXEL_GROUP"
+    end
+    if depth == 1 then
+        return "MODULE"
+    end
+    return "OTHER"
+end
+function ____exports.ResolveSemanticCapabilityModel(fixture)
+    local attributes = ____exports.CollectFixtureHierarchyAttributes(fixture)
+    local sources = {}
+    local paths = {}
+    do
+        local i = 0
+        while i < #attributes do
+            local attribute = attributes[i + 1]
+            local path = attribute.sourcePath ~= nil and attribute.sourcePath or "<ROOT>"
+            local sourceIndex = -1
+            do
+                local s = 0
+                while s < #paths do
+                    if paths[s + 1] == path then
+                        sourceIndex = s
+                    end
+                    s = s + 1
+                end
+            end
+            if sourceIndex < 0 then
+                paths[#paths + 1] = path
+                local parts = __TS__StringSplit(path, " > ")
+                local name = attribute.sourceName ~= nil and attribute.sourceName or parts[#parts]
+                local depth = attribute.sourceDepth ~= nil and attribute.sourceDepth or math.max(0, #parts - 1)
+                local childCount = 0
+                do
+                    pcall(function()
+                        local ____temp_0
+                        if depth == 0 then
+                            ____temp_0 = fixture
+                        else
+                            ____temp_0 = nil
+                        end
+                        local handle = ____temp_0
+                        if handle ~= nil then
+                            childCount = #GetObjectChildren(handle)
+                        end
+                    end)
+                end
+                sources[#sources + 1] = {
+                    kind = ClassifyCapabilitySource(name, depth, childCount),
+                    name = name,
+                    path = path,
+                    depth = depth,
+                    number = attribute.sourceNumber ~= nil and attribute.sourceNumber ~= nil and attribute.sourceNumber or nil,
+                    attributes = {},
+                    roles = {}
+                }
+                sourceIndex = #sources - 1
+            end
+            attribute.semanticRoles = ClassifySemanticRoles(attribute)
+            do
+                local r = 0
+                while r < #attribute.semanticRoles do
+                    local role = attribute.semanticRoles[r + 1]
+                    local existsRole = false
+                    do
+                        local sr = 0
+                        while sr < #sources[sourceIndex + 1].roles do
+                            if sources[sourceIndex + 1].roles[sr + 1] == role then
+                                existsRole = true
+                            end
+                            sr = sr + 1
+                        end
+                    end
+                    if not existsRole then
+                        local ____sources_index_roles_1 = sources[sourceIndex + 1].roles
+                        ____sources_index_roles_1[#____sources_index_roles_1 + 1] = role
+                    end
+                    r = r + 1
+                end
+            end
+            local ____sources_index_attributes_2 = sources[sourceIndex + 1].attributes
+            ____sources_index_attributes_2[#____sources_index_attributes_2 + 1] = attribute
+            i = i + 1
+        end
+    end
+    return {sources = sources}
+end
+function ____exports.GetSemanticSourcesByRole(model, role)
+    local result = {}
+    do
+        local i = 0
+        while i < #model.sources do
+            local source = model.sources[i + 1]
+            do
+                local r = 0
+                while r < #source.roles do
+                    if source.roles[r + 1] == role then
+                        result[#result + 1] = source
+                        break
+                    end
+                    r = r + 1
+                end
+            end
+            i = i + 1
+        end
+    end
+    return result
+end
+function ____exports.GetSemanticAttributesByRole(model, role)
+    local result = {}
+    do
+        local i = 0
+        while i < #model.sources do
+            local source = model.sources[i + 1]
+            do
+                local a = 0
+                while a < #source.attributes do
+                    local attribute = source.attributes[a + 1]
+                    local roles = attribute.semanticRoles or ({})
+                    do
+                        local r = 0
+                        while r < #roles do
+                            if roles[r + 1] == role then
+                                result[#result + 1] = attribute
+                                break
+                            end
+                            r = r + 1
+                        end
+                    end
+                    a = a + 1
+                end
+            end
+            i = i + 1
+        end
+    end
+    return result
+end
+function ____exports.FindSemanticAttribute(model, role, preferredSourceKind)
+    local fallback = nil
+    do
+        local i = 0
+        while i < #model.sources do
+            do
+                local source = model.sources[i + 1]
+                if preferredSourceKind ~= nil and source.kind ~= preferredSourceKind then
+                    goto __continue377
+                end
+                do
+                    local a = 0
+                    while a < #source.attributes do
+                        local attribute = source.attributes[a + 1]
+                        local roles = attribute.semanticRoles or ({})
+                        do
+                            local r = 0
+                            while r < #roles do
+                                if roles[r + 1] == role then
+                                    return attribute
+                                end
+                                r = r + 1
+                            end
+                        end
+                        a = a + 1
+                    end
+                end
+            end
+            ::__continue377::
+            i = i + 1
+        end
+    end
+    if preferredSourceKind ~= nil then
+        do
+            local i = 0
+            while i < #model.sources do
+                local source = model.sources[i + 1]
+                do
+                    local a = 0
+                    while a < #source.attributes do
+                        local attribute = source.attributes[a + 1]
+                        local roles = attribute.semanticRoles or ({})
+                        do
+                            local r = 0
+                            while r < #roles do
+                                if roles[r + 1] == role then
+                                    fallback = attribute
+                                    break
+                                end
+                                r = r + 1
+                            end
+                        end
+                        if fallback ~= nil then
+                            break
+                        end
+                        a = a + 1
+                    end
+                end
+                if fallback ~= nil then
+                    break
+                end
+                i = i + 1
+            end
+        end
+    end
+    return fallback
+end
+function ____exports.GetSemanticSourceByKind(model, kind)
+    do
+        local i = 0
+        while i < #model.sources do
+            if model.sources[i + 1].kind == kind then
+                return model.sources[i + 1]
+            end
+            i = i + 1
+        end
+    end
+    return nil
+end
+function ____exports.FindSemanticAttributeInSource(source, role)
+    if source == nil then
+        return nil
+    end
+    do
+        local a = 0
+        while a < #source.attributes do
+            local attribute = source.attributes[a + 1]
+            local roles = attribute.semanticRoles or ({})
+            do
+                local r = 0
+                while r < #roles do
+                    if roles[r + 1] == role then
+                        return attribute
+                    end
+                    r = r + 1
+                end
+            end
+            a = a + 1
+        end
+    end
+    return nil
+end
+function ____exports.ResolveSemanticAttribute(model, role, preferredKinds)
+    if preferredKinds ~= nil then
+        do
+            local k = 0
+            while k < #preferredKinds do
+                local source = ____exports.GetSemanticSourceByKind(model, preferredKinds[k + 1])
+                local attribute = ____exports.FindSemanticAttributeInSource(source, role)
+                if attribute ~= nil then
+                    return attribute
+                end
+                k = k + 1
+            end
+        end
+    end
+    return ____exports.FindSemanticAttribute(model, role)
+end
+function ____exports.ResolveSemanticAttributes(model, role, preferredKinds)
+    local result = {}
+    local seen = {}
+    local function addFromSource(source)
+        if source == nil then
+            return
+        end
+        do
+            local a = 0
+            while a < #source.attributes do
+                local attribute = source.attributes[a + 1]
+                local roles = attribute.semanticRoles or ({})
+                do
+                    local r = 0
+                    while r < #roles do
+                        do
+                            if roles[r + 1] ~= role then
+                                goto __continue416
+                            end
+                            local key = ((attribute.sourcePath or "") .. "|") .. attribute.name
+                            local exists = false
+                            do
+                                local s = 0
+                                while s < #seen do
+                                    if seen[s + 1] == key then
+                                        exists = true
+                                    end
+                                    s = s + 1
+                                end
+                            end
+                            if not exists then
+                                seen[#seen + 1] = key
+                                result[#result + 1] = attribute
+                            end
+                            break
+                        end
+                        ::__continue416::
+                        r = r + 1
+                    end
+                end
+                a = a + 1
+            end
+        end
+    end
+    if preferredKinds ~= nil then
+        do
+            local k = 0
+            while k < #preferredKinds do
+                addFromSource(____exports.GetSemanticSourceByKind(model, preferredKinds[k + 1]))
+                k = k + 1
+            end
+        end
+    end
+    do
+        local i = 0
+        while i < #model.sources do
+            addFromSource(model.sources[i + 1])
+            i = i + 1
+        end
+    end
+    return result
+end
+function ____exports.CreateSemanticCapabilityResolver(fixture)
+    local model = ____exports.ResolveSemanticCapabilityModel(fixture)
     return {
-        caps = caps,
-        channels = DetectFromChannels(channels, caps)
+        get = function(____, role, preferredKinds) return ____exports.ResolveSemanticAttribute(model, role, preferredKinds) end,
+        getAll = function(____, role, preferredKinds) return ____exports.ResolveSemanticAttributes(model, role, preferredKinds) end
     }
+end
+function ____exports.GetFixtureSemanticCapability(fixture, role, preferredKinds)
+    return ____exports.CreateSemanticCapabilityResolver(fixture):get(role, preferredKinds)
+end
+function ____exports.DebugSemanticCapabilityModel(fixture, fixtureNumber)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] SEMANTIC CAPABILITY MODEL")
+    Echo("[ABE] FIXTURE=" .. tostring(fixtureNumber))
+    Echo("[ABE] =======================================")
+    local model = ____exports.ResolveSemanticCapabilityModel(fixture)
+    do
+        local i = 0
+        while i < #model.sources do
+            local source = model.sources[i + 1]
+            Echo((((((("[ABE] " .. source.kind) .. " | ") .. source.name) .. " | depth=") .. tostring(source.depth)) .. " | attrs=") .. tostring(#source.attributes))
+            do
+                local r = 0
+                while r < #source.roles do
+                    local role = source.roles[r + 1]
+                    Echo("[ABE]   ROLE " .. role)
+                    do
+                        local a = 0
+                        while a < #source.attributes do
+                            local attribute = source.attributes[a + 1]
+                            local roles = attribute.semanticRoles or ({})
+                            do
+                                local ar = 0
+                                while ar < #roles do
+                                    if roles[ar + 1] == role then
+                                        Echo("[ABE]     " .. attribute.name)
+                                        break
+                                    end
+                                    ar = ar + 1
+                                end
+                            end
+                            a = a + 1
+                        end
+                    end
+                    r = r + 1
+                end
+            end
+            i = i + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] SEMANTIC CAPABILITY MODEL COMPLETE")
+    Echo("[ABE] =======================================")
+end
+function ____exports.DebugFixtureCapabilityHierarchy(fixtureHandle, fixtureNumber)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GENERIC CAPABILITY HIERARCHY DEBUG")
+    Echo("[ABE] FIXTURE=" .. tostring(fixtureNumber))
+    Echo("[ABE] =======================================")
+    if fixtureHandle == nil or fixtureHandle == nil then
+        Echo("[ABE] FAILED TO RECEIVE PATCH FIXTURE HANDLE")
+        return
+    end
+    local attributes = ____exports.CollectFixtureHierarchyAttributes(fixtureHandle)
+    Echo("[ABE] DISCOVERED ATTRIBUTES=" .. tostring(#attributes))
+    local currentPath = ""
+    do
+        local i = 0
+        while i < #attributes do
+            local item = attributes[i + 1]
+            local path = item.sourcePath ~= nil and item.sourcePath or "<UNKNOWN>"
+            if path ~= currentPath then
+                currentPath = path
+                Echo("[ABE] SOURCE: " .. path)
+            end
+            local feature = #item.featureGroup > 0 and item.featureGroup or "UNKNOWN"
+            Echo((((((("[ABE]   " .. item.name) .. " | FEATURE=") .. feature) .. " | UI=") .. tostring(item.uiChannelIndex)) .. " | SETS=") .. tostring(#item.channelSets))
+            i = i + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GENERIC CAPABILITY HIERARCHY DEBUG COMPLETE")
+    Echo("[ABE] =======================================")
+end
+function ____exports.DetectCapabilities(fixture)
+    local caps = CreateEmptyCapabilities()
+    if fixture == nil then
+        return {caps = caps, channels = 0, attributes = {}}
+    end
+    local channels = ReadUIChannels(fixture)
+    local detected = DetectFromChannels(channels, caps)
+    local nativeStrobe = ResolveNativeStrobeCapability(fixture)
+    if nativeStrobe ~= nil then
+        caps.nativeStrobe = nativeStrobe
+        caps.strobe = true
+        caps.strobeAttribute = nativeStrobe.attribute
+    end
+    ____exports.FinalizeStrobeCapability(caps)
+    return {caps = caps, channels = detected.checked, attributes = detected.attributes}
+end
+function ____exports.DebugFullChannelHierarchy(fixtureHandle, fixtureNumber)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] FULL GENERIC CHANNEL HIERARCHY DEBUG")
+    Echo("[ABE] FIXTURE=" .. tostring(fixtureNumber))
+    Echo("[ABE] =======================================")
+    if fixtureHandle == nil or fixtureHandle == nil then
+        Echo("[ABE] FAILED TO RECEIVE PATCH FIXTURE HANDLE")
+        return
+    end
+    local channels = ReadUIChannels(fixtureHandle)
+    Echo("[ABE] UI CHANNELS=" .. tostring(#channels))
+    do
+        local i = 0
+        while i < #channels do
+            do
+                local channel = channels[i + 1]
+                local name = GetUIChannelAttributeName(channel)
+                local index = GetUIChannelIndex(channel)
+                if name == nil or index == nil then
+                    goto __continue452
+                end
+                local attributeHandle = nil
+                local attributeIndex = nil
+                local channelFunction = nil
+                do
+                    local function ____catch(err)
+                        attributeHandle = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        attributeHandle = GetAttributeByUIChannel(index - 1)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                do
+                    local function ____catch(err)
+                        attributeIndex = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        attributeIndex = GetAttributeIndex(name)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                do
+                    local function ____catch(err)
+                        channelFunction = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        channelFunction = GetChannelFunction(index - 1, attributeIndex)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                local featureGroup = ResolveFeatureGroup(channel, attributeHandle)
+                local interesting = ContainsAttribute(name, {
+                    "strobe",
+                    "shutter",
+                    "pulse",
+                    "random",
+                    "flash",
+                    "effect",
+                    "rate",
+                    "speed",
+                    "mode"
+                })
+                Echo(((((((("[ABE] UI #" .. tostring(i + 1)) .. " INDEX=") .. tostring(index)) .. " ATTRIBUTE=") .. name) .. " FEATUREGROUP=") .. (#featureGroup > 0 and featureGroup or "<UNKNOWN>")) .. (interesting and " **INTERESTING**" or ""))
+                if channelFunction == nil or channelFunction == nil then
+                    Echo("[ABE]   CHANNEL FUNCTION=nil")
+                    goto __continue452
+                end
+                local functionName = ReadObjectName(channelFunction)
+                Echo("[ABE]   CHANNEL FUNCTION=" .. (#functionName > 0 and functionName or "<NO NAME>"))
+                local parent = ReadParentHandle(channelFunction)
+                if parent ~= nil and parent ~= nil then
+                    local parentName = ReadObjectName(parent)
+                    local siblings = GetObjectChildren(parent)
+                    Echo((("[ABE]   PARENT=" .. (#parentName > 0 and parentName or "<NO NAME>")) .. " SIBLINGS=") .. tostring(#siblings))
+                    do
+                        local s = 0
+                        while s < #siblings do
+                            do
+                                local sibling = siblings[s + 1]
+                                local siblingName = ReadObjectName(sibling)
+                                local siblingInteresting = ContainsAttribute(siblingName, {
+                                    "strobe",
+                                    "shutter",
+                                    "pulse",
+                                    "random",
+                                    "flash",
+                                    "effect",
+                                    "rate",
+                                    "speed",
+                                    "mode"
+                                })
+                                if not interesting and not siblingInteresting then
+                                    goto __continue463
+                                end
+                                Echo((("[ABE]     SIBLING #" .. tostring(s + 1)) .. " NAME=") .. (#siblingName > 0 and siblingName or "<NO NAME>"))
+                                local sets = GetObjectChildren(sibling)
+                                do
+                                    local c = 0
+                                    while c < #sets do
+                                        local setName = ReadObjectName(sets[c + 1])
+                                        Echo((("[ABE]       CHANNELSET #" .. tostring(c + 1)) .. " NAME=") .. (#setName > 0 and setName or "<NO NAME>"))
+                                        c = c + 1
+                                    end
+                                end
+                            end
+                            ::__continue463::
+                            s = s + 1
+                        end
+                    end
+                end
+                local directSets = GetObjectChildren(channelFunction)
+                if #directSets > 0 then
+                    Echo("[ABE]   DIRECT CHANNELSETS=" .. tostring(#directSets))
+                    do
+                        local c = 0
+                        while c < #directSets do
+                            local setName = ReadObjectName(directSets[c + 1])
+                            Echo((("[ABE]     SET #" .. tostring(c + 1)) .. " NAME=") .. (#setName > 0 and setName or "<NO NAME>"))
+                            c = c + 1
+                        end
+                    end
+                end
+            end
+            ::__continue452::
+            i = i + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] FULL GENERIC CHANNEL DEBUG COMPLETE")
+    Echo("[ABE] =======================================")
+end
+local function DebugHierarchyUIChannels(handle, label)
+    local channels = {}
+    do
+        pcall(function()
+            local returned = GetUIChannels(handle, true)
+            if returned ~= nil and returned ~= nil then
+                channels = returned
+            end
+        end)
+    end
+    Echo((("[ABE] " .. label) .. " UI CHANNELS=") .. tostring(#channels))
+    do
+        local i = 0
+        while i < #channels do
+            do
+                local channel = channels[i + 1]
+                local name = GetUIChannelAttributeName(channel)
+                local index = GetUIChannelIndex(channel)
+                if name == nil then
+                    goto __continue474
+                end
+                Echo((((("[ABE]   UI #" .. tostring(i + 1)) .. " INDEX=") .. tostring(index)) .. " ATTRIBUTE=") .. name)
+                if index == nil then
+                    goto __continue474
+                end
+                local attributeIndex = nil
+                local channelFunction = nil
+                do
+                    pcall(function()
+                        attributeIndex = GetAttributeIndex(name)
+                    end)
+                end
+                do
+                    pcall(function()
+                        channelFunction = GetChannelFunction(index - 1, attributeIndex)
+                    end)
+                end
+                if channelFunction == nil or channelFunction == nil then
+                    Echo("[ABE]     CHANNEL FUNCTION=nil")
+                    goto __continue474
+                end
+                Echo("[ABE]     CHANNEL FUNCTION=" .. ReadObjectName(channelFunction))
+                local directSets = GetObjectChildren(channelFunction)
+                do
+                    local s = 0
+                    while s < #directSets do
+                        Echo((("[ABE]       SET #" .. tostring(s + 1)) .. " NAME=") .. ReadObjectName(directSets[s + 1]))
+                        s = s + 1
+                    end
+                end
+            end
+            ::__continue474::
+            i = i + 1
+        end
+    end
+end
+local function DebugFixtureHierarchyRecursive(handle, label, depth)
+    if handle == nil or handle == nil or depth > 3 then
+        return
+    end
+    local numberText = ""
+    local name = ReadObjectName(handle)
+    do
+        pcall(function()
+            local no = handle.no
+            if type(no) == "number" then
+                numberText = tostring(no)
+            end
+        end)
+    end
+    if #name == 0 then
+        name = "<NO NAME>"
+    end
+    Echo(((("[ABE] " .. label) .. " OBJECT=") .. name) .. (#numberText > 0 and " NO=" .. numberText or ""))
+    DebugHierarchyUIChannels(handle, label)
+    local children = GetObjectChildren(handle)
+    Echo((("[ABE] " .. label) .. " CHILDREN=") .. tostring(#children))
+    do
+        local i = 0
+        while i < #children do
+            DebugFixtureHierarchyRecursive(
+                children[i + 1],
+                (label .. ".") .. tostring(i + 1),
+                depth + 1
+            )
+            i = i + 1
+        end
+    end
+end
+function ____exports.DebugFixtureSubfixtureHierarchy(fixtureHandle, fixtureNumber)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] FIXTURE / SUBFIXTURE HIERARCHY DEBUG")
+    Echo("[ABE] FIXTURE=" .. tostring(fixtureNumber))
+    Echo("[ABE] =======================================")
+    if fixtureHandle == nil or fixtureHandle == nil then
+        Echo("[ABE] FAILED TO RECEIVE PATCH FIXTURE HANDLE")
+        return
+    end
+    DebugFixtureHierarchyRecursive(fixtureHandle, "ROOT", 0)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] FIXTURE / SUBFIXTURE HIERARCHY DEBUG COMPLETE")
+    Echo("[ABE] =======================================")
+end
+function ____exports.DebugAdvancedChannelHierarchy(fixtureHandle, fixtureNumber)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] ADVANCED CHANNEL / ATTRIBUTE DEBUG")
+    Echo("[ABE] FIXTURE=" .. tostring(fixtureNumber))
+    Echo("[ABE] =======================================")
+    local channels = ReadUIChannels(fixtureHandle)
+    Echo("[ABE] UI CHANNELS=" .. tostring(#channels))
+    do
+        local i = 0
+        while i < #channels do
+            do
+                local channel = channels[i + 1]
+                local name = GetUIChannelAttributeName(channel)
+                local index = GetUIChannelIndex(channel)
+                if name == nil or index == nil then
+                    goto __continue493
+                end
+                local attributeHandle = nil
+                local attributeIndex = nil
+                local channelFunction = nil
+                do
+                    local function ____catch(err)
+                        attributeHandle = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        attributeHandle = GetAttributeByUIChannel(index - 1)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                do
+                    local function ____catch(err)
+                        attributeIndex = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        attributeIndex = GetAttributeIndex(name)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                do
+                    local function ____catch(err)
+                        channelFunction = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        channelFunction = GetChannelFunction(index - 1, attributeIndex)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                local interesting = ContainsAttribute(name, {
+                    "strobe",
+                    "shutter",
+                    "pulse",
+                    "random",
+                    "flash",
+                    "effect",
+                    "rate",
+                    "speed",
+                    "mode",
+                    "fan"
+                })
+                if not interesting and name ~= "Control1" then
+                    goto __continue493
+                end
+                Echo((((("[ABE] >>> ATTRIBUTE=" .. name) .. " INDEX=") .. tostring(index)) .. " ATTRIBUTE_INDEX=") .. tostring(attributeIndex))
+                if attributeHandle ~= nil and attributeHandle ~= nil then
+                    local attributeChildren = GetObjectChildren(attributeHandle)
+                    Echo("[ABE] ATTRIBUTE CHILDREN=" .. tostring(#attributeChildren))
+                    do
+                        local a = 0
+                        while a < #attributeChildren do
+                            Echo((("[ABE]   ATTRIBUTE CHILD #" .. tostring(a + 1)) .. " NAME=") .. ReadObjectName(attributeChildren[a + 1]))
+                            a = a + 1
+                        end
+                    end
+                    local feature = nil
+                    do
+                        local function ____catch(err)
+                            feature = nil
+                        end
+                        local ____try, ____hasReturned = pcall(function()
+                            feature = attributeHandle.Feature
+                        end)
+                        if not ____try then
+                            ____catch(____hasReturned)
+                        end
+                    end
+                    if feature == nil or feature == nil then
+                        do
+                            local function ____catch(err)
+                                feature = nil
+                            end
+                            local ____try, ____hasReturned = pcall(function()
+                                feature = attributeHandle.Get(attributeHandle, "Feature")
+                            end)
+                            if not ____try then
+                                ____catch(____hasReturned)
+                            end
+                        end
+                    end
+                    if feature ~= nil and feature ~= nil then
+                        Echo("[ABE] FEATURE=" .. ReadObjectName(feature))
+                        local featureChildren = GetObjectChildren(feature)
+                        Echo("[ABE] FEATURE CHILDREN=" .. tostring(#featureChildren))
+                        do
+                            local fc = 0
+                            while fc < #featureChildren do
+                                Echo((("[ABE]   FEATURE CHILD #" .. tostring(fc + 1)) .. " NAME=") .. ReadObjectName(featureChildren[fc + 1]))
+                                fc = fc + 1
+                            end
+                        end
+                    end
+                end
+                if channelFunction == nil or channelFunction == nil then
+                    Echo("[ABE] CHANNEL FUNCTION=nil")
+                    goto __continue493
+                end
+                Echo("[ABE] CHANNEL FUNCTION=" .. ReadObjectName(channelFunction))
+                local parent = ReadParentHandle(channelFunction)
+                if parent ~= nil and parent ~= nil then
+                    local siblings = GetObjectChildren(parent)
+                    Echo((("[ABE] PARENT=" .. ReadObjectName(parent)) .. " SIBLINGS=") .. tostring(#siblings))
+                    do
+                        local s = 0
+                        while s < #siblings do
+                            local sibling = siblings[s + 1]
+                            local siblingName = ReadObjectName(sibling)
+                            Echo((("[ABE]   SIBLING #" .. tostring(s + 1)) .. " NAME=") .. siblingName)
+                            local sets = GetObjectChildren(sibling)
+                            do
+                                local cs = 0
+                                while cs < #sets do
+                                    Echo((("[ABE]     SET #" .. tostring(cs + 1)) .. " NAME=") .. ReadObjectName(sets[cs + 1]))
+                                    cs = cs + 1
+                                end
+                            end
+                            s = s + 1
+                        end
+                    end
+                end
+                local directSets = GetObjectChildren(channelFunction)
+                Echo("[ABE] DIRECT CHANNELSETS=" .. tostring(#directSets))
+                do
+                    local ds = 0
+                    while ds < #directSets do
+                        Echo((("[ABE]   SET #" .. tostring(ds + 1)) .. " NAME=") .. ReadObjectName(directSets[ds + 1]))
+                        ds = ds + 1
+                    end
+                end
+            end
+            ::__continue493::
+            i = i + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] ADVANCED CHANNEL DEBUG COMPLETE")
+    Echo("[ABE] =======================================")
 end
 return ____exports
  end,
@@ -3868,6 +6042,7 @@ local function DiscoverFixture(zone, fixtureHandle)
         subfixtureCount = #subfixtures,
         capabilities = capability.caps,
         channelCount = capability.channels,
+        attributes = capability.attributes,
         profile = profile,
         position = position
     }
@@ -3911,6 +6086,189 @@ function ____exports.GetZoneSubfixtureCount(zone)
     end
     return count
 end
+local function ReadDebugProperty(handle, property)
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local value = handle[property]
+            if value ~= nil and value ~= nil then
+                return true, tostring(value)
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local value = handle.Get(handle, property)
+            if value ~= nil and value ~= nil then
+                return true, tostring(value)
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return ""
+end
+local function DebugAttributeTree(attributeHandle, attributeName, uiIndex)
+    if attributeHandle == nil or attributeHandle == nil then
+        return
+    end
+    local address = ""
+    do
+        pcall(function()
+            local value = attributeHandle.ToAddr(attributeHandle, true)
+            if value ~= nil and value ~= nil then
+                address = tostring(value)
+            end
+        end)
+    end
+    Echo(((("[ABE] ATTRIBUTE HANDLE " .. attributeName) .. " UI=") .. (uiIndex ~= nil and tostring(uiIndex) or "?")) .. (#address > 0 and " ADDR=" .. address or ""))
+    local properties = {
+        "NAME",
+        "NO",
+        "INDEX",
+        "SUBATTRIBUTE",
+        "ATTRIBUTE",
+        "FEATURE",
+        "FEATUREGROUP",
+        "Feature",
+        "FeatureGroup",
+        "PARENT",
+        "PARENTNO"
+    }
+    do
+        local p = 0
+        while p < #properties do
+            local property = properties[p + 1]
+            local value = ReadDebugProperty(attributeHandle, property)
+            if #value > 0 then
+                Echo((("[ABE]   PROP " .. property) .. " = ") .. value)
+            end
+            p = p + 1
+        end
+    end
+    local children = {}
+    do
+        local function ____catch(err)
+            children = {}
+        end
+        local ____try, ____hasReturned = pcall(function()
+            children = GetObjectChildren(attributeHandle)
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    Echo("[ABE]   CHILDREN=" .. tostring(#children))
+    do
+        local i = 0
+        while i < #children and i < 20 do
+            do
+                local child = children[i + 1]
+                if child == nil or child == nil then
+                    goto __continue63
+                end
+                local childAddress = ""
+                local childName = ""
+                do
+                    pcall(function()
+                        local value = child.ToAddr(child, true)
+                        if value ~= nil and value ~= nil then
+                            childAddress = tostring(value)
+                        end
+                    end)
+                end
+                childName = ReadDebugProperty(child, "NAME")
+                Echo((("[ABE]     CHILD " .. tostring(i + 1)) .. (#childName > 0 and " NAME=" .. childName or "")) .. (#childAddress > 0 and " ADDR=" .. childAddress or ""))
+                local grandChildren = GetObjectChildren(child)
+                do
+                    local g = 0
+                    while g < #grandChildren and g < 10 do
+                        do
+                            local grand = grandChildren[g + 1]
+                            if grand == nil or grand == nil then
+                                goto __continue68
+                            end
+                            local grandAddress = ""
+                            local grandName = ""
+                            do
+                                pcall(function()
+                                    local value = grand.ToAddr(grand, true)
+                                    if value ~= nil and value ~= nil then
+                                        grandAddress = tostring(value)
+                                    end
+                                end)
+                            end
+                            grandName = ReadDebugProperty(grand, "NAME")
+                            Echo((("[ABE]       GRANDCHILD " .. tostring(g + 1)) .. (#grandName > 0 and " NAME=" .. grandName or "")) .. (#grandAddress > 0 and " ADDR=" .. grandAddress or ""))
+                        end
+                        ::__continue68::
+                        g = g + 1
+                    end
+                end
+            end
+            ::__continue63::
+            i = i + 1
+        end
+    end
+end
+local function DebugFeatureGroupHandles(fixture, detectedAttributes)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] ATTRIBUTE / FEATURE GROUP HANDLE DEBUG")
+    Echo("[ABE] =======================================")
+    local wanted = {
+        "Shutter1",
+        "Frost1",
+        "Iris",
+        "Zoom",
+        "Focus1",
+        "Focus2"
+    }
+    local dumped = 0
+    do
+        local i = 0
+        while i < #detectedAttributes do
+            do
+                local attribute = detectedAttributes[i + 1]
+                local selected = false
+                do
+                    local w = 0
+                    while w < #wanted do
+                        if attribute.name == wanted[w + 1] then
+                            selected = true
+                        end
+                        w = w + 1
+                    end
+                end
+                if not selected then
+                    goto __continue74
+                end
+                local handle = nil
+                if attribute.uiChannelIndex ~= nil then
+                    do
+                        local function ____catch(err)
+                            handle = nil
+                        end
+                        local ____try, ____hasReturned = pcall(function()
+                            handle = GetAttributeByUIChannel(attribute.uiChannelIndex - 1)
+                        end)
+                        if not ____try then
+                            ____catch(____hasReturned)
+                        end
+                    end
+                end
+                DebugAttributeTree(handle, attribute.name, attribute.uiChannelIndex)
+                dumped = dumped + 1
+            end
+            ::__continue74::
+            i = i + 1
+        end
+    end
+    Echo(("[ABE] HANDLE DEBUG COMPLETE: " .. tostring(dumped)) .. " attributes")
+    Echo("[ABE] =======================================")
+end
 function ____exports.DebugSubfixtures()
     local context = GetPatchContext()
     if context == nil then
@@ -3922,6 +6280,7 @@ function ____exports.DebugSubfixtures()
     Echo("[ABE] =======================================")
     local fixtures = GetPatchFixtures(context.fixtures)
     local inspected = 0
+    local featureGroupDebugDone = false
     local function PrintChildren(parent, parentAddress, depth)
         local children = GetObjectChildren(parent)
         do
@@ -3931,7 +6290,7 @@ function ____exports.DebugSubfixtures()
                     local child = children[i + 1]
                     local childNo = GetPatchedFixtureNumber(child)
                     if childNo == nil then
-                        goto __continue52
+                        goto __continue86
                     end
                     local address = (parentAddress .. ".") .. tostring(childNo)
                     local childName = GetPatchedFixtureName(child)
@@ -3939,7 +6298,7 @@ function ____exports.DebugSubfixtures()
                     Echo(((((("[ABE] " .. address) .. (childName ~= nil and " " .. childName or "")) .. " ") .. (#grandchildren == 0 and "[LEAF]" or "[NODE]")) .. " depth=") .. tostring(depth))
                     PrintChildren(child, address, depth + 1)
                 end
-                ::__continue52::
+                ::__continue86::
                 i = i + 1
             end
         end
@@ -3951,11 +6310,11 @@ function ____exports.DebugSubfixtures()
                 local fixture = fixtures[i + 1]
                 local number = GetPatchedFixtureNumber(fixture)
                 if number == nil then
-                    goto __continue55
+                    goto __continue89
                 end
                 local children = GetObjectChildren(fixture)
                 if #children == 0 then
-                    goto __continue55
+                    goto __continue89
                 end
                 local name = GetPatchedFixtureName(fixture)
                 Echo(((("[ABE] FIXTURE " .. tostring(number)) .. (name ~= nil and " " .. name or "")) .. " children=") .. tostring(#children))
@@ -3964,9 +6323,23 @@ function ____exports.DebugSubfixtures()
                     tostring(number),
                     1
                 )
+                local detected = DetectCapabilities(fixture)
+                Echo("[ABE] FEATURE GROUPS " .. tostring(number))
+                do
+                    local a = 0
+                    while a < #detected.attributes do
+                        local attribute = detected.attributes[a + 1]
+                        Echo((((("[ABE]   " .. attribute.name) .. " -> ") .. (#attribute.featureGroup > 0 and attribute.featureGroup or "UNKNOWN")) .. " UI=") .. (attribute.uiChannelIndex ~= nil and tostring(attribute.uiChannelIndex) or "?"))
+                        a = a + 1
+                    end
+                end
+                if not featureGroupDebugDone and #detected.attributes > 0 then
+                    DebugFeatureGroupHandles(fixture, detected.attributes)
+                    featureGroupDebugDone = true
+                end
                 inspected = inspected + 1
             end
-            ::__continue55::
+            ::__continue89::
             i = i + 1
         end
     end
@@ -5786,17 +8159,17 @@ ____exports.PRESET_POSITION_CALIBRATION_LOW = ____exports.PRESET_POSITION_STRAIG
 ____exports.PRESET_POSITION_CALIBRATION_MID = ____exports.PRESET_POSITION_STRAIGHT_MID
 ____exports.PRESET_POSITION_CALIBRATION_HIGH = ____exports.PRESET_POSITION_STRAIGHT_UP
 ____exports.PRESET_POSITION_CALIBRATION_CENTER = ____exports.PRESET_POSITION_CENTER_MID
-____exports.PRESET_DIMMER_0 = 10
-____exports.PRESET_DIMMER_10 = 11
-____exports.PRESET_DIMMER_20 = 12
-____exports.PRESET_DIMMER_30 = 13
-____exports.PRESET_DIMMER_40 = 14
-____exports.PRESET_DIMMER_50 = 15
-____exports.PRESET_DIMMER_60 = 16
-____exports.PRESET_DIMMER_70 = 17
-____exports.PRESET_DIMMER_80 = 18
-____exports.PRESET_DIMMER_90 = 19
-____exports.PRESET_DIMMER_100 = 20
+____exports.PRESET_DIMMER_0 = 0
+____exports.PRESET_DIMMER_10 = 1
+____exports.PRESET_DIMMER_20 = 2
+____exports.PRESET_DIMMER_30 = 3
+____exports.PRESET_DIMMER_40 = 4
+____exports.PRESET_DIMMER_50 = 5
+____exports.PRESET_DIMMER_60 = 6
+____exports.PRESET_DIMMER_70 = 7
+____exports.PRESET_DIMMER_80 = 8
+____exports.PRESET_DIMMER_90 = 9
+____exports.PRESET_DIMMER_100 = 10
 ____exports.PRESET_GOBO_START_OFFSET = 0
 ____exports.PRESET_BEAM_ZOOM_NARROW = 100
 ____exports.PRESET_BEAM_ZOOM_MID = 101
@@ -5805,6 +8178,17 @@ ____exports.PRESET_BEAM_FROST_OPEN = 103
 ____exports.PRESET_BEAM_FROST_FULL = 104
 ____exports.PRESET_BEAM_PRISM_OFF = 105
 ____exports.PRESET_BEAM_PRISM_ON = 106
+____exports.PRESET_BEAM_FOCUS_NEAR = 107
+____exports.PRESET_BEAM_FOCUS_MID = 108
+____exports.PRESET_BEAM_FOCUS_FAR = 109
+____exports.PRESET_BEAM_IRIS_OPEN = 110
+____exports.PRESET_BEAM_IRIS_MID = 111
+____exports.PRESET_BEAM_IRIS_CLOSED = 112
+____exports.PRESET_BEAM_SHUTTER_OPEN = 113
+____exports.PRESET_BEAM_SHUTTER_CLOSED = 114
+____exports.PRESET_BEAM_STROBE_OPEN = 115
+____exports.PRESET_BEAM_STROBE_FULL = 116
+____exports.PRESET_BEAM_EFFECT_START = 0
 ____exports.PRESET_POSITION_TEMP_START = 900
 ____exports.PRESET_POSITION_TEMP_END = 903
 function ____exports.GetZonePresetNumber(zone, offset)
@@ -5898,123 +8282,2389 @@ end
 return ____exports
  end,
 ["ABE_Showfile.Presets.Beam"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__StringSubstring = ____lualib.__TS__StringSubstring
+local __TS__StringTrim = ____lualib.__TS__StringTrim
+local __TS__StringCharCodeAt = ____lualib.__TS__StringCharCodeAt
 local ____exports = {}
+local GetStringProperty, GetNamedAddress, GetChannelSetName, NormalizeName, DiscoverPrismChannelSets, FindFixtureHandle
+local ____Capabilities = require("ABE_Showfile.Fixtures.Capabilities")
+local ResolveSemanticCapabilityModel = ____Capabilities.ResolveSemanticCapabilityModel
+local ResolveSemanticAttributes = ____Capabilities.ResolveSemanticAttributes
+local ____Patch = require("ABE_Showfile.Fixtures.Patch")
+local GetPatchContext = ____Patch.GetPatchContext
+local FindGroupingFixture = ____Patch.FindGroupingFixture
+local GetObjectChildren = ____Patch.GetObjectChildren
+local GetPatchedFixtureNumber = ____Patch.GetPatchedFixtureNumber
 local ____Numbers = require("ABE_Showfile.Presets.Numbers")
 local GetZonePresetNumber = ____Numbers.GetZonePresetNumber
-local PRESET_BEAM_ZOOM_NARROW = ____Numbers.PRESET_BEAM_ZOOM_NARROW
-local PRESET_BEAM_ZOOM_MID = ____Numbers.PRESET_BEAM_ZOOM_MID
-local PRESET_BEAM_ZOOM_WIDE = ____Numbers.PRESET_BEAM_ZOOM_WIDE
-local PRESET_BEAM_FROST_OPEN = ____Numbers.PRESET_BEAM_FROST_OPEN
-local PRESET_BEAM_FROST_FULL = ____Numbers.PRESET_BEAM_FROST_FULL
-local PRESET_BEAM_PRISM_OFF = ____Numbers.PRESET_BEAM_PRISM_OFF
-local PRESET_BEAM_PRISM_ON = ____Numbers.PRESET_BEAM_PRISM_ON
+local PRESET_BEAM_EFFECT_START = ____Numbers.PRESET_BEAM_EFFECT_START
 local ____Numbers = require("ABE_Showfile.Groups.Numbers")
 local GetZoneGroupNumber = ____Numbers.GetZoneGroupNumber
 local GROUP_ROLE_MASTER = ____Numbers.GROUP_ROLE_MASTER
-local function GetDefinitions(fixture)
-    return {
-        {
-            key = "ZOOM_NARROW",
-            attribute = fixture.capabilities.zoomAttribute,
-            name = "BEAM ZOOM NARROW",
-            value = 0,
-            offset = PRESET_BEAM_ZOOM_NARROW
-        },
-        {
-            key = "ZOOM_MID",
-            attribute = fixture.capabilities.zoomAttribute,
-            name = "BEAM ZOOM MID",
-            value = 50,
-            offset = PRESET_BEAM_ZOOM_MID
-        },
-        {
-            key = "ZOOM_WIDE",
-            attribute = fixture.capabilities.zoomAttribute,
-            name = "BEAM ZOOM WIDE",
-            value = 100,
-            offset = PRESET_BEAM_ZOOM_WIDE
-        },
-        {
-            key = "FROST_OPEN",
-            attribute = fixture.capabilities.frostAttribute,
-            name = "BEAM FROST OPEN",
-            value = 0,
-            offset = PRESET_BEAM_FROST_OPEN
-        },
-        {
-            key = "FROST_FULL",
-            attribute = fixture.capabilities.frostAttribute,
-            name = "BEAM FROST FULL",
-            value = 100,
-            offset = PRESET_BEAM_FROST_FULL
-        },
-        {
-            key = "PRISM_OFF",
-            attribute = fixture.capabilities.prismAttribute,
-            name = "BEAM PRISM OFF",
-            value = 0,
-            offset = PRESET_BEAM_PRISM_OFF
-        },
-        {
-            key = "PRISM_ON",
-            attribute = fixture.capabilities.prismAttribute,
-            name = "BEAM PRISM ON",
-            value = 100,
-            offset = PRESET_BEAM_PRISM_ON
-        }
+function GetStringProperty(handle, property)
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local value = handle.Get(handle, property)
+            if value ~= nil and value ~= nil then
+                return true, tostring(value)
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return ""
+end
+function GetNamedAddress(handle)
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local address = handle.ToAddr(handle, true)
+            if address ~= nil and address ~= nil then
+                return true, tostring(address)
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return ""
+end
+function GetChannelSetName(handle, index)
+    local name = GetStringProperty(handle, "NAME")
+    if #name > 0 then
+        return name
+    end
+    local address = GetNamedAddress(handle)
+    if #address > 0 then
+        local slash = -1
+        do
+            local i = 0
+            while i < #address do
+                if __TS__StringSubstring(address, i, i + 1) == "/" then
+                    slash = i
+                end
+                i = i + 1
+            end
+        end
+        if slash >= 0 and slash + 1 < #address then
+            return __TS__StringSubstring(address, slash + 1)
+        end
+    end
+    return "#" .. tostring(index)
+end
+function NormalizeName(name)
+    return string.lower(__TS__StringTrim(name))
+end
+function DiscoverPrismChannelSets(fixtureHandle)
+    local result = {}
+    local fixtureType = (function()
+        do
+            local function ____catch(err)
+                return true, nil
+            end
+            local ____try, ____hasReturned, ____returnValue = pcall(function()
+                return true, fixtureHandle.FixtureType
+            end)
+            if not ____try then
+                ____hasReturned, ____returnValue = ____catch(____hasReturned)
+            end
+            if ____hasReturned then
+                return ____returnValue
+            end
+        end
+    end)()
+    if fixtureType == nil or fixtureType == nil then
+        return result
+    end
+    local wheels = nil
+    do
+        local function ____catch(err)
+            wheels = nil
+        end
+        local ____try, ____hasReturned = pcall(function()
+            wheels = fixtureType.Wheels
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    if wheels == nil or wheels == nil then
+        do
+            local function ____catch(err)
+                wheels = nil
+            end
+            local ____try, ____hasReturned = pcall(function()
+                wheels = fixtureType.Get(fixtureType, "Wheels")
+            end)
+            if not ____try then
+                ____catch(____hasReturned)
+            end
+        end
+    end
+    if wheels == nil or wheels == nil then
+        return result
+    end
+    local wheelChildren = GetObjectChildren(wheels)
+    do
+        local w = 0
+        while w < #wheelChildren do
+            do
+                local wheel = wheelChildren[w + 1]
+                if wheel == nil or wheel == nil then
+                    goto __continue280
+                end
+                local wheelName = GetStringProperty(wheel, "NAME")
+                if #wheelName > 0 and NormalizeName(wheelName) ~= "e" then
+                    goto __continue280
+                end
+                local slots = GetObjectChildren(wheel)
+                do
+                    local s = 0
+                    while s < #slots do
+                        do
+                            local slot = slots[s + 1]
+                            if slot == nil or slot == nil then
+                                goto __continue284
+                            end
+                            local name = GetChannelSetName(slot, s + 1)
+                            local normalized = NormalizeName(name)
+                            local isPrism = (string.find(normalized, "prism", nil, true) or 0) - 1 >= 0
+                            local isOff = normalized == "open" or normalized == "off" or normalized == "none" or normalized == "no feature" or normalized == "nofeature" or normalized == "empty"
+                            if isOff and not isPrism then
+                                result[#result + 1] = {index = s + 1, name = "Prism OFF"}
+                                goto __continue284
+                            end
+                            if isPrism then
+                                result[#result + 1] = {index = s + 1, name = name}
+                            end
+                        end
+                        ::__continue284::
+                        s = s + 1
+                    end
+                end
+                break
+            end
+            ::__continue280::
+            w = w + 1
+        end
+    end
+    return result
+end
+function FindFixtureHandle(fixture)
+    local context = GetPatchContext()
+    if context == nil then
+        return nil
+    end
+    local grouping = FindGroupingFixture(context.fixtures, fixture.zone.start)
+    if grouping == nil then
+        return nil
+    end
+    local children = GetObjectChildren(grouping)
+    do
+        local i = 0
+        while i < #children do
+            local child = children[i + 1]
+            if child ~= nil and child ~= nil and GetPatchedFixtureNumber(child) == fixture.number then
+                return child
+            end
+            i = i + 1
+        end
+    end
+    return nil
+end
+local function GetFixtureLabel(fixture)
+    local name = __TS__StringTrim(tostring(fixture.zone.name))
+    if #name > 0 then
+        return name
+    end
+    return "Fixture"
+end
+local function IsNoFeature(name)
+    return NormalizeName(name) == "no feature"
+end
+local function IsTechnicalBeamAttribute(name)
+    local value = NormalizeName(name)
+    return (string.find(value, "effectmacro", nil, true) or 0) - 1 >= 0 or (string.find(value, "effectindex", nil, true) or 0) - 1 >= 0 or (string.find(value, "effectwheel", nil, true) or 0) - 1 >= 0 or (string.find(value, "rate", nil, true) or 0) - 1 >= 0 or (string.find(value, "speed", nil, true) or 0) - 1 >= 0 or (string.find(value, "index", nil, true) or 0) - 1 >= 0 or (string.find(value, "duration", nil, true) or 0) - 1 >= 0
+end
+local function IsTechnicalBeamChannelSet(name)
+    local value = NormalizeName(name)
+    if value == "min rate" or value == "max rate" then
+        return true
+    end
+    if (string.find(value, "rate ", nil, true) or 0) - 1 == 0 and (string.find(value, "%", nil, true) or 0) - 1 >= 0 then
+        return true
+    end
+    return false
+end
+local function GetUIChannelAttribute(channel)
+    if channel == nil or channel == nil then
+        return ""
+    end
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local sub = channel.SUBATTRIBUTE
+            if type(sub) == "string" and #__TS__StringTrim(sub) > 0 then
+                return true, __TS__StringTrim(sub)
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local rawIndex = channel.INDEX
+            if type(rawIndex) == "number" then
+                local attribute = GetAttributeByUIChannel(rawIndex - 1)
+                if attribute ~= nil and attribute ~= nil and type(attribute.name) == "string" and #__TS__StringTrim(attribute.name) > 0 then
+                    return true, __TS__StringTrim(attribute.name)
+                end
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return ""
+end
+local function GetMainAttributeName(uiChannelIndex)
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local attribute = GetAttributeByUIChannel(uiChannelIndex)
+            if attribute ~= nil and attribute ~= nil then
+                do
+                    local ____try, ____hasReturned, ____returnValue = pcall(function()
+                        local name = attribute.name
+                        if type(name) == "string" and #__TS__StringTrim(name) > 0 then
+                            return true, __TS__StringTrim(name)
+                        end
+                    end)
+                    if ____try and ____hasReturned then
+                        return true, ____returnValue
+                    end
+                end
+                local name = GetStringProperty(attribute, "NAME")
+                if #name > 0 then
+                    return true, name
+                end
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return ""
+end
+local function GetAttributeChannelSets(fixtureHandle, attributeName, uiChannelIndex)
+    local channels = GetUIChannels(fixtureHandle, true)
+    if channels == nil or channels == nil then
+        return nil
+    end
+    local matchedChannel = nil
+    for key in pairs(channels) do
+        do
+            local channel = channels[key]
+            if channel == nil or channel == nil then
+                goto __continue38
+            end
+            local rawIndex = channel.INDEX
+            if type(rawIndex) ~= "number" then
+                goto __continue38
+            end
+            if rawIndex - 1 == uiChannelIndex then
+                matchedChannel = channel
+                break
+            end
+        end
+        ::__continue38::
+    end
+    if matchedChannel == nil then
+        return nil
+    end
+    local mainAttributeName = GetMainAttributeName(uiChannelIndex)
+    if #mainAttributeName == 0 then
+        return nil
+    end
+    local attributeIndex = nil
+    do
+        local function ____catch(err)
+            attributeIndex = nil
+        end
+        local ____try, ____hasReturned = pcall(function()
+            attributeIndex = GetAttributeIndex(mainAttributeName)
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    if attributeIndex == nil or attributeIndex == nil then
+        return nil
+    end
+    local channelFunction = nil
+    do
+        local function ____catch(err)
+            channelFunction = nil
+        end
+        local ____try, ____hasReturned = pcall(function()
+            channelFunction = GetChannelFunction(uiChannelIndex, attributeIndex)
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    if channelFunction == nil or channelFunction == nil then
+        return nil
+    end
+    local children = {}
+    do
+        local function ____catch(err)
+            children = {}
+        end
+        local ____try, ____hasReturned = pcall(function()
+            children = GetObjectChildren(channelFunction)
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    local channelSets = {}
+    do
+        local i = 0
+        while i < #children do
+            do
+                local cs = children[i + 1]
+                if cs == nil or cs == nil then
+                    goto __continue54
+                end
+                local name = GetChannelSetName(cs, i + 1)
+                if IsNoFeature(name) then
+                    goto __continue54
+                end
+                if IsTechnicalBeamChannelSet(name) then
+                    goto __continue54
+                end
+                channelSets[#channelSets + 1] = {index = i + 1, name = name}
+            end
+            ::__continue54::
+            i = i + 1
+        end
+    end
+    if #channelSets > 0 then
+        return {attribute = attributeName, channelSets = channelSets}
+    end
+    return nil
+end
+local function DebugPropertyCandidates(handle, label)
+    local properties = {
+        "NAME",
+        "FROM",
+        "TO",
+        "DMXFROM",
+        "DMXTO",
+        "PHYSICALFROM",
+        "PHYSICALTO",
+        "WHEELSLOTINDEX",
+        "CHANNELSETINDEX",
+        "VALUE",
+        "VALUEFROM",
+        "VALUETO",
+        "REALFROM",
+        "REALTO",
+        "MIN",
+        "MAX",
+        "START",
+        "END",
+        "LOW",
+        "HIGH",
+        "RANGE",
+        "DEFAULT",
+        "INVERT"
     }
+    Echo(("[ABE]   " .. label) .. " PROPERTY PROBE")
+    do
+        local i = 0
+        while i < #properties do
+            local property = properties[i + 1]
+            local value = GetStringProperty(handle, property)
+            if #value > 0 then
+                Echo((("[ABE]     " .. property) .. "=") .. value)
+            end
+            i = i + 1
+        end
+    end
+end
+local function DebugEffectWheelObject(fixture, fixtureHandle)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] DEBUG EFFECTWHEEL OBJECT")
+    Echo(((("[ABE] FIXTURE " .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+    Echo("[ABE] =======================================")
+    local uiIndex = 4
+    local attribute = nil
+    do
+        local function ____catch(err)
+            attribute = nil
+        end
+        local ____try, ____hasReturned = pcall(function()
+            attribute = GetAttributeByUIChannel(uiIndex)
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    Echo("[ABE] ATTRIBUTE OBJECT=" .. ((attribute == nil or attribute == nil) and "<nil>" or GetNamedAddress(attribute)))
+    if attribute ~= nil and attribute ~= nil then
+        DebugPropertyCandidates(attribute, "ATTRIBUTE")
+        local children = GetObjectChildren(attribute)
+        Echo("[ABE] ATTRIBUTE CHILDREN=" .. tostring(#children))
+        do
+            local i = 0
+            while i < #children do
+                do
+                    local child = children[i + 1]
+                    if child == nil or child == nil then
+                        goto __continue68
+                    end
+                    Echo((("[ABE] ATTRIBUTE CHILD #" .. tostring(i + 1)) .. " ADDR=") .. GetNamedAddress(child))
+                    DebugPropertyCandidates(
+                        child,
+                        "ATTRIBUTE CHILD #" .. tostring(i + 1)
+                    )
+                    local grandchildren = GetObjectChildren(child)
+                    Echo("[ABE]   CHILDREN=" .. tostring(#grandchildren))
+                    do
+                        local j = 0
+                        while j < #grandchildren do
+                            do
+                                local gc = grandchildren[j + 1]
+                                if gc == nil or gc == nil then
+                                    goto __continue71
+                                end
+                                Echo((("[ABE]   CHILD #" .. tostring(j + 1)) .. " ADDR=") .. GetNamedAddress(gc))
+                                DebugPropertyCandidates(
+                                    gc,
+                                    "ATTRIBUTE GRANDCHILD #" .. tostring(j + 1)
+                                )
+                            end
+                            ::__continue71::
+                            j = j + 1
+                        end
+                    end
+                end
+                ::__continue68::
+                i = i + 1
+            end
+        end
+    end
+    local fixtureType = nil
+    do
+        local function ____catch(err)
+            fixtureType = nil
+        end
+        local ____try, ____hasReturned = pcall(function()
+            fixtureType = fixtureHandle.FixtureType
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    if fixtureType ~= nil and fixtureType ~= nil then
+        Echo("[ABE] FIXTURETYPE=" .. GetNamedAddress(fixtureType))
+        local defs = fixtureType.Get(fixtureType, "AttributeDefinitions")
+        if defs ~= nil and defs ~= nil then
+            Echo("[ABE] ATTRIBUTE DEFINITIONS=" .. GetNamedAddress(defs))
+            local defChildren = GetObjectChildren(defs)
+            Echo("[ABE] ATTRIBUTE DEFINITIONS CHILDREN=" .. tostring(#defChildren))
+            do
+                local i = 0
+                while i < #defChildren do
+                    do
+                        local child = defChildren[i + 1]
+                        if child == nil or child == nil then
+                            goto __continue78
+                        end
+                        local name = GetStringProperty(child, "NAME")
+                        Echo((((("[ABE] ATTRIBUTE DEF #" .. tostring(i + 1)) .. " NAME=") .. (#name > 0 and name or "<nil>")) .. " ADDR=") .. GetNamedAddress(child))
+                        DebugPropertyCandidates(
+                            child,
+                            "ATTRIBUTE DEF #" .. tostring(i + 1)
+                        )
+                        local children = GetObjectChildren(child)
+                        Echo("[ABE]   DEF CHILDREN=" .. tostring(#children))
+                        do
+                            local j = 0
+                            while j < #children do
+                                do
+                                    local c = children[j + 1]
+                                    if c == nil or c == nil then
+                                        goto __continue81
+                                    end
+                                    local childName = GetStringProperty(c, "NAME")
+                                    Echo((((("[ABE]   DEF CHILD #" .. tostring(j + 1)) .. " NAME=") .. (#childName > 0 and childName or "<nil>")) .. " ADDR=") .. GetNamedAddress(c))
+                                    DebugPropertyCandidates(
+                                        c,
+                                        "DEF CHILD #" .. tostring(j + 1)
+                                    )
+                                end
+                                ::__continue81::
+                                j = j + 1
+                            end
+                        end
+                    end
+                    ::__continue78::
+                    i = i + 1
+                end
+            end
+        end
+    end
+    Echo("[ABE] =======================================")
+end
+local function DebugEffectWheelDMXModes(fixture, fixtureHandle)
+    Echo("[ABE]   EFFECTWHEEL DMXMODE SEARCH")
+    local fixtureType = nil
+    do
+        local function ____catch(err)
+            fixtureType = nil
+        end
+        local ____try, ____hasReturned = pcall(function()
+            fixtureType = fixtureHandle.FixtureType
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    if fixtureType == nil or fixtureType == nil then
+        Echo("[ABE]   FIXTURETYPE = NIL")
+        return
+    end
+    local dmxModes = nil
+    do
+        local function ____catch(err)
+            dmxModes = nil
+        end
+        local ____try, ____hasReturned = pcall(function()
+            dmxModes = fixtureType.DMXModes
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    if dmxModes == nil or dmxModes == nil then
+        do
+            local function ____catch(err)
+                dmxModes = nil
+            end
+            local ____try, ____hasReturned = pcall(function()
+                dmxModes = fixtureType.Get(fixtureType, "DMXModes")
+            end)
+            if not ____try then
+                ____catch(____hasReturned)
+            end
+        end
+    end
+    if dmxModes == nil or dmxModes == nil then
+        Echo("[ABE]   DMXMODES = NIL")
+        return
+    end
+    Echo("[ABE]   DMXMODES ADDR=" .. GetNamedAddress(dmxModes))
+    local modes = GetObjectChildren(dmxModes)
+    Echo("[ABE]   DMXMODES CHILDREN=" .. tostring(#modes))
+    do
+        local i = 0
+        while i < #modes do
+            do
+                local mode = modes[i + 1]
+                if mode == nil or mode == nil then
+                    goto __continue94
+                end
+                local modeName = GetStringProperty(mode, "NAME")
+                Echo((((("[ABE]   MODE #" .. tostring(i + 1)) .. " NAME=") .. (#modeName > 0 and modeName or "<nil>")) .. " ADDR=") .. GetNamedAddress(mode))
+                local modeChildren = GetObjectChildren(mode)
+                Echo("[ABE]     MODE CHILDREN=" .. tostring(#modeChildren))
+                do
+                    local j = 0
+                    while j < #modeChildren do
+                        do
+                            local child = modeChildren[j + 1]
+                            if child == nil or child == nil then
+                                goto __continue97
+                            end
+                            local name = GetStringProperty(child, "NAME")
+                            local addr = GetNamedAddress(child)
+                            Echo((((("[ABE]     MODE CHILD #" .. tostring(j + 1)) .. " NAME=") .. (#name > 0 and name or "<nil>")) .. " ADDR=") .. addr)
+                            DebugPropertyCandidates(child, "DMX MODE CHILD")
+                            local grandchildren = GetObjectChildren(child)
+                            Echo("[ABE]       CHILDREN=" .. tostring(#grandchildren))
+                            do
+                                local k = 0
+                                while k < #grandchildren do
+                                    do
+                                        local gc = grandchildren[k + 1]
+                                        if gc == nil or gc == nil then
+                                            goto __continue100
+                                        end
+                                        local gcName = GetStringProperty(gc, "NAME")
+                                        local gcAddr = GetNamedAddress(gc)
+                                        local lower = NormalizeName((gcName .. " ") .. gcAddr)
+                                        if (string.find(lower, "effectwheel", nil, true) or 0) - 1 < 0 and (string.find(lower, "prism", nil, true) or 0) - 1 < 0 and (string.find(lower, "gobo", nil, true) or 0) - 1 < 0 and (string.find(lower, "main module", nil, true) or 0) - 1 < 0 then
+                                            goto __continue100
+                                        end
+                                        Echo((((("[ABE]       MATCH #" .. tostring(k + 1)) .. " NAME=") .. (#gcName > 0 and gcName or "<nil>")) .. " ADDR=") .. gcAddr)
+                                        DebugPropertyCandidates(gc, "DMX MATCH GRANDCHILD")
+                                        local effectWheelChildren = GetObjectChildren(gc)
+                                        if #effectWheelChildren == 0 then
+                                            DebugPropertyCandidates(gc, "DMX MATCH GRANDCHILD EMPTY")
+                                        end
+                                        do
+                                            local ew = 0
+                                            while ew < #effectWheelChildren do
+                                                do
+                                                    local effectWheelChild = effectWheelChildren[ew + 1]
+                                                    if effectWheelChild == nil or effectWheelChild == nil then
+                                                        goto __continue105
+                                                    end
+                                                    local effectWheelChildName = GetStringProperty(effectWheelChild, "NAME")
+                                                    local effectWheelChildAddr = GetNamedAddress(effectWheelChild)
+                                                    Echo((((("[ABE]         EFFECTWHEEL CHILD #" .. tostring(ew + 1)) .. " NAME=") .. (#effectWheelChildName > 0 and effectWheelChildName or "<nil>")) .. " ADDR=") .. effectWheelChildAddr)
+                                                    DebugPropertyCandidates(effectWheelChild, "EFFECTWHEEL DMX CHILD")
+                                                    local nested = GetObjectChildren(effectWheelChild)
+                                                    Echo("[ABE]           CHILDREN=" .. tostring(#nested))
+                                                    do
+                                                        local ez = 0
+                                                        while ez < #nested do
+                                                            do
+                                                                local nestedChild = nested[ez + 1]
+                                                                if nestedChild == nil or nestedChild == nil then
+                                                                    goto __continue108
+                                                                end
+                                                                Echo((((("[ABE]           CHILD #" .. tostring(ez + 1)) .. " NAME=") .. GetStringProperty(nestedChild, "NAME")) .. " ADDR=") .. GetNamedAddress(nestedChild))
+                                                                DebugPropertyCandidates(nestedChild, "EFFECTWHEEL NESTED CHILD")
+                                                            end
+                                                            ::__continue108::
+                                                            ez = ez + 1
+                                                        end
+                                                    end
+                                                end
+                                                ::__continue105::
+                                                ew = ew + 1
+                                            end
+                                        end
+                                        local ggc = GetObjectChildren(gc)
+                                        Echo("[ABE]         CHILDREN=" .. tostring(#ggc))
+                                        do
+                                            local m = 0
+                                            while m < #ggc do
+                                                do
+                                                    local x = ggc[m + 1]
+                                                    if x == nil or x == nil then
+                                                        goto __continue111
+                                                    end
+                                                    Echo((((("[ABE]         CHILD #" .. tostring(m + 1)) .. " NAME=") .. GetStringProperty(x, "NAME")) .. " ADDR=") .. GetNamedAddress(x))
+                                                    DebugPropertyCandidates(x, "DMX MATCH CHILD")
+                                                end
+                                                ::__continue111::
+                                                m = m + 1
+                                            end
+                                        end
+                                    end
+                                    ::__continue100::
+                                    k = k + 1
+                                end
+                            end
+                        end
+                        ::__continue97::
+                        j = j + 1
+                    end
+                end
+            end
+            ::__continue94::
+            i = i + 1
+        end
+    end
+end
+local function DebugEffectWheelWheelTree(fixture, fixtureHandle)
+    Echo("[ABE]   EFFECTWHEEL WHEEL TREE")
+    local fixtureType = nil
+    do
+        local function ____catch(err)
+            fixtureType = nil
+        end
+        local ____try, ____hasReturned = pcall(function()
+            fixtureType = fixtureHandle.FixtureType
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    if fixtureType == nil or fixtureType == nil then
+        Echo("[ABE]   FIXTURETYPE = NIL")
+        return
+    end
+    local wheels = nil
+    do
+        local function ____catch(err)
+            wheels = nil
+        end
+        local ____try, ____hasReturned = pcall(function()
+            wheels = fixtureType.Wheels
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    if wheels == nil or wheels == nil then
+        Echo("[ABE]   WHEELS = NIL")
+        return
+    end
+    local wheelChildren = GetObjectChildren(wheels)
+    do
+        local i = 0
+        while i < #wheelChildren do
+            do
+                local wheel = wheelChildren[i + 1]
+                if wheel == nil or wheel == nil then
+                    goto __continue121
+                end
+                local wheelName = GetChannelSetName(wheel, i + 1)
+                if NormalizeName(wheelName) ~= "e" then
+                    goto __continue121
+                end
+                Echo("[ABE]   WHEEL E ADDR=" .. GetNamedAddress(wheel))
+                DebugPropertyCandidates(wheel, "WHEEL E")
+                local slots = GetObjectChildren(wheel)
+                Echo("[ABE]   WHEEL E CHILDREN=" .. tostring(#slots))
+                do
+                    local j = 0
+                    while j < #slots do
+                        do
+                            local slot = slots[j + 1]
+                            if slot == nil or slot == nil then
+                                goto __continue125
+                            end
+                            local slotName = GetChannelSetName(slot, j + 1)
+                            Echo((((("[ABE]   SLOT #" .. tostring(j + 1)) .. " NAME=") .. slotName) .. " ADDR=") .. GetNamedAddress(slot))
+                            DebugPropertyCandidates(
+                                slot,
+                                "WHEEL E SLOT #" .. tostring(j + 1)
+                            )
+                            local children = GetObjectChildren(slot)
+                            Echo("[ABE]     SLOT CHILDREN=" .. tostring(#children))
+                            do
+                                local k = 0
+                                while k < #children do
+                                    do
+                                        local child = children[k + 1]
+                                        if child == nil or child == nil then
+                                            goto __continue128
+                                        end
+                                        Echo((("[ABE]     CHILD #" .. tostring(k + 1)) .. " ADDR=") .. GetNamedAddress(child))
+                                        DebugPropertyCandidates(
+                                            child,
+                                            "SLOT CHILD #" .. tostring(k + 1)
+                                        )
+                                        local grandchildren = GetObjectChildren(child)
+                                        Echo("[ABE]       CHILD CHILDREN=" .. tostring(#grandchildren))
+                                        do
+                                            local m = 0
+                                            while m < #grandchildren do
+                                                do
+                                                    local gc = grandchildren[m + 1]
+                                                    if gc == nil or gc == nil then
+                                                        goto __continue131
+                                                    end
+                                                    Echo((("[ABE]       GRANDCHILD #" .. tostring(m + 1)) .. " ADDR=") .. GetNamedAddress(gc))
+                                                    DebugPropertyCandidates(
+                                                        gc,
+                                                        "SLOT GRANDCHILD #" .. tostring(m + 1)
+                                                    )
+                                                end
+                                                ::__continue131::
+                                                m = m + 1
+                                            end
+                                        end
+                                    end
+                                    ::__continue128::
+                                    k = k + 1
+                                end
+                            end
+                        end
+                        ::__continue125::
+                        j = j + 1
+                    end
+                end
+                break
+            end
+            ::__continue121::
+            i = i + 1
+        end
+    end
+end
+local function DebugEffectWheelUIChannel(channel)
+    Echo("[ABE]   EFFECTWHEEL UI CHANNEL OBJECT")
+    DebugPropertyCandidates(channel, "UI CHANNEL")
+    local properties = {
+        "ATTRIBUTE",
+        "SUBATTRIBUTE",
+        "INDEX",
+        "WHEEL",
+        "WHEELINDEX",
+        "WHEELNAME",
+        "LINK",
+        "CHANNEL",
+        "CHANNELINDEX",
+        "FUNCTION",
+        "FUNCTIONINDEX",
+        "FEATURE",
+        "FEATUREGROUP"
+    }
+    do
+        local i = 0
+        while i < #properties do
+            local property = properties[i + 1]
+            local value = GetStringProperty(channel, property)
+            if #value > 0 then
+                Echo((("[ABE]     " .. property) .. "=") .. value)
+            end
+            i = i + 1
+        end
+    end
+    local children = GetObjectChildren(channel)
+    Echo("[ABE]   UI CHANNEL CHILDREN=" .. tostring(#children))
+    do
+        local i = 0
+        while i < #children do
+            do
+                local child = children[i + 1]
+                if child == nil or child == nil then
+                    goto __continue138
+                end
+                Echo((("[ABE]   UI CHILD #" .. tostring(i + 1)) .. " ADDR=") .. GetNamedAddress(child))
+                DebugPropertyCandidates(
+                    child,
+                    "UI CHILD #" .. tostring(i + 1)
+                )
+            end
+            ::__continue138::
+            i = i + 1
+        end
+    end
+end
+local function DebugEffectWheelDefinition(fixture, fixtureHandle)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] DEBUG EFFECTWHEEL DEFINITION")
+    Echo(((("[ABE] FIXTURE " .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+    Echo("[ABE] =======================================")
+    local channels = GetUIChannels(fixtureHandle, true)
+    if channels == nil or channels == nil then
+        Echo("[ABE] GetUIChannels = NIL")
+        return
+    end
+    for key in pairs(channels) do
+        do
+            local channel = channels[key]
+            if channel == nil or channel == nil then
+                goto __continue142
+            end
+            local rawIndex = nil
+            local subAttribute = ""
+            do
+                pcall(function()
+                    rawIndex = channel.INDEX
+                end)
+            end
+            do
+                pcall(function()
+                    local v = channel.SUBATTRIBUTE
+                    if type(v) == "string" then
+                        subAttribute = __TS__StringTrim(v)
+                    end
+                end)
+            end
+            if #subAttribute == 0 then
+                subAttribute = "" .. GetUIChannelAttribute(channel)
+            end
+            if NormalizeName(subAttribute) ~= "effectwheel" then
+                goto __continue142
+            end
+            local uiIndex = type(rawIndex) == "number" and rawIndex - 1 or -1
+            Echo((("[ABE] EFFECTWHEEL RAW INDEX=" .. tostring(rawIndex)) .. " NORMALIZED=") .. tostring(uiIndex))
+            DebugEffectWheelUIChannel(channel)
+            DebugEffectWheelWheelTree(fixture, fixtureHandle)
+            DebugEffectWheelDMXModes(fixture, fixtureHandle)
+            local mainAttribute = GetMainAttributeName(uiIndex)
+            Echo("[ABE] MAIN ATTRIBUTE=" .. mainAttribute)
+            local attributeIndex = nil
+            do
+                pcall(function()
+                    attributeIndex = GetAttributeIndex(mainAttribute)
+                end)
+            end
+            Echo("[ABE] ATTRIBUTE INDEX=" .. tostring(attributeIndex))
+            local channelFunction = nil
+            do
+                pcall(function()
+                    channelFunction = GetChannelFunction(uiIndex, attributeIndex)
+                end)
+            end
+            if channelFunction == nil or channelFunction == nil then
+                Echo("[ABE] CHANNEL FUNCTION = NIL")
+                goto __continue142
+            end
+            Echo("[ABE] CHANNEL FUNCTION ADDR=" .. GetNamedAddress(channelFunction))
+            DebugPropertyCandidates(channelFunction, "CHANNEL FUNCTION")
+            local children = GetObjectChildren(channelFunction)
+            Echo("[ABE] CHANNEL FUNCTION CHILDREN=" .. tostring(#children))
+            do
+                local i = 0
+                while i < #children do
+                    do
+                        local child = children[i + 1]
+                        if child == nil or child == nil then
+                            goto __continue153
+                        end
+                        local name = GetChannelSetName(child, i + 1)
+                        Echo((((("[ABE] SET #" .. tostring(i + 1)) .. " NAME=") .. name) .. " ADDR=") .. GetNamedAddress(child))
+                        DebugPropertyCandidates(
+                            child,
+                            "SET #" .. tostring(i + 1)
+                        )
+                        local grandchildren = GetObjectChildren(child)
+                        Echo("[ABE]   SET CHILDREN=" .. tostring(#grandchildren))
+                        do
+                            local j = 0
+                            while j < #grandchildren do
+                                do
+                                    local gc = grandchildren[j + 1]
+                                    if gc == nil or gc == nil then
+                                        goto __continue156
+                                    end
+                                    Echo((("[ABE]     CHILD #" .. tostring(j + 1)) .. " ADDR=") .. GetNamedAddress(gc))
+                                    DebugPropertyCandidates(
+                                        gc,
+                                        "SET CHILD #" .. tostring(j + 1)
+                                    )
+                                end
+                                ::__continue156::
+                                j = j + 1
+                            end
+                        end
+                    end
+                    ::__continue153::
+                    i = i + 1
+                end
+            end
+        end
+        ::__continue142::
+    end
+    Echo("[ABE] =======================================")
+end
+local function DebugGobo3ChannelSets(fixture, fixtureHandle)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] DEBUG GOBO3 CHANNELSETS")
+    Echo(((("[ABE] FIXTURE " .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+    Echo("[ABE] =======================================")
+    local channels = GetUIChannels(fixtureHandle, true)
+    if channels == nil or channels == nil then
+        Echo("[ABE] GetUIChannels = NIL")
+        return
+    end
+    local found = 0
+    for key in pairs(channels) do
+        do
+            local channel = channels[key]
+            if channel == nil or channel == nil then
+                goto __continue161
+            end
+            local subAttribute = ""
+            local rawIndex = nil
+            do
+                pcall(function()
+                    rawIndex = channel.INDEX
+                end)
+            end
+            do
+                pcall(function()
+                    local value = channel.SUBATTRIBUTE
+                    if type(value) == "string" then
+                        subAttribute = __TS__StringTrim(value)
+                    end
+                end)
+            end
+            if subAttribute ~= "Gobo3" then
+                goto __continue161
+            end
+            found = found + 1
+            Echo("[ABE] Gobo3 UI CHANNEL #" .. tostring(found))
+            Echo("[ABE]   KEY=" .. tostring(key))
+            Echo("[ABE]   RAW INDEX=" .. tostring(rawIndex))
+            local uiIndex = type(rawIndex) == "number" and rawIndex - 1 or -1
+            Echo("[ABE]   NORMALIZED UI INDEX=" .. tostring(uiIndex))
+            local mainAttributeName = ""
+            if uiIndex >= 0 then
+                mainAttributeName = GetMainAttributeName(uiIndex)
+            end
+            Echo("[ABE]   MAIN ATTRIBUTE=" .. (#mainAttributeName > 0 and mainAttributeName or "<nil>"))
+            local attributeIndex = nil
+            if #mainAttributeName > 0 then
+                do
+                    local function ____catch(err)
+                        attributeIndex = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        attributeIndex = GetAttributeIndex(mainAttributeName)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+            end
+            Echo("[ABE]   ATTRIBUTE INDEX=" .. ((attributeIndex == nil or attributeIndex == nil) and "<nil>" or tostring(attributeIndex)))
+            local channelFunction = nil
+            if uiIndex >= 0 and attributeIndex ~= nil and attributeIndex ~= nil then
+                do
+                    local function ____catch(err)
+                        channelFunction = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        channelFunction = GetChannelFunction(uiIndex, attributeIndex)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+            end
+            Echo("[ABE]   CHANNEL FUNCTION=" .. ((channelFunction == nil or channelFunction == nil) and "<nil>" or GetNamedAddress(channelFunction)))
+            local children = {}
+            if channelFunction ~= nil and channelFunction ~= nil then
+                do
+                    local function ____catch(err)
+                        children = {}
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        children = GetObjectChildren(channelFunction)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+            end
+            Echo("[ABE]   CHANNEL SET COUNT=" .. tostring(#children))
+            do
+                local i = 0
+                while i < #children do
+                    do
+                        local child = children[i + 1]
+                        if child == nil or child == nil then
+                            goto __continue178
+                        end
+                        local name = GetChannelSetName(child, i + 1)
+                        Echo((("[ABE]   SET #" .. tostring(i + 1)) .. " NAME=") .. name)
+                        Echo("[ABE]     ADDR=" .. GetNamedAddress(child))
+                        Echo("[ABE]     DMXFROM=" .. GetStringProperty(child, "DMXFROM"))
+                        Echo("[ABE]     DMXTO=" .. GetStringProperty(child, "DMXTO"))
+                        Echo("[ABE]     WHEELSLOTINDEX=" .. GetStringProperty(child, "WHEELSLOTINDEX"))
+                        Echo("[ABE]     PHYSICALFROM=" .. GetStringProperty(child, "PHYSICALFROM"))
+                        Echo("[ABE]     PHYSICALTO=" .. GetStringProperty(child, "PHYSICALTO"))
+                    end
+                    ::__continue178::
+                    i = i + 1
+                end
+            end
+        end
+        ::__continue161::
+    end
+    Echo("[ABE] Gobo3 UI CHANNELS FOUND=" .. tostring(found))
+    Echo("[ABE] =======================================")
+end
+local function DebugFixtureTypeLinks(fixture, fixtureHandle)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] DEBUG FIXTURE TYPE LINKS")
+    Echo(((("[ABE] FIXTURE " .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+    Echo("[ABE] =======================================")
+    local properties = {
+        "FixtureType",
+        "FIXTURETYPE",
+        "fixturetype",
+        "FType",
+        "FTYPE",
+        "Type",
+        "TYPE"
+    }
+    do
+        local i = 0
+        while i < #properties do
+            do
+                local property = properties[i + 1]
+                local value = nil
+                do
+                    local function ____catch(err)
+                        value = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        value = fixtureHandle[property]
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                if value == nil or value == nil then
+                    do
+                        local function ____catch(err)
+                            value = nil
+                        end
+                        local ____try, ____hasReturned = pcall(function()
+                            value = fixtureHandle.Get(fixtureHandle, property)
+                        end)
+                        if not ____try then
+                            ____catch(____hasReturned)
+                        end
+                    end
+                end
+                if value == nil or value == nil then
+                    goto __continue183
+                end
+                local address = ""
+                local name = ""
+                do
+                    pcall(function()
+                        local v = value.ToAddr(value, true)
+                        if v ~= nil and v ~= nil then
+                            address = tostring(v)
+                        end
+                    end)
+                end
+                do
+                    pcall(function()
+                        local v = value.name
+                        if type(v) == "string" then
+                            name = v
+                        end
+                    end)
+                end
+                if #name == 0 then
+                    do
+                        pcall(function()
+                            local v = value.Get(value, "NAME")
+                            if v ~= nil and v ~= nil then
+                                name = tostring(v)
+                            end
+                        end)
+                    end
+                end
+                Echo((((("[ABE] PROP " .. property) .. " -> NAME=") .. (#name > 0 and name or "<nil>")) .. " ADDR=") .. (#address > 0 and address or "<nil>"))
+                local children = {}
+                do
+                    local function ____catch(err)
+                        children = {}
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        children = GetObjectChildren(value)
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                Echo("[ABE]   CHILDREN=" .. tostring(#children))
+                do
+                    local ch = 0
+                    while ch < #children and ch < 10 do
+                        local child = children[ch + 1]
+                        local childName = ""
+                        local childAddr = ""
+                        do
+                            pcall(function()
+                                local v = child.name
+                                if type(v) == "string" then
+                                    childName = v
+                                end
+                            end)
+                        end
+                        if #childName == 0 then
+                            do
+                                pcall(function()
+                                    local v = child.Get(child, "NAME")
+                                    if v ~= nil and v ~= nil then
+                                        childName = tostring(v)
+                                    end
+                                end)
+                            end
+                        end
+                        do
+                            pcall(function()
+                                local v = child.ToAddr(child, true)
+                                if v ~= nil and v ~= nil then
+                                    childAddr = tostring(v)
+                                end
+                            end)
+                        end
+                        Echo((((("[ABE]   CHILD #" .. tostring(ch + 1)) .. " NAME=") .. (#childName > 0 and childName or "<nil>")) .. " ADDR=") .. (#childAddr > 0 and childAddr or "<nil>"))
+                        ch = ch + 1
+                    end
+                end
+            end
+            ::__continue183::
+            i = i + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+end
+local function DebugFixtureTypeWheels(fixture, fixtureHandle)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] DEBUG FIXTURE TYPE WHEELS")
+    Echo(((("[ABE] FIXTURE " .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+    Echo("[ABE] =======================================")
+    local fixtureType = nil
+    do
+        local function ____catch(err)
+            fixtureType = nil
+        end
+        local ____try, ____hasReturned = pcall(function()
+            fixtureType = fixtureHandle.FixtureType
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    if fixtureType == nil or fixtureType == nil then
+        Echo("[ABE] FixtureType = NIL")
+        return
+    end
+    local wheels = nil
+    do
+        local function ____catch(err)
+            wheels = nil
+        end
+        local ____try, ____hasReturned = pcall(function()
+            wheels = fixtureType.Wheels
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    if wheels == nil or wheels == nil then
+        do
+            local function ____catch(err)
+                wheels = nil
+            end
+            local ____try, ____hasReturned = pcall(function()
+                wheels = fixtureType.Get(fixtureType, "Wheels")
+            end)
+            if not ____try then
+                ____catch(____hasReturned)
+            end
+        end
+    end
+    if wheels == nil or wheels == nil then
+        Echo("[ABE] Wheels = NIL")
+        return
+    end
+    local wheelChildren = GetObjectChildren(wheels)
+    Echo("[ABE] WHEELS CHILDREN=" .. tostring(#wheelChildren))
+    do
+        local i = 0
+        while i < #wheelChildren do
+            local wheel = wheelChildren[i + 1]
+            local name = ""
+            do
+                pcall(function()
+                    local v = wheel.name
+                    if type(v) == "string" then
+                        name = v
+                    end
+                end)
+            end
+            if #name == 0 then
+                do
+                    pcall(function()
+                        local v = wheel.Get(wheel, "NAME")
+                        if v ~= nil and v ~= nil then
+                            name = tostring(v)
+                        end
+                    end)
+                end
+            end
+            local addr = ""
+            do
+                pcall(function()
+                    local v = wheel.ToAddr(wheel, true)
+                    if v ~= nil and v ~= nil then
+                        addr = tostring(v)
+                    end
+                end)
+            end
+            Echo((((("[ABE] WHEEL #" .. tostring(i + 1)) .. " NAME=") .. (#name > 0 and name or "<nil>")) .. " ADDR=") .. (#addr > 0 and addr or "<nil>"))
+            local slots = GetObjectChildren(wheel)
+            Echo("[ABE]   CHILDREN=" .. tostring(#slots))
+            do
+                local j = 0
+                while j < #slots do
+                    local slot = slots[j + 1]
+                    local slotName = ""
+                    do
+                        pcall(function()
+                            local v = slot.name
+                            if type(v) == "string" then
+                                slotName = v
+                            end
+                        end)
+                    end
+                    if #slotName == 0 then
+                        do
+                            pcall(function()
+                                local v = slot.Get(slot, "NAME")
+                                if v ~= nil and v ~= nil then
+                                    slotName = tostring(v)
+                                end
+                            end)
+                        end
+                    end
+                    local slotAddr = ""
+                    do
+                        pcall(function()
+                            local v = slot.ToAddr(slot, true)
+                            if v ~= nil and v ~= nil then
+                                slotAddr = tostring(v)
+                            end
+                        end)
+                    end
+                    Echo((((("[ABE]   SLOT #" .. tostring(j + 1)) .. " NAME=") .. (#slotName > 0 and slotName or "<nil>")) .. " ADDR=") .. (#slotAddr > 0 and slotAddr or "<nil>"))
+                    j = j + 1
+                end
+            end
+            i = i + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+end
+function ____exports.DebugPrismWheelMapping(fixture)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] PRISM WHEEL SUMMARY")
+    Echo(((("[ABE] FIXTURE " .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+    Echo("[ABE] =======================================")
+    local fixtureHandle = FindFixtureHandle(fixture)
+    if fixtureHandle == nil or fixtureHandle == nil then
+        Echo("[ABE] FIXTURE HANDLE = NIL")
+        return
+    end
+    local fixtureType = nil
+    do
+        local function ____catch(err)
+            fixtureType = nil
+        end
+        local ____try, ____hasReturned = pcall(function()
+            fixtureType = fixtureHandle.FixtureType
+        end)
+        if not ____try then
+            ____catch(____hasReturned)
+        end
+    end
+    local wheels = nil
+    if fixtureType ~= nil and fixtureType ~= nil then
+        do
+            local function ____catch(err)
+                wheels = nil
+            end
+            local ____try, ____hasReturned = pcall(function()
+                wheels = fixtureType.Wheels
+            end)
+            if not ____try then
+                ____catch(____hasReturned)
+            end
+        end
+        if wheels == nil or wheels == nil then
+            do
+                local function ____catch(err)
+                    wheels = nil
+                end
+                local ____try, ____hasReturned = pcall(function()
+                    wheels = fixtureType.Get(fixtureType, "Wheels")
+                end)
+                if not ____try then
+                    ____catch(____hasReturned)
+                end
+            end
+        end
+    end
+    if wheels ~= nil and wheels ~= nil then
+        local wheelChildren = GetObjectChildren(wheels)
+        local foundE = false
+        do
+            local w = 0
+            while w < #wheelChildren do
+                do
+                    local wheel = wheelChildren[w + 1]
+                    if wheel == nil or wheel == nil then
+                        goto __continue248
+                    end
+                    local wheelName = GetStringProperty(wheel, "NAME")
+                    if NormalizeName(wheelName) ~= "e" then
+                        goto __continue248
+                    end
+                    foundE = true
+                    local slots = GetObjectChildren(wheel)
+                    Echo("[ABE] WHEEL E SLOTS=" .. tostring(#slots))
+                    do
+                        local s = 0
+                        while s < #slots do
+                            do
+                                local slot = slots[s + 1]
+                                if slot == nil or slot == nil then
+                                    goto __continue252
+                                end
+                                local slotName = GetChannelSetName(slot, s + 1)
+                                Echo((("[ABE]   SLOT " .. tostring(s + 1)) .. " = ") .. slotName)
+                            end
+                            ::__continue252::
+                            s = s + 1
+                        end
+                    end
+                    break
+                end
+                ::__continue248::
+                w = w + 1
+            end
+        end
+        if not foundE then
+            Echo("[ABE] WHEEL E = NOT FOUND")
+        end
+    else
+        Echo("[ABE] WHEELS = NIL")
+    end
+    local channels = GetUIChannels(fixtureHandle, true)
+    if channels ~= nil and channels ~= nil then
+        Echo("[ABE] ROTATION-RELATED UI ATTRIBUTES")
+        local foundRotation = false
+        for key in pairs(channels) do
+            do
+                local channel = channels[key]
+                if channel == nil or channel == nil then
+                    goto __continue257
+                end
+                local subAttribute = ""
+                do
+                    pcall(function()
+                        local v = channel.SUBATTRIBUTE
+                        if type(v) == "string" then
+                            subAttribute = __TS__StringTrim(v)
+                        end
+                    end)
+                end
+                local normalized = NormalizeName(subAttribute)
+                if (string.find(normalized, "effectindex", nil, true) or 0) - 1 < 0 and (string.find(normalized, "effectmacro", nil, true) or 0) - 1 < 0 then
+                    goto __continue257
+                end
+                local rawIndex = nil
+                do
+                    pcall(function()
+                        rawIndex = channel.INDEX
+                    end)
+                end
+                Echo((("[ABE]   UI " .. tostring(rawIndex)) .. " = ") .. subAttribute)
+                foundRotation = true
+            end
+            ::__continue257::
+        end
+        if not foundRotation then
+            Echo("[ABE]   NONE")
+        end
+    else
+        Echo("[ABE] UI CHANNELS = NIL")
+    end
+    local prismSets = DiscoverPrismChannelSets(fixtureHandle)
+    Echo("[ABE] DISCOVERED PRISM SETS=" .. tostring(#prismSets))
+    do
+        local i = 0
+        while i < #prismSets do
+            Echo((("[ABE]   " .. tostring(prismSets[i + 1].index)) .. " = ") .. prismSets[i + 1].name)
+            i = i + 1
+        end
+    end
+    Echo("[ABE] ROTATION VALUES: MANUAL / NOT AUTO-DETECTED")
+    Echo("[ABE] =======================================")
+end
+local ABE_PRISM_ROTATION_SLOTS = {
+    "STOP",
+    "SLOW",
+    "MID",
+    "FAST",
+    "SYM"
+}
+local function AddPrismWheelDefinition(fixture, fixtureHandle, result, offsetStart)
+    local prismSets = DiscoverPrismChannelSets(fixtureHandle)
+    if #prismSets == 0 then
+        return offsetStart
+    end
+    local offset = offsetStart
+    do
+        local i = 0
+        while i < #prismSets do
+            do
+                local set = prismSets[i + 1]
+                local exists = false
+                do
+                    local x = 0
+                    while x < #result do
+                        local existing = result[x + 1]
+                        if NormalizeName(existing.attribute) == "effectwheel" and existing.channelSetIndex == set.index then
+                            exists = true
+                            break
+                        end
+                        x = x + 1
+                    end
+                end
+                if not exists then
+                    result[#result + 1] = {
+                        key = "BEAM_PRISM_EFFECTWHEEL_" .. tostring(set.index),
+                        attribute = "EFFECTWHEEL",
+                        name = (GetFixtureLabel(fixture) .. " ") .. set.name,
+                        channelSetIndex = set.index,
+                        channelSetName = set.name,
+                        offset = offset,
+                        valueCommand = "Attribute \"EFFECTWHEEL\" At ChannelSet " .. tostring(set.index)
+                    }
+                    offset = offset + 1
+                end
+                if set.name == "Prism OFF" then
+                    goto __continue291
+                end
+                do
+                    local r = 0
+                    while r < #ABE_PRISM_ROTATION_SLOTS do
+                        local rotation = ABE_PRISM_ROTATION_SLOTS[r + 1]
+                        result[#result + 1] = {
+                            key = (("BEAM_PRISM_ROTATION_" .. tostring(set.index)) .. "_") .. string.lower(rotation),
+                            attribute = "EFFECTWHEEL",
+                            name = (((GetFixtureLabel(fixture) .. " ") .. set.name) .. " ") .. rotation,
+                            channelSetIndex = -1,
+                            channelSetName = set.name,
+                            offset = offset,
+                            valueCommand = ""
+                        }
+                        offset = offset + 1
+                        r = r + 1
+                    end
+                end
+            end
+            ::__continue291::
+            i = i + 1
+        end
+    end
+    return offset
+end
+local function IsIrisAttribute(name)
+    return NormalizeName(name) == "iris"
+end
+local function HasIrisAttribute(fixture)
+    do
+        local i = 0
+        while i < #fixture.attributes do
+            do
+                local discovered = fixture.attributes[i + 1]
+                if discovered.featureGroup ~= "BEAM" then
+                    goto __continue302
+                end
+                if IsIrisAttribute(discovered.name) then
+                    return true
+                end
+            end
+            ::__continue302::
+            i = i + 1
+        end
+    end
+    return false
+end
+local function IsBeamPresetTechnicalAttribute(name)
+    local value = NormalizeName(name)
+    if (string.find(value, "effectmacro", nil, true) or 0) - 1 >= 0 then
+        return true
+    end
+    if (string.find(value, "effectindex", nil, true) or 0) - 1 >= 0 then
+        return true
+    end
+    if (string.find(value, "rate", nil, true) or 0) - 1 >= 0 then
+        return true
+    end
+    if (string.find(value, "speed", nil, true) or 0) - 1 >= 0 then
+        return true
+    end
+    if (string.find(value, "duration", nil, true) or 0) - 1 >= 0 then
+        return true
+    end
+    if (string.find(value, "fade", nil, true) or 0) - 1 >= 0 then
+        return true
+    end
+    if (string.find(value, "time", nil, true) or 0) - 1 >= 0 then
+        return true
+    end
+    if (string.find(value, "effect", nil, true) or 0) - 1 >= 0 then
+        return true
+    end
+    return false
+end
+local function DiscoverBeamAttributes(fixture, fixtureHandle)
+    local result = {}
+    do
+        local i = 0
+        while i < #fixture.attributes do
+            do
+                local discovered = fixture.attributes[i + 1]
+                if discovered.uiChannelIndex == nil then
+                    goto __continue316
+                end
+                if discovered.featureGroup ~= "BEAM" then
+                    goto __continue316
+                end
+                if NormalizeName(discovered.name) == "shutter1" then
+                    goto __continue316
+                end
+                if IsIrisAttribute(discovered.name) then
+                    goto __continue316
+                end
+                if IsBeamPresetTechnicalAttribute(discovered.name) then
+                    goto __continue316
+                end
+                local info = GetAttributeChannelSets(fixtureHandle, discovered.name, discovered.uiChannelIndex)
+                if info == nil then
+                    goto __continue316
+                end
+                local exists = false
+                do
+                    local r = 0
+                    while r < #result do
+                        if NormalizeName(result[r + 1].attribute) == NormalizeName(info.attribute) then
+                            exists = true
+                            break
+                        end
+                        r = r + 1
+                    end
+                end
+                if not exists then
+                    result[#result + 1] = info
+                end
+            end
+            ::__continue316::
+            i = i + 1
+        end
+    end
+    local model = ResolveSemanticCapabilityModel(fixtureHandle)
+    local frost = ResolveSemanticAttributes(model, "FROST")
+    do
+        local i = 0
+        while i < #frost do
+            do
+                local discovered = frost[i + 1]
+                if discovered.uiChannelIndex == nil then
+                    goto __continue328
+                end
+                if IsBeamPresetTechnicalAttribute(discovered.name) then
+                    goto __continue328
+                end
+                local info = GetAttributeChannelSets(fixtureHandle, discovered.name, discovered.uiChannelIndex)
+                if info == nil then
+                    goto __continue328
+                end
+                local exists = false
+                do
+                    local r = 0
+                    while r < #result do
+                        if NormalizeName(result[r + 1].attribute) == NormalizeName(info.attribute) then
+                            exists = true
+                            break
+                        end
+                        r = r + 1
+                    end
+                end
+                if not exists then
+                    result[#result + 1] = info
+                end
+            end
+            ::__continue328::
+            i = i + 1
+        end
+    end
+    return result
+end
+local function SanitizeKey(value)
+    local result = ""
+    local normalized = NormalizeName(value)
+    do
+        local i = 0
+        while i < #normalized do
+            local code = __TS__StringCharCodeAt(normalized, i)
+            local ok = code >= 97 and code <= 122 or code >= 48 and code <= 57 or code == 95
+            if ok then
+                result = result .. __TS__StringSubstring(normalized, i, i + 1)
+            else
+                result = result .. "_"
+            end
+            i = i + 1
+        end
+    end
+    return result
+end
+local function GetDefinitions(fixture, fixtureHandle)
+    local result = {}
+    local attributes = DiscoverBeamAttributes(fixture, fixtureHandle)
+    local offset = PRESET_BEAM_EFFECT_START
+    do
+        local a = 0
+        while a < #attributes do
+            local info = attributes[a + 1]
+            local safeAttribute = SanitizeKey(info.attribute)
+            do
+                local s = 0
+                while s < #info.channelSets do
+                    local cs = info.channelSets[s + 1]
+                    result[#result + 1] = {
+                        key = (("BEAM_" .. safeAttribute) .. "_") .. tostring(cs.index),
+                        attribute = info.attribute,
+                        name = (((GetFixtureLabel(fixture) .. " ") .. info.attribute) .. " ") .. cs.name,
+                        channelSetIndex = cs.index,
+                        channelSetName = cs.name,
+                        offset = offset
+                    }
+                    offset = offset + 1
+                    s = s + 1
+                end
+            end
+            a = a + 1
+        end
+    end
+    if HasIrisAttribute(fixture) then
+        local irisSlots = {
+            {
+                key = "BEAM_IRIS_OPEN",
+                name = GetFixtureLabel(fixture) .. " Iris Open"
+            },
+            {
+                key = "BEAM_IRIS_MID",
+                name = GetFixtureLabel(fixture) .. " Iris Mid"
+            },
+            {
+                key = "BEAM_IRIS_CLOSED",
+                name = GetFixtureLabel(fixture) .. " Iris Closed"
+            }
+        }
+        do
+            local i = 0
+            while i < #irisSlots do
+                result[#result + 1] = {
+                    key = irisSlots[i + 1].key,
+                    attribute = "Iris",
+                    name = irisSlots[i + 1].name,
+                    channelSetIndex = -1,
+                    channelSetName = "",
+                    offset = offset,
+                    valueCommand = ""
+                }
+                offset = offset + 1
+                i = i + 1
+            end
+        end
+    end
+    AddPrismWheelDefinition(fixture, fixtureHandle, result, offset)
+    return result
+end
+function ____exports.DebugPrismTrace(fixture)
+    Echo("[ABE] PRISM TRACE")
+    local handle = FindFixtureHandle(fixture)
+    if handle == nil or handle == nil then
+        Echo("[ABE] HANDLE=NIL")
+        return
+    end
+    local sets = DiscoverPrismChannelSets(handle)
+    Echo("[ABE] PRISM SETS=" .. tostring(#sets))
+    do
+        local i = 0
+        while i < #sets do
+            Echo((("[ABE] PRISM SET " .. tostring(sets[i + 1].index)) .. " = ") .. sets[i + 1].name)
+            i = i + 1
+        end
+    end
 end
 function ____exports.BuildBeamCapturePlan(fixture)
     local result = {}
+    local handle = FindFixtureHandle(fixture)
+    if handle == nil then
+        return result
+    end
     local masterGroup = GetZoneGroupNumber(fixture.zone, GROUP_ROLE_MASTER)
-    local definitions = GetDefinitions(fixture)
+    local definitions = GetDefinitions(fixture, handle)
     do
         local i = 0
         while i < #definitions do
-            do
-                local definition = definitions[i + 1]
-                if definition.attribute == nil or #definition.attribute == 0 then
-                    goto __continue5
-                end
-                local presetNumber = GetZonePresetNumber(fixture.zone, definition.offset)
-                result[#result + 1] = {
-                    key = definition.key,
-                    name = definition.name,
-                    selectionCommand = "ClearAll; Group " .. tostring(masterGroup),
-                    valueCommand = (("Attribute \"" .. definition.attribute) .. "\" At ") .. tostring(definition.value),
-                    storeCommand = ((("Store Preset 3." .. tostring(presetNumber)) .. " \"") .. definition.name) .. "\" /Overwrite /NoConfirmation",
-                    clearCommand = "ClearAll"
-                }
-            end
-            ::__continue5::
+            local d = definitions[i + 1]
+            result[#result + 1] = {
+                key = d.key,
+                name = d.name,
+                selectionCommand = "ClearAll; Group " .. tostring(masterGroup),
+                valueCommand = d.valueCommand ~= nil and d.valueCommand or (("Attribute \"" .. d.attribute) .. "\" At ChannelSet ") .. tostring(d.channelSetIndex),
+                storeCommand = ((("Store Preset 5." .. tostring(GetZonePresetNumber(fixture.zone, d.offset))) .. " \"") .. d.name) .. "\" /Overwrite /NoConfirmation",
+                clearCommand = "ClearAll"
+            }
             i = i + 1
         end
     end
     return result
 end
 function ____exports.ReportBeamCapturePlan(fixture)
+    local handle = FindFixtureHandle(fixture)
     local steps = ____exports.BuildBeamCapturePlan(fixture)
-    Echo("[ABE] BEAM PRESET PLAN -> " .. fixture.name)
-    Echo("[ABE]   ZOOM ATTRIBUTE=" .. tostring(fixture.capabilities.zoomAttribute))
-    Echo("[ABE]   FROST ATTRIBUTE=" .. tostring(fixture.capabilities.frostAttribute))
-    Echo("[ABE]   PRISM ATTRIBUTE=" .. tostring(fixture.capabilities.prismAttribute))
-    Echo("[ABE]   STEPS=" .. tostring(#steps))
+    Echo(((("[ABE] BEAM PRESET PLAN -> " .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+    if handle == nil then
+        Echo("[ABE]   FIXTURE HANDLE = NIL")
+        return
+    end
+    local attrs = DiscoverBeamAttributes(fixture, handle)
+    do
+        local i = 0
+        while i < #attrs do
+            Echo((("[ABE]   ATTRIBUTE=" .. attrs[i + 1].attribute) .. " CHANNELSETS=") .. tostring(#attrs[i + 1].channelSets))
+            do
+                local s = 0
+                while s < #attrs[i + 1].channelSets do
+                    local cs = attrs[i + 1].channelSets[s + 1]
+                    Echo((("[ABE]     SET " .. tostring(cs.index)) .. " = ") .. cs.name)
+                    s = s + 1
+                end
+            end
+            i = i + 1
+        end
+    end
+    local definitions = GetDefinitions(fixture, handle)
+    do
+        local i = 0
+        while i < #definitions do
+            local d = definitions[i + 1]
+            Echo((((((((("[ABE]   " .. d.name) .. " -> ") .. d.attribute) .. " ChannelSet ") .. tostring(d.channelSetIndex)) .. " (") .. d.channelSetName) .. ") | STORE 5.") .. tostring(GetZonePresetNumber(fixture.zone, d.offset)))
+            i = i + 1
+        end
+    end
+    Echo("[ABE]   TOTAL BEAM PRESETS=" .. tostring(#steps))
+    local rotationPlaceholders = 0
+    do
+        local i = 0
+        while i < #definitions do
+            if (string.find(definitions[i + 1].key, "BEAM_PRISM_ROTATION_", nil, true) or 0) - 1 == 0 then
+                rotationPlaceholders = rotationPlaceholders + 1
+            end
+            i = i + 1
+        end
+    end
+    if rotationPlaceholders > 0 then
+        Echo(("[ABE]   PRISM ROTATION PLACEHOLDERS=" .. tostring(rotationPlaceholders)) .. " (MANUAL FIXTURE-TYPE CONFIG)")
+    end
+    local irisPlaceholders = 0
+    do
+        local i = 0
+        while i < #definitions do
+            if definitions[i + 1].key == "BEAM_IRIS_OPEN" or definitions[i + 1].key == "BEAM_IRIS_MID" or definitions[i + 1].key == "BEAM_IRIS_CLOSED" then
+                irisPlaceholders = irisPlaceholders + 1
+            end
+            i = i + 1
+        end
+    end
+    if irisPlaceholders > 0 then
+        Echo(("[ABE]   IRIS PLACEHOLDERS=" .. tostring(irisPlaceholders)) .. " (MANUAL FIXTURE-TYPE CALIBRATION)")
+    end
+end
+return ____exports
+ end,
+["ABE_Showfile.Presets.Focus"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__StringSubstring = ____lualib.__TS__StringSubstring
+local __TS__StringTrim = ____lualib.__TS__StringTrim
+local __TS__StringCharCodeAt = ____lualib.__TS__StringCharCodeAt
+local ____exports = {}
+local ____Patch = require("ABE_Showfile.Fixtures.Patch")
+local GetPatchContext = ____Patch.GetPatchContext
+local FindGroupingFixture = ____Patch.FindGroupingFixture
+local GetObjectChildren = ____Patch.GetObjectChildren
+local GetPatchedFixtureNumber = ____Patch.GetPatchedFixtureNumber
+local ____Numbers = require("ABE_Showfile.Presets.Numbers")
+local GetZonePresetNumber = ____Numbers.GetZonePresetNumber
+local ____Numbers = require("ABE_Showfile.Groups.Numbers")
+local GetZoneGroupNumber = ____Numbers.GetZoneGroupNumber
+local GROUP_ROLE_MASTER = ____Numbers.GROUP_ROLE_MASTER
+local function GetStringProperty(handle, property)
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local value = handle.Get(handle, property)
+            if value ~= nil and value ~= nil then
+                return true, tostring(value)
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return ""
+end
+local function GetNamedAddress(handle)
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local address = handle.ToAddr(handle, true)
+            if address ~= nil and address ~= nil then
+                return true, tostring(address)
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return ""
+end
+local function GetChannelSetName(handle, index)
+    local name = GetStringProperty(handle, "NAME")
+    if #name > 0 then
+        return name
+    end
+    local address = GetNamedAddress(handle)
+    if #address > 0 then
+        local slash = -1
+        do
+            local i = 0
+            while i < #address do
+                if __TS__StringSubstring(address, i, i + 1) == "/" then
+                    slash = i
+                end
+                i = i + 1
+            end
+        end
+        if slash >= 0 and slash + 1 < #address then
+            return __TS__StringSubstring(address, slash + 1)
+        end
+    end
+    return "#" .. tostring(index)
+end
+local function IsNoFeatureChannelSet(name)
+    return string.lower(__TS__StringTrim(name)) == "no feature"
+end
+local function GetUIChannelAttribute(channel)
+    if channel == nil or channel == nil then
+        return ""
+    end
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local sub = channel.SUBATTRIBUTE
+            if type(sub) == "string" and #__TS__StringTrim(sub) > 0 then
+                return true, __TS__StringTrim(sub)
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    do
+        local ____try, ____hasReturned, ____returnValue = pcall(function()
+            local rawIndex = channel.INDEX
+            if type(rawIndex) == "number" then
+                local attribute = GetAttributeByUIChannel(rawIndex - 1)
+                if attribute ~= nil and attribute ~= nil and type(attribute.name) == "string" and #__TS__StringTrim(attribute.name) > 0 then
+                    return true, __TS__StringTrim(attribute.name)
+                end
+            end
+        end)
+        if ____try and ____hasReturned then
+            return ____returnValue
+        end
+    end
+    return ""
+end
+local function GetAttributeChannelSets(fixtureHandle, attributeName)
+    local channels = GetUIChannels(fixtureHandle, true)
+    if channels == nil or channels == nil then
+        return nil
+    end
+    for key in pairs(channels) do
+        do
+            local channel = channels[key]
+            if channel == nil or channel == nil then
+                goto __continue25
+            end
+            if GetUIChannelAttribute(channel) ~= attributeName then
+                goto __continue25
+            end
+            local rawIndex = channel.INDEX
+            if type(rawIndex) ~= "number" then
+                goto __continue25
+            end
+            local uiIndex = rawIndex - 1
+            local attributeIndex = nil
+            do
+                local function ____catch(err)
+                    attributeIndex = nil
+                end
+                local ____try, ____hasReturned = pcall(function()
+                    attributeIndex = GetAttributeIndex(attributeName)
+                end)
+                if not ____try then
+                    ____catch(____hasReturned)
+                end
+            end
+            if attributeIndex == nil or attributeIndex == nil then
+                goto __continue25
+            end
+            local channelFunction = nil
+            do
+                local function ____catch(err)
+                    channelFunction = nil
+                end
+                local ____try, ____hasReturned = pcall(function()
+                    channelFunction = GetChannelFunction(uiIndex, attributeIndex)
+                end)
+                if not ____try then
+                    ____catch(____hasReturned)
+                end
+            end
+            if channelFunction == nil or channelFunction == nil then
+                goto __continue25
+            end
+            local children = {}
+            do
+                local function ____catch(err)
+                    children = {}
+                end
+                local ____try, ____hasReturned = pcall(function()
+                    children = GetObjectChildren(channelFunction)
+                end)
+                if not ____try then
+                    ____catch(____hasReturned)
+                end
+            end
+            local channelSets = {}
+            do
+                local i = 0
+                while i < #children do
+                    do
+                        local cs = children[i + 1]
+                        if cs == nil or cs == nil then
+                            goto __continue38
+                        end
+                        local name = GetChannelSetName(cs, i + 1)
+                        if IsNoFeatureChannelSet(name) then
+                            goto __continue38
+                        end
+                        channelSets[#channelSets + 1] = {index = i + 1, name = name}
+                    end
+                    ::__continue38::
+                    i = i + 1
+                end
+            end
+            if #channelSets > 0 then
+                return {attribute = attributeName, channelSets = channelSets}
+            end
+        end
+        ::__continue25::
+    end
+    return nil
+end
+local function DiscoverZoomAttribute(fixture, fixtureHandle)
+    do
+        local i = 0
+        while i < #fixture.attributes do
+            do
+                local discovered = fixture.attributes[i + 1]
+                if discovered.featureGroup ~= "FOCUS" then
+                    goto __continue45
+                end
+                local normalized = string.lower(__TS__StringTrim(discovered.name))
+                if normalized ~= "zoom" and (string.find(normalized, "zoom", nil, true) or 0) - 1 ~= 0 then
+                    goto __continue45
+                end
+                local plan = GetAttributeChannelSets(fixtureHandle, discovered.name)
+                if plan ~= nil then
+                    return plan
+                end
+            end
+            ::__continue45::
+            i = i + 1
+        end
+    end
+    return nil
+end
+local function DiscoverGoboAttributes(fixture)
+    local result = {}
+    do
+        local i = 0
+        while i < #fixture.attributes do
+            do
+                local discovered = fixture.attributes[i + 1]
+                if discovered.featureGroup ~= "GOBO" then
+                    goto __continue51
+                end
+                local normalized = string.lower(__TS__StringTrim(discovered.name))
+                if (string.find(normalized, "gobo", nil, true) or 0) - 1 ~= 0 then
+                    goto __continue51
+                end
+                if (string.find(normalized, "pos", nil, true) or 0) - 1 >= 0 then
+                    goto __continue51
+                end
+                local exists = false
+                do
+                    local r = 0
+                    while r < #result do
+                        if result[r + 1] == discovered.name then
+                            exists = true
+                        end
+                        r = r + 1
+                    end
+                end
+                if not exists then
+                    result[#result + 1] = discovered.name
+                end
+            end
+            ::__continue51::
+            i = i + 1
+        end
+    end
+    return result
+end
+local function NormalizeName(value)
+    return string.lower(__TS__StringTrim(value))
+end
+local function IsNarrow(name)
+    return (string.find(
+        NormalizeName(name),
+        "narrow",
+        nil,
+        true
+    ) or 0) - 1 >= 0
+end
+local function IsWide(name)
+    return (string.find(
+        NormalizeName(name),
+        "wide",
+        nil,
+        true
+    ) or 0) - 1 >= 0
+end
+local function IsMid(name)
+    local value = NormalizeName(name)
+    return (string.find(value, "normal", nil, true) or 0) - 1 >= 0 or (string.find(value, "mid", nil, true) or 0) - 1 >= 0 or (string.find(value, "medium", nil, true) or 0) - 1 >= 0
+end
+local function GetUsefulZoomSets(info)
+    local result = {}
+    local narrow = nil
+    local mid = nil
+    local wide = nil
+    do
+        local i = 0
+        while i < #info.channelSets do
+            local cs = info.channelSets[i + 1]
+            if narrow == nil and IsNarrow(cs.name) then
+                narrow = cs
+            end
+            if mid == nil and IsMid(cs.name) then
+                mid = cs
+            end
+            if wide == nil and IsWide(cs.name) then
+                wide = cs
+            end
+            i = i + 1
+        end
+    end
+    if narrow ~= nil then
+        result[#result + 1] = narrow
+    end
+    if mid ~= nil then
+        result[#result + 1] = mid
+    end
+    if wide ~= nil then
+        result[#result + 1] = wide
+    end
+    return result
+end
+local function SanitizeKey(value)
+    local result = ""
+    local normalized = NormalizeName(value)
+    do
+        local i = 0
+        while i < #normalized do
+            local code = __TS__StringCharCodeAt(normalized, i)
+            local ok = code >= 97 and code <= 122 or code >= 48 and code <= 57 or code == 95
+            result = result .. (ok and __TS__StringSubstring(normalized, i, i + 1) or "_")
+            i = i + 1
+        end
+    end
+    return result
+end
+local function GetFixtureLabel(fixture)
+    local name = __TS__StringTrim(tostring(fixture.zone.name))
+    if #name > 0 then
+        return name
+    end
+    return "Fixture"
+end
+local function FindFixtureHandle(fixture)
+    local context = GetPatchContext()
+    if context == nil then
+        return nil
+    end
+    local grouping = FindGroupingFixture(context.fixtures, fixture.zone.start)
+    if grouping == nil then
+        return nil
+    end
+    local children = GetObjectChildren(grouping)
+    do
+        local i = 0
+        while i < #children do
+            local child = children[i + 1]
+            if child ~= nil and child ~= nil and GetPatchedFixtureNumber(child) == fixture.number then
+                return child
+            end
+            i = i + 1
+        end
+    end
+    return nil
+end
+local function GetDefinitions(fixture, fixtureHandle)
+    local result = {}
+    local zoom = DiscoverZoomAttribute(fixture, fixtureHandle)
+    if zoom == nil then
+        return result
+    end
+    local zoomSets = GetUsefulZoomSets(zoom)
+    if #zoomSets == 0 then
+        return result
+    end
+    local offset = 0
+    do
+        local z = 0
+        while z < #zoomSets do
+            local zoomSet = zoomSets[z + 1]
+            result[#result + 1] = {
+                key = "ZOOM_" .. SanitizeKey(zoomSet.name),
+                category = "ZOOM",
+                goboAttribute = "",
+                zoomAttribute = zoom.attribute,
+                name = (GetFixtureLabel(fixture) .. " Zoom ") .. (IsNarrow(zoomSet.name) and "Narrow" or (IsMid(zoomSet.name) and "Mid" or "Wide")),
+                channelSetIndex = zoomSet.index,
+                channelSetName = zoomSet.name,
+                offset = offset
+            }
+            offset = offset + 1
+            z = z + 1
+        end
+    end
+    result[#result + 1] = {
+        key = "FOCUS_AMBIENT",
+        category = "FOCUS",
+        goboAttribute = "",
+        zoomAttribute = zoom.attribute,
+        name = GetFixtureLabel(fixture) .. " Focus Ambient",
+        channelSetIndex = 0,
+        channelSetName = "",
+        offset = offset
+    }
+    offset = offset + 1
+    local gobos = DiscoverGoboAttributes(fixture)
+    do
+        local g = 0
+        while g < #gobos do
+            local goboAttribute = gobos[g + 1]
+            local safeGobo = SanitizeKey(goboAttribute)
+            do
+                local z = 0
+                while z < #zoomSets do
+                    local zoomSet = zoomSets[z + 1]
+                    local zoomLabel = IsNarrow(zoomSet.name) and "Narrow" or (IsMid(zoomSet.name) and "Mid" or "Wide")
+                    result[#result + 1] = {
+                        key = (("FOCUS_" .. safeGobo) .. "_ZOOM_") .. SanitizeKey(zoomLabel),
+                        category = "FOCUS",
+                        goboAttribute = goboAttribute,
+                        zoomAttribute = zoom.attribute,
+                        name = (((GetFixtureLabel(fixture) .. " Focus ") .. goboAttribute) .. " + Zoom ") .. zoomLabel,
+                        channelSetIndex = zoomSet.index,
+                        channelSetName = zoomSet.name,
+                        offset = offset
+                    }
+                    offset = offset + 1
+                    z = z + 1
+                end
+            end
+            g = g + 1
+        end
+    end
+    return result
+end
+function ____exports.BuildFocusCapturePlan(fixture)
+    local result = {}
+    local handle = FindFixtureHandle(fixture)
+    if handle == nil then
+        return result
+    end
+    local masterGroup = GetZoneGroupNumber(fixture.zone, GROUP_ROLE_MASTER)
+    local definitions = GetDefinitions(fixture, handle)
+    do
+        local i = 0
+        while i < #definitions do
+            local d = definitions[i + 1]
+            result[#result + 1] = {
+                key = d.key,
+                name = d.name,
+                selectionCommand = "ClearAll; Group " .. tostring(masterGroup),
+                valueCommand = d.category == "ZOOM" and ((("Attribute \"" .. d.zoomAttribute) .. "\" At ChannelSet \"") .. d.channelSetName) .. "\"" or "",
+                storeCommand = ((("Store Preset 6." .. tostring(GetZonePresetNumber(fixture.zone, d.offset))) .. " \"") .. d.name) .. "\" /Overwrite /NoConfirmation",
+                clearCommand = "ClearAll"
+            }
+            i = i + 1
+        end
+    end
+    return result
+end
+function ____exports.ReportFocusCapturePlan(fixture)
+    local handle = FindFixtureHandle(fixture)
+    local steps = ____exports.BuildFocusCapturePlan(fixture)
+    Echo(((("[ABE] FOCUS / ZOOM PRESET PLAN -> " .. GetFixtureLabel(fixture)) .. " (") .. tostring(fixture.number)) .. ")")
+    if handle == nil then
+        Echo("[ABE]   FIXTURE HANDLE = NIL")
+        return
+    end
+    local zoom = DiscoverZoomAttribute(fixture, handle)
+    if zoom ~= nil then
+        Echo((("[ABE]   ZOOM ATTRIBUTE=" .. zoom.attribute) .. " CHANNELSETS=") .. tostring(#zoom.channelSets))
+        do
+            local i = 0
+            while i < #zoom.channelSets do
+                Echo((("[ABE]     SET " .. tostring(zoom.channelSets[i + 1].index)) .. " = ") .. zoom.channelSets[i + 1].name)
+                i = i + 1
+            end
+        end
+    end
+    local gobos = DiscoverGoboAttributes(fixture)
+    do
+        local i = 0
+        while i < #gobos do
+            Echo("[ABE]   GOBO WHEEL=" .. gobos[i + 1])
+            i = i + 1
+        end
+    end
+    local zoomCount = 0
+    local focusCount = 0
     do
         local i = 0
         while i < #steps do
             local step = steps[i + 1]
-            Echo("[ABE]   " .. step.name)
-            Echo("[ABE]     VALUE: " .. tostring(step.valueCommand))
-            Echo("[ABE]     STORE: " .. tostring(step.storeCommand))
+            if (string.find(step.key, "ZOOM_", nil, true) or 0) - 1 == 0 then
+                zoomCount = zoomCount + 1
+            else
+                focusCount = focusCount + 1
+            end
+            local valueCommand = step.valueCommand == nil and "" or tostring(step.valueCommand)
+            Echo((((("[ABE]   " .. step.name) .. " -> ") .. (#valueCommand > 0 and valueCommand or "EMPTY FOCUS PLACEHOLDER")) .. " | ") .. tostring(step.storeCommand))
             i = i + 1
         end
     end
+    Echo("[ABE]   TOTAL ZOOM PRESETS=" .. tostring(zoomCount))
+    Echo("[ABE]   TOTAL FOCUS PLACEHOLDERS=" .. tostring(focusCount))
 end
 return ____exports
  end,
 ["ABE_Showfile.Presets.Gobo"] = function(...) 
 local ____lualib = require("lualib_bundle")
 local __TS__StringSubstring = ____lualib.__TS__StringSubstring
+local __TS__StringTrim = ____lualib.__TS__StringTrim
 local __TS__Number = ____lualib.__TS__Number
 local __TS__NumberIsFinite = ____lualib.__TS__NumberIsFinite
 local ____exports = {}
@@ -6094,6 +10744,13 @@ end
 local function IsGoboRotationAttribute(attribute)
     return (string.find(attribute, "Gobo", nil, true) or 0) - 1 == 0 and (string.find(attribute, "Pos", nil, true) or 0) - 1 >= 0
 end
+local function GetFixtureLabel(fixture)
+    local name = __TS__StringTrim(tostring(fixture.zone.name))
+    if #name > 0 then
+        return name
+    end
+    return "Fixture"
+end
 local function GetWheelSlotIndex(channelSet, fallbackIndex)
     local raw = GetStringProperty(channelSet, "WHEELSLOTINDEX")
     if #raw > 0 then
@@ -6150,15 +10807,15 @@ local function BuildChannelSetPlanForFixture(fixtureHandle, fixtureNumber, fixtu
         do
             local channel = channels[key]
             if channel == nil or channel == nil then
-                goto __continue30
+                goto __continue32
             end
             local attribute = tostring(channel.SUBATTRIBUTE)
             if not IsGoboAttribute(attribute) and not IsGoboRotationAttribute(attribute) then
-                goto __continue30
+                goto __continue32
             end
             local rawIndex = channel.INDEX
             if type(rawIndex) ~= "number" then
-                goto __continue30
+                goto __continue32
             end
             local uiIndex = rawIndex - 1
             local attributeIndex = nil
@@ -6174,7 +10831,7 @@ local function BuildChannelSetPlanForFixture(fixtureHandle, fixtureNumber, fixtu
                 end
             end
             if attributeIndex == nil or attributeIndex == nil then
-                goto __continue30
+                goto __continue32
             end
             local channelFunction = nil
             do
@@ -6189,7 +10846,7 @@ local function BuildChannelSetPlanForFixture(fixtureHandle, fixtureNumber, fixtu
                 end
             end
             if channelFunction == nil or channelFunction == nil then
-                goto __continue30
+                goto __continue32
             end
             local channelSets = {}
             do
@@ -6210,7 +10867,7 @@ local function BuildChannelSetPlanForFixture(fixtureHandle, fixtureNumber, fixtu
                         do
                             local channelSet = channelSets[s + 1]
                             if channelSet == nil or channelSet == nil then
-                                goto __continue44
+                                goto __continue46
                             end
                             local dmxFrom = GetStringProperty(channelSet, "DMXFROM")
                             local dmxTo = GetStringProperty(channelSet, "DMXTO")
@@ -6226,11 +10883,11 @@ local function BuildChannelSetPlanForFixture(fixtureHandle, fixtureNumber, fixtu
                                 valuePercent = GetChannelSetValuePercent(dmxFrom, dmxTo, false)
                             }
                         end
-                        ::__continue44::
+                        ::__continue46::
                         s = s + 1
                     end
                 end
-                goto __continue30
+                goto __continue32
             end
             do
                 local s = 0
@@ -6238,7 +10895,7 @@ local function BuildChannelSetPlanForFixture(fixtureHandle, fixtureNumber, fixtu
                     do
                         local channelSet = channelSets[s + 1]
                         if channelSet == nil or channelSet == nil then
-                            goto __continue47
+                            goto __continue49
                         end
                         local wheelSlotIndex = GetWheelSlotIndex(channelSet, s)
                         local dmxFrom = GetStringProperty(channelSet, "DMXFROM")
@@ -6279,12 +10936,12 @@ local function BuildChannelSetPlanForFixture(fixtureHandle, fixtureNumber, fixtu
                         local ____logical_channelSets_0 = logical.channelSets
                         ____logical_channelSets_0[#____logical_channelSets_0 + 1] = entry
                     end
-                    ::__continue47::
+                    ::__continue49::
                     s = s + 1
                 end
             end
         end
-        ::__continue30::
+        ::__continue32::
     end
     return {
         fixtureNumber = fixtureNumber,
@@ -6329,6 +10986,7 @@ function ____exports.BuildGoboPresetPlan(fixture)
     local plan = BuildChannelSetPlanForFixture(handle, fixture.number, fixture.name, presetStart)
     local steps = {}
     local masterGroup = GetZoneGroupNumber(fixture.zone, GROUP_ROLE_MASTER)
+    local fixtureLabel = GetFixtureLabel(fixture)
     do
         local i = 0
         while i < #plan.logicalGobos do
@@ -6339,11 +10997,11 @@ function ____exports.BuildGoboPresetPlan(fixture)
                 category = "GOBO",
                 attribute = logical.attribute,
                 index = logical.wheelSlotIndex,
-                name = logical.name,
+                name = (((fixtureLabel .. " ") .. logical.attribute) .. " ") .. logical.name,
                 valuePercent = logical.valuePercent,
                 selectionCommand = "ClearAll; Group " .. tostring(masterGroup),
                 valueCommand = (("Attribute \"" .. logical.attribute) .. "\" At ChannelSet ") .. tostring(logical.channelSetIndex),
-                storeCommand = ((((((("Store Preset 3." .. tostring(presetNumber)) .. " \"") .. logical.attribute) .. " ") .. tostring(logical.wheelSlotIndex)) .. " - ") .. logical.name) .. "\" /Overwrite /NoConfirmation",
+                storeCommand = ((((((("Store Preset 3." .. tostring(presetNumber)) .. " \"") .. fixtureLabel) .. " ") .. logical.attribute) .. " ") .. logical.name) .. "\" /Overwrite /NoConfirmation",
                 clearCommand = "ClearAll"
             }
             i = i + 1
@@ -6366,6 +11024,7 @@ function ____exports.BuildGoboRotationPresetPlan(fixture)
     local presetStart = GetGoboPresetStart(fixture.zone)
     local plan = BuildChannelSetPlanForFixture(handle, fixture.number, fixture.name, presetStart)
     local masterGroup = GetZoneGroupNumber(fixture.zone, GROUP_ROLE_MASTER)
+    local fixtureLabel = GetFixtureLabel(fixture)
     local steps = {}
     local presetNumber = presetStart + #plan.logicalGobos
     local attributes = {}
@@ -6403,11 +11062,11 @@ function ____exports.BuildGoboRotationPresetPlan(fixture)
                         category = "GOBO_ROTATION",
                         attribute = attribute,
                         index = s,
-                        name = (attribute .. " ROT ") .. slot,
+                        name = (((fixtureLabel .. " ") .. attribute) .. " ROT ") .. slot,
                         valuePercent = 0,
                         selectionCommand = "ClearAll; Group " .. tostring(masterGroup),
                         valueCommand = "",
-                        storeCommand = ((((("Store Preset 3." .. tostring(presetNumber)) .. " \"") .. attribute) .. " ROT ") .. slot) .. "\" /Overwrite /NoConfirmation",
+                        storeCommand = ((((((("Store Preset 3." .. tostring(presetNumber)) .. " \"") .. fixtureLabel) .. " ") .. attribute) .. " ROT ") .. slot) .. "\" /Overwrite /NoConfirmation",
                         clearCommand = "ClearAll"
                     }
                     presetNumber = presetNumber + 1
@@ -6482,11 +11141,11 @@ local function DebugGoboUIChannelsForFixture(fixtureHandle, fixtureNumber, fixtu
         do
             local channel = channels[key]
             if channel == nil or channel == nil then
-                goto __continue87
+                goto __continue89
             end
             local attribute = tostring(channel.SUBATTRIBUTE)
             if not IsGoboRelatedAttribute(attribute) then
-                goto __continue87
+                goto __continue89
             end
             relatedCount = relatedCount + 1
             Echo("[ABE] UI CHANNEL #" .. tostring(relatedCount))
@@ -6495,7 +11154,7 @@ local function DebugGoboUIChannelsForFixture(fixtureHandle, fixtureNumber, fixtu
             Echo("[ABE]   SUBATTRIBUTE=" .. attribute)
             Echo("[ABE]   NAME=" .. tostring(channel.NAME))
         end
-        ::__continue87::
+        ::__continue89::
     end
     Echo("[ABE] ========================================")
     Echo("[ABE] LOGICAL GOBO CALIBRATION DETAILS")
@@ -6603,11 +11262,11 @@ function ____exports.DebugGoboChannelSetPlan()
             do
                 local grouping = patchFixtures[g + 1]
                 if grouping == nil or grouping == nil then
-                    goto __continue105
+                    goto __continue107
                 end
                 local zoneStart = GetPatchedFixtureNumber(grouping)
                 if zoneStart == nil or zoneStart < 1000 or zoneStart % 1000 ~= 0 then
-                    goto __continue105
+                    goto __continue107
                 end
                 local children = GetObjectChildren(grouping)
                 do
@@ -6616,11 +11275,11 @@ function ____exports.DebugGoboChannelSetPlan()
                         do
                             local fixtureHandle = children[i + 1]
                             if fixtureHandle == nil or fixtureHandle == nil then
-                                goto __continue109
+                                goto __continue111
                             end
                             local fixtureNumber = GetPatchedFixtureNumber(fixtureHandle)
                             if fixtureNumber == nil or fixtureNumber < zoneStart + 1 then
-                                goto __continue109
+                                goto __continue111
                             end
                             local fixtureNameValue = GetPatchedFixtureName(fixtureHandle)
                             local fixtureName = fixtureNameValue == nil and "Fixture " .. tostring(fixtureNumber) or fixtureNameValue
@@ -6630,12 +11289,12 @@ function ____exports.DebugGoboChannelSetPlan()
                                 uiChannelCount = uiChannelCount + count
                             end
                         end
-                        ::__continue109::
+                        ::__continue111::
                         i = i + 1
                     end
                 end
             end
-            ::__continue105::
+            ::__continue107::
             g = g + 1
         end
     end
@@ -8038,14 +12697,350 @@ function ____exports.BuildAndCreatePositionMacro(discovery)
 end
 return ____exports
  end,
+["ABE_Showfile.Presets.Strobe"] = function(...) 
+local ____lualib = require("lualib_bundle")
+local __TS__StringTrim = ____lualib.__TS__StringTrim
+local ____exports = {}
+local ____Patch = require("ABE_Showfile.Fixtures.Patch")
+local GetPatchContext = ____Patch.GetPatchContext
+local FindGroupingFixture = ____Patch.FindGroupingFixture
+local GetObjectChildren = ____Patch.GetObjectChildren
+local GetPatchedFixtureNumber = ____Patch.GetPatchedFixtureNumber
+local ____Numbers = require("ABE_Showfile.Groups.Numbers")
+local GetZoneGroupNumber = ____Numbers.GetZoneGroupNumber
+local GROUP_ROLE_MASTER = ____Numbers.GROUP_ROLE_MASTER
+local function Normalize(value)
+    return string.lower(__TS__StringTrim(value))
+end
+local function FindAttribute(fixture, attributeName)
+    do
+        local i = 0
+        while i < #fixture.attributes do
+            if Normalize(fixture.attributes[i + 1].name) == Normalize(attributeName) then
+                return fixture.attributes[i + 1].channelSets
+            end
+            i = i + 1
+        end
+    end
+    return {}
+end
+local function FindNamedChannelSet(channelSets, tokens)
+    do
+        local i = 0
+        while i < #channelSets do
+            local normalized = Normalize(channelSets[i + 1].name)
+            do
+                local t = 0
+                while t < #tokens do
+                    if (string.find(normalized, tokens[t + 1], nil, true) or 0) - 1 >= 0 then
+                        return channelSets[i + 1]
+                    end
+                    t = t + 1
+                end
+            end
+            i = i + 1
+        end
+    end
+    return nil
+end
+local function FindMaxStrobe(channelSets)
+    local max = FindNamedChannelSet(channelSets, {"max strobe", "strobe max", "maximum strobe", "max"})
+    if max ~= nil then
+        return max
+    end
+    return FindNamedChannelSet(channelSets, {"strobe"})
+end
+local function FindRandomStrobe(channelSets)
+    local max = FindNamedChannelSet(channelSets, {"max rnd", "rnd max", "maximum rnd"})
+    if max ~= nil then
+        return max
+    end
+    local mid = FindNamedChannelSet(channelSets, {"rnd 50%", "random 50%", "50%"})
+    if mid ~= nil then
+        return mid
+    end
+    return FindNamedChannelSet(channelSets, {"random", "rnd"})
+end
+local function FindStrobeOff(channelSets)
+    return FindNamedChannelSet(channelSets, {"off", "open", "no strobe"})
+end
+local function FindShutterOpen(channelSets)
+    return FindNamedChannelSet(channelSets, {"open"})
+end
+local function FindShutterClosed(channelSets)
+    return FindNamedChannelSet(channelSets, {"closed", "close"})
+end
+local function FindFixtureHandle(fixture)
+    local context = GetPatchContext()
+    if context == nil then
+        return nil
+    end
+    local grouping = FindGroupingFixture(context.fixtures, fixture.zone.start)
+    if grouping == nil then
+        return nil
+    end
+    local children = GetObjectChildren(grouping)
+    do
+        local i = 0
+        while i < #children do
+            local child = children[i + 1]
+            if child ~= nil and child ~= nil and GetPatchedFixtureNumber(child) == fixture.number then
+                return child
+            end
+            i = i + 1
+        end
+    end
+    return nil
+end
+local function DebugShutterResolution(fixture)
+    Echo("[ABE] ========================================")
+    Echo("[ABE] DEBUG SHUTTER1 RESOLUTION")
+    Echo((("[ABE] FIXTURE " .. tostring(fixture.number)) .. " ") .. fixture.name)
+    Echo("[ABE] ========================================")
+    local matchCount = 0
+    do
+        local i = 0
+        while i < #fixture.attributes do
+            do
+                local discovered = fixture.attributes[i + 1]
+                if Normalize(discovered.name) ~= "shutter1" then
+                    goto __continue29
+                end
+                matchCount = matchCount + 1
+                Echo("[ABE] MATCH #" .. tostring(matchCount))
+                Echo("[ABE]   DISCOVERED NAME=" .. discovered.name)
+                Echo("[ABE]   UI CHANNEL INDEX RAW=" .. tostring(discovered.uiChannelIndex))
+                Echo("[ABE]   CHANNEL SETS FROM DISCOVERY=" .. tostring(#discovered.channelSets))
+                do
+                    local c = 0
+                    while c < #discovered.channelSets do
+                        Echo((((("[ABE]     DISCOVERY SET #" .. tostring(c + 1)) .. " INDEX=") .. tostring(discovered.channelSets[c + 1].index)) .. " NAME=") .. discovered.channelSets[c + 1].name)
+                        c = c + 1
+                    end
+                end
+            end
+            ::__continue29::
+            i = i + 1
+        end
+    end
+    if matchCount == 0 then
+        Echo("[ABE] NO DISCOVERED Shutter1 ATTRIBUTE")
+    end
+    local resolved = FindAttribute(fixture, "Shutter1")
+    Echo("[ABE] RESOLVED CHANNELSETS=" .. tostring(#resolved))
+    do
+        local r = 0
+        while r < #resolved do
+            Echo((((("[ABE]   RESOLVED #" .. tostring(r + 1)) .. " INDEX=") .. tostring(resolved[r + 1].index)) .. " NAME=") .. resolved[r + 1].name)
+            r = r + 1
+        end
+    end
+    Echo("[ABE] ========================================")
+end
+local function BuildNativeStep(fixture, effect, attribute, channelSet)
+    local group = GetZoneGroupNumber(fixture.zone, GROUP_ROLE_MASTER)
+    local valueCommand = channelSet ~= nil and attribute ~= nil and ((("Attribute \"" .. attribute) .. "\" At ChannelSet \"") .. channelSet.name) .. "\"" or ""
+    return {
+        key = "STROBE_" .. effect,
+        name = "STROBE " .. effect,
+        effect = effect,
+        mode = fixture.capabilities.strobeMode,
+        attribute = attribute,
+        channelSetName = channelSet ~= nil and channelSet.name or nil,
+        selectionCommand = "ClearAll; Group " .. tostring(group),
+        valueCommand = valueCommand,
+        fallback = false,
+        phaser = nil
+    }
+end
+local function BuildFallbackStep(fixture, effect)
+    local group = GetZoneGroupNumber(fixture.zone, GROUP_ROLE_MASTER)
+    local mode = fixture.capabilities.strobeMode
+    local ____temp_0
+    if mode == "SHUTTER" then
+        ____temp_0 = fixture.capabilities.shutterAttribute
+    else
+        ____temp_0 = "Dimmer"
+    end
+    local attribute = ____temp_0
+    if mode == "SHUTTER" and attribute ~= nil then
+        local channelSets = FindAttribute(fixture, attribute)
+        local open = FindShutterOpen(channelSets)
+        local closed = FindShutterClosed(channelSets)
+        if effect == "OFF" then
+            return {
+                key = "STROBE_OFF",
+                name = "STROBE OFF",
+                effect = effect,
+                mode = mode,
+                attribute = attribute,
+                channelSetName = open ~= nil and open.name or nil,
+                selectionCommand = "ClearAll; Group " .. tostring(group),
+                valueCommand = open ~= nil and ((("Attribute \"" .. attribute) .. "\" At ChannelSet \"") .. open.name) .. "\"" or "",
+                fallback = true,
+                phaser = nil
+            }
+        end
+        local random = effect == "RANDOM"
+        return {
+            key = "STROBE_" .. effect,
+            name = "STROBE " .. effect,
+            effect = effect,
+            mode = mode,
+            attribute = attribute,
+            channelSetName = nil,
+            selectionCommand = "ClearAll; Group " .. tostring(group),
+            valueCommand = "",
+            fallback = true,
+            phaser = {
+                attribute = attribute,
+                offChannelSet = open ~= nil and open.name or nil,
+                activeChannelSet = closed ~= nil and closed.name or nil,
+                stepCount = 2,
+                rate = "TO BE CALIBRATED",
+                random = random,
+                implementation = random and "PHASER OPEN/CLOSED + PER-FIXTURE RANDOMIZATION" or "PHASER OPEN/CLOSED"
+            }
+        }
+    end
+    if mode == "DIMMER" then
+        if effect == "OFF" then
+            return {
+                key = "STROBE_OFF",
+                name = "STROBE OFF",
+                effect = effect,
+                mode = mode,
+                attribute = attribute,
+                channelSetName = nil,
+                selectionCommand = "ClearAll; Group " .. tostring(group),
+                valueCommand = "Attribute \"Dimmer\" At 100",
+                fallback = true,
+                phaser = nil
+            }
+        end
+        local random = effect == "RANDOM"
+        return {
+            key = "STROBE_" .. effect,
+            name = "STROBE " .. effect,
+            effect = effect,
+            mode = mode,
+            attribute = attribute,
+            channelSetName = nil,
+            selectionCommand = "ClearAll; Group " .. tostring(group),
+            valueCommand = "",
+            fallback = true,
+            phaser = {
+                attribute = "Dimmer",
+                offChannelSet = "100",
+                activeChannelSet = "0",
+                stepCount = 2,
+                rate = "TO BE CALIBRATED",
+                random = random,
+                implementation = random and "PHASER DIMMER 100/0 + PER-FIXTURE RANDOMIZATION" or "PHASER DIMMER 100/0"
+            }
+        }
+    end
+    return {
+        key = "STROBE_" .. effect,
+        name = "STROBE " .. effect,
+        effect = effect,
+        mode = mode,
+        attribute = attribute,
+        channelSetName = nil,
+        selectionCommand = "ClearAll; Group " .. tostring(group),
+        valueCommand = "",
+        fallback = true,
+        phaser = nil
+    }
+end
+function ____exports.BuildStrobePlan(fixture)
+    local result = {}
+    if FindFixtureHandle(fixture) == nil then
+        return result
+    end
+    local mode = fixture.capabilities.strobeMode
+    if mode == "NATIVE" and fixture.capabilities.nativeStrobe ~= nil then
+        local native = fixture.capabilities.nativeStrobe
+        local strobe = nil
+        local strobeAttribute = nil
+        local random = nil
+        local randomAttribute = nil
+        do
+            local i = 0
+            while i < #native.functions do
+                local fn = native.functions[i + 1]
+                if fn.type == "STROBE" and strobe == nil then
+                    strobe = FindMaxStrobe(fn.channelSets)
+                    if strobe ~= nil then
+                        strobeAttribute = fn.attribute
+                    end
+                end
+                if fn.type == "RANDOM" and random == nil then
+                    random = FindRandomStrobe(fn.channelSets)
+                    if random ~= nil then
+                        randomAttribute = fn.attribute
+                    end
+                end
+                i = i + 1
+            end
+        end
+        local shutterSets = fixture.capabilities.shutterAttribute ~= nil and FindAttribute(fixture, fixture.capabilities.shutterAttribute) or ({})
+        local off = FindShutterOpen(shutterSets)
+        result[#result + 1] = BuildNativeStep(fixture, "OFF", fixture.capabilities.shutterAttribute, off)
+        result[#result + 1] = BuildNativeStep(fixture, "STROBE", strobeAttribute, strobe)
+        result[#result + 1] = random ~= nil and BuildNativeStep(fixture, "RANDOM", randomAttribute, random) or BuildFallbackStep(fixture, "RANDOM")
+        return result
+    end
+    if mode == "SHUTTER" or mode == "DIMMER" then
+        result[#result + 1] = BuildFallbackStep(fixture, "OFF")
+        result[#result + 1] = BuildFallbackStep(fixture, "STROBE")
+        result[#result + 1] = BuildFallbackStep(fixture, "RANDOM")
+    end
+    return result
+end
+function ____exports.ReportStrobePlan(fixture)
+    if FindFixtureHandle(fixture) ~= nil and fixture.capabilities.shutterAttribute ~= nil then
+        DebugShutterResolution(fixture)
+    end
+    local steps = ____exports.BuildStrobePlan(fixture)
+    Echo(((("[ABE] STROBE PLAN -> " .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+    Echo("[ABE]   MODE=" .. fixture.capabilities.strobeMode)
+    Echo("[ABE]   STROBE ATTRIBUTE=" .. tostring(fixture.capabilities.strobeAttribute))
+    Echo("[ABE]   SHUTTER ATTRIBUTE=" .. tostring(fixture.capabilities.shutterAttribute))
+    do
+        local i = 0
+        while i < #steps do
+            local step = steps[i + 1]
+            Echo((((("[ABE]   " .. step.name) .. " -> mode=") .. step.mode) .. " fallback=") .. tostring(step.fallback))
+            Echo((("[ABE]     ATTRIBUTE=" .. tostring(step.attribute)) .. " CHANNELSET=") .. tostring(step.channelSetName))
+            if #step.valueCommand > 0 then
+                Echo("[ABE]     VALUE=" .. step.valueCommand)
+            elseif step.phaser ~= nil then
+                Echo("[ABE]     PHASER ATTRIBUTE=" .. step.phaser.attribute)
+                Echo("[ABE]     PHASER STEP 1=" .. tostring(step.phaser.offChannelSet))
+                Echo("[ABE]     PHASER STEP 2=" .. tostring(step.phaser.activeChannelSet))
+                Echo("[ABE]     PHASER STEPS=" .. tostring(step.phaser.stepCount))
+                Echo("[ABE]     PHASER RATE=" .. step.phaser.rate)
+                Echo("[ABE]     PHASER RANDOM=" .. tostring(step.phaser.random))
+                Echo("[ABE]     IMPLEMENTATION=" .. step.phaser.implementation)
+            else
+                Echo("[ABE]     VALUE=<NO IMPLEMENTATION>")
+            end
+            i = i + 1
+        end
+    end
+end
+return ____exports
+ end,
 ["ABE_Showfile.Core.Registry"] = function(...) 
 local ____lualib = require("lualib_bundle")
 local __TS__StringCharAt = ____lualib.__TS__StringCharAt
 local __TS__StringSubstring = ____lualib.__TS__StringSubstring
 local __TS__StringCharCodeAt = ____lualib.__TS__StringCharCodeAt
+local __TS__StringTrim = ____lualib.__TS__StringTrim
 local __TS__StringSplit = ____lualib.__TS__StringSplit
 local ____exports = {}
-____exports.ABE_REGISTRY_VERSION = "2"
+____exports.ABE_REGISTRY_VERSION = "3"
 ____exports.ABE_REGISTRY_INDEX_VAR = "ABE_Registry_Index"
 ____exports.ABE_REGISTRY_VERSION_VAR = "ABE_Registry_Version"
 ____exports.ABE_REGISTRY_PREFIX = "ABE_Registry_"
@@ -8073,9 +13068,6 @@ local function SanitizeIdPart(value)
     end
     return __TS__StringSubstring(result, start, ____end)
 end
---- Patch fixture names are instance names, e.g. "MAC Viper 1", "Pointe 1"
--- or "BMFL Spot 1". Registry identity must describe the logical fixture type,
--- not the physical instance number. Only a trailing numeric token is removed.
 function ____exports.NormalizeFixtureTypeName(value)
     local ____end = #value
     while ____end > 0 and __TS__StringCharAt(value, ____end - 1) == " " do
@@ -8106,10 +13098,7 @@ local function GetStablePresetFixtureName(value)
     return upper
 end
 local function Pad2(value)
-    if value < 10 then
-        return "0" .. tostring(value)
-    end
-    return tostring(value)
+    return value < 10 and "0" .. tostring(value) or tostring(value)
 end
 local function GetStablePresetName(entry)
     if entry.type ~= "PRESET" then
@@ -8184,10 +13173,35 @@ end
 function ____exports.BuildRegistryId(zoneKey, fixtureType, group, objectType, logicalName)
     return (((((((SanitizeIdPart(zoneKey) .. "_") .. SanitizeIdPart(____exports.NormalizeFixtureTypeName(fixtureType))) .. "_") .. SanitizeIdPart(group)) .. "_") .. SanitizeIdPart(objectType)) .. "_") .. SanitizeIdPart(logicalName)
 end
+local function ResolveRegistryAttribute(entry)
+    if #entry.attribute > 0 then
+        return entry.attribute
+    end
+    if entry.type == "PRESET" and (string.find(entry.name, "BEAM ", nil, true) or 0) - 1 == 0 then
+        local beamName = __TS__StringSubstring(entry.name, 5)
+        local separator = (string.find(beamName, " - ", nil, true) or 0) - 1
+        if separator >= 0 then
+            return __TS__StringTrim(__TS__StringSubstring(beamName, 0, separator))
+        end
+    end
+    return ""
+end
 function ____exports.RegisterObject(entry)
     EnsureRegistryVersion()
     local normalizedFixtureType = ____exports.NormalizeFixtureTypeName(entry.fixtureType)
-    local stableName = GetStablePresetName(entry)
+    local resolvedAttribute = ResolveRegistryAttribute(entry)
+    local resolvedEntry = {
+        id = entry.id,
+        type = entry.type,
+        number = entry.number,
+        zone = entry.zone,
+        fixtureType = entry.fixtureType,
+        group = entry.group,
+        attribute = resolvedAttribute,
+        logicalIndex = entry.logicalIndex,
+        name = entry.name
+    }
+    local stableName = GetStablePresetName(resolvedEntry)
     local id = SanitizeIdPart(entry.id)
     local key = ____exports.ABE_REGISTRY_PREFIX .. id
     local payload = table.concat(
@@ -8198,7 +13212,7 @@ function ____exports.RegisterObject(entry)
             entry.zone,
             normalizedFixtureType,
             entry.group,
-            entry.attribute,
+            resolvedAttribute,
             tostring(entry.logicalIndex),
             stableName
         },
@@ -8272,9 +13286,26 @@ return ____exports
 local ____lualib = require("lualib_bundle")
 local __TS__ArrayIsArray = ____lualib.__TS__ArrayIsArray
 local __TS__StringSubstring = ____lualib.__TS__StringSubstring
+local __TS__StringTrim = ____lualib.__TS__StringTrim
+local GetPresetNumberFromStoreCommand, RegisterGoboPresetPlan, TestShutterHierarchyDebug
 local ____Discovery = require("ABE_Showfile.Fixtures.Discovery")
 local DiscoverPatch = ____Discovery.DiscoverPatch
 local DebugSubfixtures = ____Discovery.DebugSubfixtures
+local ____Capabilities = require("ABE_Showfile.Fixtures.Capabilities")
+local DebugShutterChannels = ____Capabilities.DebugShutterChannels
+local DebugShutterHierarchy = ____Capabilities.DebugShutterHierarchy
+local DebugNativeStrobeDiscovery = ____Capabilities.DebugNativeStrobeDiscovery
+local DebugFullChannelHierarchy = ____Capabilities.DebugFullChannelHierarchy
+local DebugAdvancedChannelHierarchy = ____Capabilities.DebugAdvancedChannelHierarchy
+local DebugFixtureSubfixtureHierarchy = ____Capabilities.DebugFixtureSubfixtureHierarchy
+local DebugFixtureCapabilityHierarchy = ____Capabilities.DebugFixtureCapabilityHierarchy
+local DebugSemanticCapabilityModel = ____Capabilities.DebugSemanticCapabilityModel
+local ResolveSemanticCapabilityModel = ____Capabilities.ResolveSemanticCapabilityModel
+local ____Patch = require("ABE_Showfile.Fixtures.Patch")
+local GetPatchContext = ____Patch.GetPatchContext
+local FindGroupingFixture = ____Patch.FindGroupingFixture
+local GetObjectChildren = ____Patch.GetObjectChildren
+local GetPatchedFixtureNumber = ____Patch.GetPatchedFixtureNumber
 local ____ConfigUI = require("ABE_Showfile.Core.ConfigUI")
 local SetupConfigCallbacks = ____ConfigUI.SetupConfigCallbacks
 local ____ConfigUI = require("ABE_Showfile.Groups.ConfigUI")
@@ -8286,6 +13317,10 @@ local ____Dimmer = require("ABE_Showfile.Presets.Dimmer")
 local BuildDimmerCapturePlan = ____Dimmer.BuildDimmerCapturePlan
 local ____Beam = require("ABE_Showfile.Presets.Beam")
 local BuildBeamCapturePlan = ____Beam.BuildBeamCapturePlan
+local DebugPrismWheelMapping = ____Beam.DebugPrismWheelMapping
+local ____Focus = require("ABE_Showfile.Presets.Focus")
+local BuildFocusCapturePlan = ____Focus.BuildFocusCapturePlan
+local ReportFocusCapturePlan = ____Focus.ReportFocusCapturePlan
 local ____Gobo = require("ABE_Showfile.Presets.Gobo")
 local BuildGoboPresetPlan = ____Gobo.BuildGoboPresetPlan
 local BuildGoboRotationPresetPlan = ____Gobo.BuildGoboRotationPresetPlan
@@ -8302,10 +13337,129 @@ local ____Builder = require("ABE_Showfile.Presets.Builder")
 local ExecutePresetCapturePlan = ____Builder.ExecutePresetCapturePlan
 local ____PositionMacro = require("ABE_Showfile.Presets.PositionMacro")
 local BuildAndCreatePositionMacro = ____PositionMacro.BuildAndCreatePositionMacro
+local ____Strobe = require("ABE_Showfile.Presets.Strobe")
+local BuildStrobePlan = ____Strobe.BuildStrobePlan
+local ReportStrobePlan = ____Strobe.ReportStrobePlan
 local ____Registry = require("ABE_Showfile.Core.Registry")
 local BuildRegistryId = ____Registry.BuildRegistryId
 local DebugRegistry = ____Registry.DebugRegistry
 local RegisterObject = ____Registry.RegisterObject
+function GetPresetNumberFromStoreCommand(command)
+    local value = __TS__ArrayIsArray(command) and (#command > 0 and command[1] or "") or command
+    local marker = "Store Preset "
+    local start = (string.find(value, marker, nil, true) or 0) - 1
+    if start < 0 then
+        return ""
+    end
+    local valueStart = start + #marker
+    local valueEnd = (string.find(
+        value,
+        " \"",
+        math.max(valueStart + 1, 1),
+        true
+    ) or 0) - 1
+    if valueEnd < 0 then
+        return ""
+    end
+    return __TS__StringTrim(__TS__StringSubstring(value, valueStart, valueEnd))
+end
+function RegisterGoboPresetPlan(discovery)
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue111
+                end
+                local fixture = zone.fixtures[1]
+                local steps = BuildGoboPresetPlan(fixture)
+                do
+                    local i = 0
+                    while i < #steps do
+                        local step = steps[i + 1]
+                        local key = (("GOBO_" .. step.attribute) .. "_") .. tostring(step.index)
+                        RegisterObject({
+                            id = BuildRegistryId(
+                                zone.zone.key,
+                                fixture.name,
+                                "MASTER",
+                                "PRESET",
+                                key
+                            ),
+                            type = "PRESET",
+                            number = GetPresetNumberFromStoreCommand(step.storeCommand),
+                            zone = zone.zone.key,
+                            fixtureType = fixture.name,
+                            group = "MASTER",
+                            attribute = step.attribute,
+                            logicalIndex = i,
+                            name = step.name
+                        })
+                        i = i + 1
+                    end
+                end
+            end
+            ::__continue111::
+            z = z + 1
+        end
+    end
+end
+function TestShutterHierarchyDebug(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] SHUTTER HIERARCHY DEBUG")
+    Echo("[ABE] TARGET=Z04 FIRST FIXTURE")
+    Echo("[ABE] =======================================")
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if zone.zone.key ~= "Z04" then
+                    goto __continue300
+                end
+                if #zone.fixtures == 0 then
+                    Echo("[ABE] Z04 HAS NO FIXTURES")
+                    return
+                end
+                local fixture = zone.fixtures[1]
+                local fixtureHandle = nil
+                do
+                    local function ____catch(err)
+                        fixtureHandle = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        local context = GetPatchContext()
+                        if context ~= nil then
+                            local grouping = FindGroupingFixture(context.fixtures, 4000)
+                            if grouping ~= nil then
+                                local children = GetObjectChildren(grouping)
+                                do
+                                    local i = 0
+                                    while i < #children do
+                                        if GetPatchedFixtureNumber(children[i + 1]) == fixture.number then
+                                            fixtureHandle = children[i + 1]
+                                            break
+                                        end
+                                        i = i + 1
+                                    end
+                                end
+                            end
+                        end
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                DebugShutterHierarchy(fixtureHandle, fixture.number)
+                return
+            end
+            ::__continue300::
+            z = z + 1
+        end
+    end
+    Echo("[ABE] Z04 NOT FOUND")
+end
 local function ReportDiscovery(discovery)
     Echo("[ABE] =======================================")
     Echo("[ABE] DISCOVERY REPORT")
@@ -8328,6 +13482,186 @@ local function ReportDiscovery(discovery)
     end
     Echo("[ABE] TOTAL CELLS -> " .. tostring(discovery.totalSubfixtures))
 end
+local function TestNativeStrobeDiscoveryDebug(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] NATIVE STROBE DISCOVERY DEBUG")
+    Echo("[ABE] TARGET=Z05 FIRST FIXTURE")
+    Echo("[ABE] =======================================")
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if zone.zone.key ~= "Z05" then
+                    goto __continue9
+                end
+                if #zone.fixtures == 0 then
+                    Echo("[ABE] Z05 HAS NO FIXTURES")
+                    return
+                end
+                local fixture = zone.fixtures[1]
+                local fixtureHandle = nil
+                do
+                    local function ____catch(err)
+                        fixtureHandle = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        local context = GetPatchContext()
+                        if context ~= nil then
+                            local grouping = FindGroupingFixture(context.fixtures, 5000)
+                            if grouping ~= nil then
+                                local children = GetObjectChildren(grouping)
+                                do
+                                    local i = 0
+                                    while i < #children do
+                                        if GetPatchedFixtureNumber(children[i + 1]) == fixture.number then
+                                            fixtureHandle = children[i + 1]
+                                            break
+                                        end
+                                        i = i + 1
+                                    end
+                                end
+                            end
+                        end
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                DebugNativeStrobeDiscovery(fixtureHandle, fixture.number)
+                return
+            end
+            ::__continue9::
+            z = z + 1
+        end
+    end
+    Echo("[ABE] Z05 NOT FOUND")
+end
+local function TestStrobeHierarchyDebug(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GENERIC STROBE/SHUTTER HIERARCHY DEBUG")
+    Echo("[ABE] TARGET=Z06 + Z07 FIRST FIXTURE")
+    Echo("[ABE] =======================================")
+    local targets = {"Z06", "Z07"}
+    do
+        local t = 0
+        while t < #targets do
+            local target = targets[t + 1]
+            do
+                local z = 0
+                while z < #discovery.zones do
+                    do
+                        local zone = discovery.zones[z + 1]
+                        if zone.zone.key ~= target then
+                            goto __continue23
+                        end
+                        if #zone.fixtures == 0 then
+                            Echo(("[ABE] " .. target) .. " HAS NO FIXTURES")
+                            goto __continue23
+                        end
+                        local fixture = zone.fixtures[1]
+                        Echo(((("[ABE] TARGET=" .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+                        local fixtureHandle = nil
+                        do
+                            local function ____catch(err)
+                                fixtureHandle = nil
+                            end
+                            local ____try, ____hasReturned = pcall(function()
+                                local context = GetPatchContext()
+                                if context ~= nil then
+                                    local grouping = FindGroupingFixture(context.fixtures, target == "Z06" and 6000 or 7000)
+                                    if grouping ~= nil then
+                                        local children = GetObjectChildren(grouping)
+                                        do
+                                            local i = 0
+                                            while i < #children do
+                                                if GetPatchedFixtureNumber(children[i + 1]) == fixture.number then
+                                                    fixtureHandle = children[i + 1]
+                                                    break
+                                                end
+                                                i = i + 1
+                                            end
+                                        end
+                                    end
+                                end
+                            end)
+                            if not ____try then
+                                ____catch(____hasReturned)
+                            end
+                        end
+                        if fixtureHandle == nil or fixtureHandle == nil then
+                            Echo("[ABE] FAILED TO RESOLVE PATCH FIXTURE HANDLE")
+                            goto __continue23
+                        end
+                        DebugShutterHierarchy(fixtureHandle, fixture.number)
+                    end
+                    ::__continue23::
+                    z = z + 1
+                end
+            end
+            t = t + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GENERIC STROBE/SHUTTER DEBUG COMPLETE")
+    Echo("[ABE] =======================================")
+end
+local function TestShutterDiscoveryDebug(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] SHUTTER DISCOVERY DEBUG")
+    Echo("[ABE] TARGET=Z04 FIRST FIXTURE")
+    Echo("[ABE] =======================================")
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if zone.zone.key ~= "Z04" then
+                    goto __continue36
+                end
+                if #zone.fixtures == 0 then
+                    Echo("[ABE] Z04 HAS NO FIXTURES")
+                    return
+                end
+                local fixture = zone.fixtures[1]
+                Echo((("[ABE] FIXTURE=" .. tostring(fixture.number)) .. " ") .. fixture.name)
+                local fixtureHandle = nil
+                do
+                    local function ____catch(err)
+                        fixtureHandle = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        local context = GetPatchContext()
+                        if context ~= nil then
+                            local grouping = FindGroupingFixture(context.fixtures, 4000)
+                            if grouping ~= nil then
+                                local children = GetObjectChildren(grouping)
+                                do
+                                    local i = 0
+                                    while i < #children do
+                                        if GetPatchedFixtureNumber(children[i + 1]) == fixture.number then
+                                            fixtureHandle = children[i + 1]
+                                            break
+                                        end
+                                        i = i + 1
+                                    end
+                                end
+                            end
+                        end
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                DebugShutterChannels(fixtureHandle, fixture.number)
+                return
+            end
+            ::__continue36::
+            z = z + 1
+        end
+    end
+    Echo("[ABE] Z04 NOT FOUND")
+end
 local function TestDimmerPresetBuild(discovery)
     Echo("[ABE] ================================")
     Echo("[ABE] DIMMER PRESET BUILD TEST")
@@ -8338,7 +13672,7 @@ local function TestDimmerPresetBuild(discovery)
             do
                 local fixtures = discovery.zones[z + 1].fixtures
                 if #fixtures == 0 then
-                    goto __continue9
+                    goto __continue48
                 end
                 local steps = BuildDimmerCapturePlan(fixtures[1])
                 do
@@ -8350,10 +13684,46 @@ local function TestDimmerPresetBuild(discovery)
                     end
                 end
             end
-            ::__continue9::
+            ::__continue48::
             z = z + 1
         end
     end
+end
+local function TestPrismWheelMapping(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] PRISM DEBUG - VIPER + POINTE")
+    Echo("[ABE] =======================================")
+    local targets = {"Z01", "Z03"}
+    do
+        local t = 0
+        while t < #targets do
+            local target = targets[t + 1]
+            do
+                local z = 0
+                while z < #discovery.zones do
+                    do
+                        local zone = discovery.zones[z + 1]
+                        if zone.zone.key ~= target then
+                            goto __continue56
+                        end
+                        if #zone.fixtures == 0 then
+                            Echo(("[ABE] " .. target) .. " HAS NO FIXTURES")
+                            goto __continue56
+                        end
+                        local fixture = zone.fixtures[1]
+                        Echo(((((("[ABE] TARGET=" .. target) .. " ") .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+                        DebugPrismWheelMapping(fixture)
+                    end
+                    ::__continue56::
+                    z = z + 1
+                end
+            end
+            t = t + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] PRISM DEBUG COMPLETE")
+    Echo("[ABE] =======================================")
 end
 local function TestBeamPresetBuild(discovery)
     Echo("[ABE] =======================================")
@@ -8369,7 +13739,7 @@ local function TestBeamPresetBuild(discovery)
             do
                 local zone = discovery.zones[z + 1]
                 if #zone.fixtures == 0 then
-                    goto __continue15
+                    goto __continue61
                 end
                 local fixture = zone.fixtures[1]
                 local steps = BuildBeamCapturePlan(fixture)
@@ -8385,7 +13755,7 @@ local function TestBeamPresetBuild(discovery)
                 end
                 planned = planned + #steps
             end
-            ::__continue15::
+            ::__continue61::
             z = z + 1
         end
     end
@@ -8394,24 +13764,146 @@ local function TestBeamPresetBuild(discovery)
     Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE")
     Echo("[ABE] =======================================")
 end
-local function GetPresetNumberFromStoreCommand(command)
-    local value = __TS__ArrayIsArray(command) and (#command > 0 and command[1] or "") or command
-    local marker = "Store Preset 3."
-    local start = (string.find(value, marker, nil, true) or 0) - 1
-    if start < 0 then
-        return ""
+local function TestFocusPresetBuild(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] FOCUS PRESET PLAN / READ-ONLY TEST")
+    Echo("[ABE] =======================================")
+    Echo("[ABE] ATTRIBUTE NAMES AND CHANNELSETS COME FROM DISCOVERY / MA3")
+    Echo("[ABE] =======================================")
+    local planned = 0
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue67
+                end
+                local fixture = zone.fixtures[1]
+                ReportFocusCapturePlan(fixture)
+                local steps = BuildFocusCapturePlan(fixture)
+                planned = planned + #steps
+            end
+            ::__continue67::
+            z = z + 1
+        end
     end
-    local valueStart = start + #marker
-    local valueEnd = (string.find(
-        value,
-        " \"",
-        math.max(valueStart + 1, 1),
-        true
-    ) or 0) - 1
-    if valueEnd < 0 then
-        return ""
+    Echo("[ABE] =======================================")
+    Echo("[ABE] FOCUS PLAN COMPLETE -> write operations=" .. tostring(planned))
+    Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE")
+    Echo("[ABE] =======================================")
+end
+local function TestFocusPresetBuildExecute(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] FOCUS PRESET BUILD EXECUTE")
+    Echo("[ABE] =======================================")
+    Cmd("ClearAll")
+    local totalCreated = 0
+    local totalFailed = 0
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue71
+                end
+                local fixture = zone.fixtures[1]
+                local steps = BuildFocusCapturePlan(fixture)
+                local result = ExecutePresetCapturePlan(steps)
+                totalCreated = totalCreated + result.executed
+                totalFailed = totalFailed + result.failed
+            end
+            ::__continue71::
+            z = z + 1
+        end
     end
-    return "3." .. __TS__StringSubstring(value, valueStart, valueEnd)
+    Cmd("ClearAll")
+    Echo("[ABE] =======================================")
+    Echo((("[ABE] FOCUS BUILD COMPLETE -> created=" .. tostring(totalCreated)) .. " failed=") .. tostring(totalFailed))
+    Echo("[ABE] =======================================")
+end
+local function TestZoomPresetBuildExecute(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] ZOOM PRESET BUILD EXECUTE")
+    Echo("[ABE] =======================================")
+    Echo("[ABE] ONLY ZOOM PRESETS ARE WRITTEN; FOCUS PLACEHOLDERS ARE SKIPPED")
+    Cmd("ClearAll")
+    local totalCreated = 0
+    local totalFailed = 0
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue75
+                end
+                local fixture = zone.fixtures[1]
+                local allSteps = BuildFocusCapturePlan(fixture)
+                local zoomSteps = {}
+                do
+                    local i = 0
+                    while i < #allSteps do
+                        if (string.find(allSteps[i + 1].key, "ZOOM_", nil, true) or 0) - 1 == 0 then
+                            zoomSteps[#zoomSteps + 1] = allSteps[i + 1]
+                        end
+                        i = i + 1
+                    end
+                end
+                local result = ExecutePresetCapturePlan(zoomSteps)
+                totalCreated = totalCreated + result.executed
+                totalFailed = totalFailed + result.failed
+            end
+            ::__continue75::
+            z = z + 1
+        end
+    end
+    Cmd("ClearAll")
+    Echo("[ABE] =======================================")
+    Echo((("[ABE] ZOOM BUILD COMPLETE -> created=" .. tostring(totalCreated)) .. " failed=") .. tostring(totalFailed))
+    Echo("[ABE] =======================================")
+end
+local function TestFocusPlaceholderBuildExecute(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] FOCUS PLACEHOLDER BUILD EXECUTE")
+    Echo("[ABE] =======================================")
+    Echo("[ABE] ONLY EMPTY FOCUS PLACEHOLDERS ARE WRITTEN")
+    Cmd("ClearAll")
+    local totalCreated = 0
+    local totalFailed = 0
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue82
+                end
+                local fixture = zone.fixtures[1]
+                local allSteps = BuildFocusCapturePlan(fixture)
+                local focusSteps = {}
+                do
+                    local i = 0
+                    while i < #allSteps do
+                        if (string.find(allSteps[i + 1].key, "FOCUS_", nil, true) or 0) - 1 == 0 then
+                            focusSteps[#focusSteps + 1] = allSteps[i + 1]
+                        end
+                        i = i + 1
+                    end
+                end
+                local result = ExecutePresetCapturePlan(focusSteps)
+                totalCreated = totalCreated + result.executed
+                totalFailed = totalFailed + result.failed
+            end
+            ::__continue82::
+            z = z + 1
+        end
+    end
+    Cmd("ClearAll")
+    Echo("[ABE] =======================================")
+    Echo((("[ABE] FOCUS PLACEHOLDER BUILD COMPLETE -> created=" .. tostring(totalCreated)) .. " failed=") .. tostring(totalFailed))
+    Echo("[ABE] =======================================")
 end
 local function RegisterBeamPresetPlan(discovery)
     do
@@ -8420,7 +13912,7 @@ local function RegisterBeamPresetPlan(discovery)
             do
                 local zone = discovery.zones[z + 1]
                 if #zone.fixtures == 0 then
-                    goto __continue24
+                    goto __continue92
                 end
                 local fixture = zone.fixtures[1]
                 local steps = BuildBeamCapturePlan(fixture)
@@ -8463,14 +13955,81 @@ local function RegisterBeamPresetPlan(discovery)
                     end
                 end
             end
-            ::__continue24::
+            ::__continue92::
             z = z + 1
         end
     end
 end
 local function TestBeamPresetBuildExecute(discovery)
     Echo("[ABE] =======================================")
-    Echo("[ABE] BEAM PRESET BUILD EXECUTE")
+    Echo("[ABE] BEAM PRESET BUILD EXECUTE - ALL ZONES")
+    Echo("[ABE] =======================================")
+    Echo("[ABE] REAL STORE BUILD - FIRST FIXTURE OF EACH ZONE")
+    Echo("[ABE] ONE PRESET SET PER FIXTURE TYPE / ZONE")
+    Cmd("ClearAll")
+    local totalCreated = 0
+    local totalFailed = 0
+    local totalPlanned = 0
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue98
+                end
+                local fixture = zone.fixtures[1]
+                local steps = BuildBeamCapturePlan(fixture)
+                if #steps == 0 then
+                    goto __continue98
+                end
+                Echo("[ABE] ---------------------------------------")
+                Echo((((("[ABE] ZONE=" .. zone.zone.key) .. " FIXTURE=") .. tostring(fixture.number)) .. " ") .. fixture.name)
+                Echo("[ABE] BEAM STEPS=" .. tostring(#steps))
+                local result = ExecutePresetCapturePlan(steps)
+                totalPlanned = totalPlanned + #steps
+                totalCreated = totalCreated + result.executed
+                totalFailed = totalFailed + result.failed
+                Echo((("[ABE] RESULT -> created=" .. tostring(result.executed)) .. " failed=") .. tostring(result.failed))
+            end
+            ::__continue98::
+            z = z + 1
+        end
+    end
+    Cmd("ClearAll")
+    Echo("[ABE] =======================================")
+    Echo("[ABE] BEAM BUILD COMPLETE")
+    Echo((((("[ABE] planned=" .. tostring(totalPlanned)) .. " created=") .. tostring(totalCreated)) .. " failed=") .. tostring(totalFailed))
+    Echo("[ABE] =======================================")
+end
+local function TestGoboPresetBuild(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GOBO PRESET BUILD PLAN / READ-ONLY TEST")
+    Echo("[ABE] =======================================")
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue103
+                end
+                local fixture = zone.fixtures[1]
+                local steps = BuildGoboPresetPlan(fixture)
+                ReportGoboPresetPlan(fixture)
+            end
+            ::__continue103::
+            z = z + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GOBO PLAN COMPLETE")
+    Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE")
+    Echo("[ABE] =======================================")
+end
+local function TestGoboPresetBuildExecute(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GOBO PRESET BUILD EXECUTE")
     Echo("[ABE] =======================================")
     Cmd("ClearAll")
     local totalCreated = 0
@@ -8481,220 +14040,98 @@ local function TestBeamPresetBuildExecute(discovery)
             do
                 local zone = discovery.zones[z + 1]
                 if #zone.fixtures == 0 then
-                    goto __continue30
-                end
-                local fixture = zone.fixtures[1]
-                local steps = BuildBeamCapturePlan(fixture)
-                if #steps == 0 then
-                    Echo(("[ABE] " .. zone.zone.key) .. " -> no Beam-capable attributes detected")
-                    goto __continue30
-                end
-                Echo(((("[ABE] BUILD " .. zone.zone.key) .. " -> ") .. tostring(#steps)) .. " beam presets")
-                local result = ExecutePresetCapturePlan(steps)
-                totalCreated = totalCreated + result.executed
-                totalFailed = totalFailed + result.failed
-            end
-            ::__continue30::
-            z = z + 1
-        end
-    end
-    RegisterBeamPresetPlan(discovery)
-    Cmd("ClearAll")
-    Echo("[ABE] =======================================")
-    Echo((("[ABE] BEAM PRESET BUILD COMPLETE -> executed=" .. tostring(totalCreated)) .. " failed=") .. tostring(totalFailed))
-    Echo("[ABE] REGISTRY UPDATED")
-    Echo("[ABE] =======================================")
-end
-local function TestGoboPresetBuild(discovery)
-    Echo("[ABE] =======================================")
-    Echo("[ABE] GOBO PRESET PLAN / READ-ONLY TEST")
-    Echo("[ABE] =======================================")
-    Echo("[ABE] IMPORTANT: NO GOBO OBJECTS ARE CREATED")
-    Echo("[ABE] =======================================")
-    local planned = 0
-    do
-        local z = 0
-        while z < #discovery.zones do
-            do
-                local zone = discovery.zones[z + 1]
-                if #zone.fixtures == 0 then
-                    goto __continue35
-                end
-                local fixture = zone.fixtures[1]
-                local plan = BuildGoboPresetPlan(fixture)
-                ReportGoboPresetPlan(fixture)
-                planned = planned + #plan
-            end
-            ::__continue35::
-            z = z + 1
-        end
-    end
-    Echo("[ABE] =======================================")
-    Echo("[ABE] GOBO PLAN COMPLETE -> write operations=" .. tostring(planned))
-    Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE")
-    Echo("[ABE] =======================================")
-end
-local function RegisterGoboPresetPlan(discovery)
-    do
-        local z = 0
-        while z < #discovery.zones do
-            do
-                local zone = discovery.zones[z + 1]
-                if #zone.fixtures == 0 then
-                    goto __continue39
+                    goto __continue107
                 end
                 local fixture = zone.fixtures[1]
                 local steps = BuildGoboPresetPlan(fixture)
-                do
-                    local i = 0
-                    while i < #steps do
-                        local step = steps[i + 1]
-                        local logicalName = (step.attribute .. "_") .. tostring(step.index)
-                        local id = BuildRegistryId(
-                            zone.zone.key,
-                            fixture.name,
-                            "MASTER",
-                            "PRESET",
-                            logicalName
-                        )
-                        RegisterObject({
-                            id = id,
-                            type = "PRESET",
-                            number = "3." .. tostring(step.presetNumber),
-                            zone = zone.zone.key,
-                            fixtureType = fixture.name,
-                            group = "MASTER",
-                            attribute = step.attribute,
-                            logicalIndex = step.index,
-                            name = step.name
-                        })
-                        i = i + 1
-                    end
-                end
+                local created = ExecuteGoboPresetBuild(fixture)
+                totalCreated = totalCreated + created
             end
-            ::__continue39::
-            z = z + 1
-        end
-    end
-end
-local function RegisterGoboRotationPresetPlan(discovery)
-    do
-        local z = 0
-        while z < #discovery.zones do
-            do
-                local zone = discovery.zones[z + 1]
-                if #zone.fixtures == 0 then
-                    goto __continue45
-                end
-                local fixture = zone.fixtures[1]
-                local steps = BuildGoboRotationPresetPlan(fixture)
-                do
-                    local i = 0
-                    while i < #steps do
-                        local step = steps[i + 1]
-                        local id = BuildRegistryId(
-                            zone.zone.key,
-                            fixture.name,
-                            "MASTER",
-                            "PRESET",
-                            step.name
-                        )
-                        RegisterObject({
-                            id = id,
-                            type = "PRESET",
-                            number = "3." .. tostring(step.presetNumber),
-                            zone = zone.zone.key,
-                            fixtureType = fixture.name,
-                            group = "MASTER",
-                            attribute = step.attribute,
-                            logicalIndex = step.index,
-                            name = step.name
-                        })
-                        i = i + 1
-                    end
-                end
-            end
-            ::__continue45::
-            z = z + 1
-        end
-    end
-end
-local function TestGoboPresetBuildExecute(discovery)
-    Echo("[ABE] =======================================")
-    Echo("[ABE] GOBO PRESET BUILD EXECUTE")
-    Echo("[ABE] =======================================")
-    Echo("[ABE] WRITES LOGICAL GOBO PRESETS ONLY")
-    Echo("[ABE] ROTATION IS NOT WRITTEN YET")
-    Echo("[ABE] =======================================")
-    Cmd("ClearAll")
-    local totalCreated = 0
-    do
-        local z = 0
-        while z < #discovery.zones do
-            do
-                local zone = discovery.zones[z + 1]
-                if #zone.fixtures == 0 then
-                    goto __continue51
-                end
-                local fixture = zone.fixtures[1]
-                local plan = BuildGoboPresetPlan(fixture)
-                if #plan == 0 then
-                    goto __continue51
-                end
-                Echo((((("[ABE] BUILD " .. zone.zone.key) .. " -> ") .. tostring(#plan)) .. " gobo presets starting at 3.") .. tostring(plan[1].presetNumber))
-                totalCreated = totalCreated + ExecuteGoboPresetBuild(fixture)
-            end
-            ::__continue51::
+            ::__continue107::
             z = z + 1
         end
     end
     RegisterGoboPresetPlan(discovery)
     Cmd("ClearAll")
     Echo("[ABE] =======================================")
-    Echo("[ABE] GOBO PRESET BUILD COMPLETE -> created=" .. tostring(totalCreated))
+    Echo((("[ABE] GOBO BUILD COMPLETE -> created=" .. tostring(totalCreated)) .. " failed=") .. tostring(totalFailed))
     Echo("[ABE] REGISTRY UPDATED")
     Echo("[ABE] =======================================")
+end
+local function RegisterGoboRotationPresetPlan(discovery)
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1].zone
+                if #discovery.zones[z + 1].fixtures == 0 then
+                    goto __continue117
+                end
+                local fixture = discovery.zones[z + 1].fixtures[1]
+                local steps = BuildGoboRotationPresetPlan(fixture)
+                do
+                    local i = 0
+                    while i < #steps do
+                        local step = steps[i + 1]
+                        local key = (("GOBO_ROT_" .. step.attribute) .. "_") .. tostring(step.index)
+                        RegisterObject({
+                            id = BuildRegistryId(
+                                zone.key,
+                                fixture.name,
+                                "MASTER",
+                                "PRESET",
+                                key
+                            ),
+                            type = "PRESET",
+                            number = GetPresetNumberFromStoreCommand(step.storeCommand),
+                            zone = zone.key,
+                            fixtureType = fixture.name,
+                            group = "MASTER",
+                            attribute = step.attribute,
+                            logicalIndex = i,
+                            name = step.name
+                        })
+                        i = i + 1
+                    end
+                end
+            end
+            ::__continue117::
+            z = z + 1
+        end
+    end
 end
 local function TestGoboRotationPlaceholderBuild(discovery)
     Echo("[ABE] =======================================")
     Echo("[ABE] GOBO ROTATION PLACEHOLDER BUILD")
     Echo("[ABE] =======================================")
-    Echo("[ABE] SLOTS: STOP / SLOW / MID / FAST / SYMMETRICAL")
-    Echo("[ABE] VALUES: EMPTY - NO ROTATION VALUE IS GUESSED")
-    Echo("[ABE] ONE SET OF FIVE PER DETECTED GOBOXPOS WHEEL")
-    Echo("[ABE] =======================================")
     Cmd("ClearAll")
     local totalCreated = 0
+    local totalFailed = 0
     do
         local z = 0
         while z < #discovery.zones do
             do
                 local zone = discovery.zones[z + 1]
                 if #zone.fixtures == 0 then
-                    goto __continue56
+                    goto __continue123
                 end
                 local fixture = zone.fixtures[1]
                 local steps = BuildGoboRotationPresetPlan(fixture)
-                if #steps == 0 then
-                    Echo(("[ABE] " .. zone.zone.key) .. " -> no GoboXPos rotation channels detected")
-                    goto __continue56
-                end
-                Echo(((("[ABE] BUILD " .. zone.zone.key) .. " -> ") .. tostring(#steps)) .. " rotation placeholders")
                 do
                     local i = 0
                     while i < #steps do
                         local step = steps[i + 1]
-                        Echo((("[ABE]   CREATE 3." .. tostring(step.presetNumber)) .. " -> ") .. step.name)
-                        Echo("[ABE]     VALUE: EMPTY")
-                        Echo("[ABE]     STORE: " .. step.storeCommand)
-                        Cmd("ClearAll")
+                        Cmd(step.selectionCommand)
+                        if #step.valueCommand > 0 then
+                            Cmd(step.valueCommand)
+                        end
                         Cmd(step.storeCommand)
                         totalCreated = totalCreated + 1
                         i = i + 1
                     end
                 end
             end
-            ::__continue56::
+            ::__continue123::
             z = z + 1
         end
     end
@@ -8718,7 +14155,7 @@ local function TestGlobalPositionBuildPlan(discovery)
                 local zone = discovery.zones[z + 1]
                 local fixtures = zone.fixtures
                 if #fixtures == 0 then
-                    goto __continue63
+                    goto __continue130
                 end
                 local definitions = GetPositionDefinitions(fixtures[1])
                 do
@@ -8727,12 +14164,12 @@ local function TestGlobalPositionBuildPlan(discovery)
                         do
                             local definition = definitions[d + 1]
                             if not definition.enabled then
-                                goto __continue66
+                                goto __continue133
                             end
                             local presetNumber = GetGlobalPositionPresetNumber(definition.offset)
                             if presetNumber == 1 or presetNumber == 2 or presetNumber == 3 or presetNumber == 11 then
                                 Echo(((("[ABE] " .. zone.zone.key) .. " -> ") .. definition.name) .. " = USER CALIBRATION / PRESERVE")
-                                goto __continue66
+                                goto __continue133
                             end
                             local step = BuildReferencePositionCaptureStep(fixtures, definition, presetNumber)
                             Echo((("[ABE] " .. zone.zone.key) .. " -> ") .. definition.name)
@@ -8740,12 +14177,12 @@ local function TestGlobalPositionBuildPlan(discovery)
                             Echo("[ABE]   VALUE: " .. tostring(step.valueCommand))
                             Echo("[ABE]   STORE: " .. tostring(step.storeCommand))
                         end
-                        ::__continue66::
+                        ::__continue133::
                         d = d + 1
                     end
                 end
             end
-            ::__continue63::
+            ::__continue130::
             z = z + 1
         end
     end
@@ -8767,7 +14204,7 @@ local function TestDerivedGlobalPositionBuildExecute(discovery)
                 local zone = discovery.zones[z + 1]
                 local fixtures = zone.fixtures
                 if #fixtures == 0 then
-                    goto __continue71
+                    goto __continue138
                 end
                 local definitions = GetPositionDefinitions(fixtures[1])
                 do
@@ -8776,23 +14213,23 @@ local function TestDerivedGlobalPositionBuildExecute(discovery)
                         do
                             local definition = definitions[d + 1]
                             if not definition.enabled then
-                                goto __continue74
+                                goto __continue141
                             end
                             local presetNumber = GetGlobalPositionPresetNumber(definition.offset)
                             if presetNumber == 1 or presetNumber == 2 or presetNumber == 3 or presetNumber == 11 then
-                                goto __continue74
+                                goto __continue141
                             end
                             local step = BuildReferencePositionCaptureStep(fixtures, definition, presetNumber)
                             local result = ExecutePresetCapturePlan({step})
                             totalExecuted = totalExecuted + result.executed
                             totalFailed = totalFailed + result.failed
                         end
-                        ::__continue74::
+                        ::__continue141::
                         d = d + 1
                     end
                 end
             end
-            ::__continue71::
+            ::__continue138::
             z = z + 1
         end
     end
@@ -8803,12 +14240,580 @@ local function TestPositionMacroBuild(discovery)
     Echo("[ABE] POSITION MACRO BUILD")
     BuildAndCreatePositionMacro(discovery)
 end
-local function Main(displayHandle, argument, ...)
+local function TestViperCapabilityHierarchyDebug(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] VIPER CAPABILITY / FEATURE GROUP DEBUG")
+    Echo("[ABE] TARGET=Z01 FIRST FIXTURE")
+    Echo("[ABE] =======================================")
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if zone.zone.key ~= "Z01" or #zone.fixtures == 0 then
+                    goto __continue147
+                end
+                local fixture = zone.fixtures[1]
+                Echo(((("[ABE] TARGET=" .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+                local fixtureHandle = nil
+                do
+                    local function ____catch(err)
+                        fixtureHandle = nil
+                    end
+                    local ____try, ____hasReturned = pcall(function()
+                        local context = GetPatchContext()
+                        if context ~= nil then
+                            local grouping = FindGroupingFixture(context.fixtures, 1000)
+                            if grouping ~= nil then
+                                local children = GetObjectChildren(grouping)
+                                do
+                                    local i = 0
+                                    while i < #children do
+                                        if GetPatchedFixtureNumber(children[i + 1]) == fixture.number then
+                                            fixtureHandle = children[i + 1]
+                                            break
+                                        end
+                                        i = i + 1
+                                    end
+                                end
+                            end
+                        end
+                    end)
+                    if not ____try then
+                        ____catch(____hasReturned)
+                    end
+                end
+                if fixtureHandle == nil or fixtureHandle == nil then
+                    Echo("[ABE] FAILED TO RESOLVE PATCH FIXTURE HANDLE")
+                    return
+                end
+                DebugFixtureCapabilityHierarchy(fixtureHandle, fixture.number)
+                return
+            end
+            ::__continue147::
+            z = z + 1
+        end
+    end
+    Echo("[ABE] Z01 NOT FOUND")
+end
+local function TestSemanticCapabilityDebug(discovery)
+    local targets = {6001, 7001}
+    do
+        local t = 0
+        while t < #targets do
+            do
+                local z = 0
+                while z < #discovery.zones do
+                    local zone = discovery.zones[z + 1]
+                    do
+                        local f = 0
+                        while f < #zone.fixtures do
+                            do
+                                local fixture = zone.fixtures[f + 1]
+                                if fixture.number ~= targets[t + 1] then
+                                    goto __continue163
+                                end
+                                local handle = nil
+                                do
+                                    local function ____catch(err)
+                                        handle = nil
+                                    end
+                                    local ____try, ____hasReturned = pcall(function()
+                                        local context = GetPatchContext()
+                                        if context ~= nil then
+                                            local grouping = FindGroupingFixture(context.fixtures, fixture.parentNumber)
+                                            if grouping ~= nil then
+                                                local children = GetObjectChildren(grouping)
+                                                do
+                                                    local i = 0
+                                                    while i < #children do
+                                                        if GetPatchedFixtureNumber(children[i + 1]) == fixture.number then
+                                                            handle = children[i + 1]
+                                                            break
+                                                        end
+                                                        i = i + 1
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end)
+                                    if not ____try then
+                                        ____catch(____hasReturned)
+                                    end
+                                end
+                                if handle ~= nil then
+                                    DebugSemanticCapabilityModel(handle, fixture.number)
+                                end
+                            end
+                            ::__continue163::
+                            f = f + 1
+                        end
+                    end
+                    z = z + 1
+                end
+            end
+            t = t + 1
+        end
+    end
+end
+local function TestSemanticRolesDebug(discovery)
+    local targets = {6001, 7001}
+    do
+        local t = 0
+        while t < #targets do
+            do
+                local z = 0
+                while z < #discovery.zones do
+                    local zone = discovery.zones[z + 1]
+                    do
+                        local f = 0
+                        while f < #zone.fixtures do
+                            do
+                                local fixture = zone.fixtures[f + 1]
+                                if fixture.number ~= targets[t + 1] then
+                                    goto __continue179
+                                end
+                                local handle = nil
+                                do
+                                    local function ____catch(err)
+                                        handle = nil
+                                    end
+                                    local ____try, ____hasReturned = pcall(function()
+                                        local context = GetPatchContext()
+                                        if context ~= nil then
+                                            local grouping = FindGroupingFixture(context.fixtures, fixture.parentNumber)
+                                            if grouping ~= nil then
+                                                local children = GetObjectChildren(grouping)
+                                                do
+                                                    local i = 0
+                                                    while i < #children do
+                                                        if GetPatchedFixtureNumber(children[i + 1]) == fixture.number then
+                                                            handle = children[i + 1]
+                                                            break
+                                                        end
+                                                        i = i + 1
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end)
+                                    if not ____try then
+                                        ____catch(____hasReturned)
+                                    end
+                                end
+                                if handle == nil then
+                                    goto __continue179
+                                end
+                                local model = ResolveSemanticCapabilityModel(handle)
+                                Echo("[ABE] =======================================")
+                                Echo("[ABE] SEMANTIC ROLES")
+                                Echo("[ABE] FIXTURE=" .. tostring(fixture.number))
+                                do
+                                    local s = 0
+                                    while s < #model.sources do
+                                        local source = model.sources[s + 1]
+                                        Echo((("[ABE] " .. source.kind) .. " | ") .. source.name)
+                                        do
+                                            local r = 0
+                                            while r < #source.roles do
+                                                local role = source.roles[r + 1]
+                                                Echo("[ABE]   " .. role)
+                                                do
+                                                    local a = 0
+                                                    while a < #source.attributes do
+                                                        local roles = source.attributes[a + 1].semanticRoles or ({})
+                                                        do
+                                                            local ar = 0
+                                                            while ar < #roles do
+                                                                if roles[ar + 1] == role then
+                                                                    Echo("[ABE]     " .. source.attributes[a + 1].name)
+                                                                    break
+                                                                end
+                                                                ar = ar + 1
+                                                            end
+                                                        end
+                                                        a = a + 1
+                                                    end
+                                                end
+                                                r = r + 1
+                                            end
+                                        end
+                                        s = s + 1
+                                    end
+                                end
+                                Echo("[ABE] =======================================")
+                            end
+                            ::__continue179::
+                            f = f + 1
+                        end
+                    end
+                    z = z + 1
+                end
+            end
+            t = t + 1
+        end
+    end
+end
+local function TestCapabilityHierarchyDebug(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GENERIC CAPABILITY HIERARCHY DEBUG")
+    Echo("[ABE] TARGET=Z06 + Z07 FIRST FIXTURE")
+    Echo("[ABE] =======================================")
+    local targets = {"Z06", "Z07"}
+    do
+        local t = 0
+        while t < #targets do
+            local target = targets[t + 1]
+            do
+                local z = 0
+                while z < #discovery.zones do
+                    do
+                        local zone = discovery.zones[z + 1]
+                        if zone.zone.key ~= target or #zone.fixtures == 0 then
+                            goto __continue202
+                        end
+                        local fixture = zone.fixtures[1]
+                        Echo(((("[ABE] TARGET=" .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+                        local fixtureHandle = nil
+                        do
+                            local function ____catch(err)
+                                fixtureHandle = nil
+                            end
+                            local ____try, ____hasReturned = pcall(function()
+                                local context = GetPatchContext()
+                                if context ~= nil then
+                                    local grouping = FindGroupingFixture(context.fixtures, target == "Z06" and 6000 or 7000)
+                                    if grouping ~= nil then
+                                        local children = GetObjectChildren(grouping)
+                                        do
+                                            local i = 0
+                                            while i < #children do
+                                                if GetPatchedFixtureNumber(children[i + 1]) == fixture.number then
+                                                    fixtureHandle = children[i + 1]
+                                                    break
+                                                end
+                                                i = i + 1
+                                            end
+                                        end
+                                    end
+                                end
+                            end)
+                            if not ____try then
+                                ____catch(____hasReturned)
+                            end
+                        end
+                        if fixtureHandle == nil or fixtureHandle == nil then
+                            Echo("[ABE] FAILED TO RESOLVE PATCH FIXTURE HANDLE")
+                            goto __continue202
+                        end
+                        DebugFixtureCapabilityHierarchy(fixtureHandle, fixture.number)
+                    end
+                    ::__continue202::
+                    z = z + 1
+                end
+            end
+            t = t + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] GENERIC CAPABILITY HIERARCHY DEBUG COMPLETE")
+    Echo("[ABE] =======================================")
+end
+local function TestFixtureSubfixtureHierarchyDebug(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] FIXTURE / SUBFIXTURE HIERARCHY DEBUG")
+    Echo("[ABE] TARGET=Z06 + Z07 FIRST FIXTURE")
+    Echo("[ABE] =======================================")
+    local targets = {"Z06", "Z07"}
+    do
+        local t = 0
+        while t < #targets do
+            local target = targets[t + 1]
+            do
+                local z = 0
+                while z < #discovery.zones do
+                    do
+                        local zone = discovery.zones[z + 1]
+                        if zone.zone.key ~= target or #zone.fixtures == 0 then
+                            goto __continue216
+                        end
+                        local fixture = zone.fixtures[1]
+                        Echo(((("[ABE] TARGET=" .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+                        local fixtureHandle = nil
+                        do
+                            local function ____catch(err)
+                                fixtureHandle = nil
+                            end
+                            local ____try, ____hasReturned = pcall(function()
+                                local context = GetPatchContext()
+                                if context ~= nil then
+                                    local grouping = FindGroupingFixture(context.fixtures, target == "Z06" and 6000 or 7000)
+                                    if grouping ~= nil then
+                                        local children = GetObjectChildren(grouping)
+                                        do
+                                            local i = 0
+                                            while i < #children do
+                                                if GetPatchedFixtureNumber(children[i + 1]) == fixture.number then
+                                                    fixtureHandle = children[i + 1]
+                                                    break
+                                                end
+                                                i = i + 1
+                                            end
+                                        end
+                                    end
+                                end
+                            end)
+                            if not ____try then
+                                ____catch(____hasReturned)
+                            end
+                        end
+                        if fixtureHandle == nil or fixtureHandle == nil then
+                            Echo("[ABE] FAILED TO RESOLVE PATCH FIXTURE HANDLE")
+                            goto __continue216
+                        end
+                        DebugFixtureSubfixtureHierarchy(fixtureHandle, fixture.number)
+                    end
+                    ::__continue216::
+                    z = z + 1
+                end
+            end
+            t = t + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] FIXTURE / SUBFIXTURE HIERARCHY DEBUG COMPLETE")
+    Echo("[ABE] =======================================")
+end
+local function TestAdvancedChannelHierarchyDebug(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] ADVANCED CHANNEL DEBUG")
+    Echo("[ABE] TARGET=Z06 + Z07 FIRST FIXTURE")
+    Echo("[ABE] =======================================")
+    local targets = {"Z06", "Z07"}
+    do
+        local t = 0
+        while t < #targets do
+            local target = targets[t + 1]
+            do
+                local z = 0
+                while z < #discovery.zones do
+                    do
+                        local zone = discovery.zones[z + 1]
+                        if zone.zone.key ~= target or #zone.fixtures == 0 then
+                            goto __continue230
+                        end
+                        local fixture = zone.fixtures[1]
+                        Echo(((("[ABE] TARGET=" .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+                        local fixtureHandle = nil
+                        do
+                            local function ____catch(err)
+                                fixtureHandle = nil
+                            end
+                            local ____try, ____hasReturned = pcall(function()
+                                local context = GetPatchContext()
+                                if context ~= nil then
+                                    local grouping = FindGroupingFixture(context.fixtures, target == "Z06" and 6000 or 7000)
+                                    if grouping ~= nil then
+                                        local children = GetObjectChildren(grouping)
+                                        do
+                                            local i = 0
+                                            while i < #children do
+                                                if GetPatchedFixtureNumber(children[i + 1]) == fixture.number then
+                                                    fixtureHandle = children[i + 1]
+                                                    break
+                                                end
+                                                i = i + 1
+                                            end
+                                        end
+                                    end
+                                end
+                            end)
+                            if not ____try then
+                                ____catch(____hasReturned)
+                            end
+                        end
+                        if fixtureHandle == nil or fixtureHandle == nil then
+                            Echo("[ABE] FAILED TO RESOLVE PATCH FIXTURE HANDLE")
+                            goto __continue230
+                        end
+                        DebugAdvancedChannelHierarchy(fixtureHandle, fixture.number)
+                    end
+                    ::__continue230::
+                    z = z + 1
+                end
+            end
+            t = t + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] ADVANCED CHANNEL DEBUG COMPLETE")
+    Echo("[ABE] =======================================")
+end
+local function TestFullChannelHierarchyDebug(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] FULL GENERIC CHANNEL DEBUG")
+    Echo("[ABE] TARGET=Z06 + Z07 FIRST FIXTURE")
+    Echo("[ABE] =======================================")
+    local targets = {"Z06", "Z07"}
+    do
+        local t = 0
+        while t < #targets do
+            local target = targets[t + 1]
+            do
+                local z = 0
+                while z < #discovery.zones do
+                    do
+                        local zone = discovery.zones[z + 1]
+                        if zone.zone.key ~= target then
+                            goto __continue244
+                        end
+                        if #zone.fixtures == 0 then
+                            Echo(("[ABE] " .. target) .. " HAS NO FIXTURES")
+                            goto __continue244
+                        end
+                        local fixture = zone.fixtures[1]
+                        Echo(((("[ABE] TARGET=" .. fixture.name) .. " (") .. tostring(fixture.number)) .. ")")
+                        local fixtureHandle = nil
+                        do
+                            local function ____catch(err)
+                                fixtureHandle = nil
+                            end
+                            local ____try, ____hasReturned = pcall(function()
+                                local context = GetPatchContext()
+                                if context ~= nil then
+                                    local grouping = FindGroupingFixture(context.fixtures, target == "Z06" and 6000 or 7000)
+                                    if grouping ~= nil then
+                                        local children = GetObjectChildren(grouping)
+                                        do
+                                            local i = 0
+                                            while i < #children do
+                                                if GetPatchedFixtureNumber(children[i + 1]) == fixture.number then
+                                                    fixtureHandle = children[i + 1]
+                                                    break
+                                                end
+                                                i = i + 1
+                                            end
+                                        end
+                                    end
+                                end
+                            end)
+                            if not ____try then
+                                ____catch(____hasReturned)
+                            end
+                        end
+                        if fixtureHandle == nil or fixtureHandle == nil then
+                            Echo("[ABE] FAILED TO RESOLVE PATCH FIXTURE HANDLE")
+                            goto __continue244
+                        end
+                        DebugFullChannelHierarchy(fixtureHandle, fixture.number)
+                    end
+                    ::__continue244::
+                    z = z + 1
+                end
+            end
+            t = t + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] FULL GENERIC CHANNEL DEBUG COMPLETE")
+    Echo("[ABE] =======================================")
+end
+local function TestStrobePlan(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] STROBE PLAN / READ-ONLY TEST")
+    Echo("[ABE] =======================================")
+    local planned = 0
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if #zone.fixtures == 0 then
+                    goto __continue257
+                end
+                local fixture = zone.fixtures[1]
+                ReportStrobePlan(fixture)
+                planned = planned + #BuildStrobePlan(fixture)
+            end
+            ::__continue257::
+            z = z + 1
+        end
+    end
+    Echo("[ABE] =======================================")
+    Echo("[ABE] STROBE PLAN COMPLETE -> steps=" .. tostring(planned))
+    Echo("[ABE] NOTHING WAS WRITTEN TO THE SHOWFILE")
+    Echo("[ABE] =======================================")
+end
+local function TestStrobeCommand(discovery)
+    Echo("[ABE] =======================================")
+    Echo("[ABE] STROBE CHANNEL-FUNCTION TEST")
+    Echo("[ABE] TARGET=Z05 FIRST FIXTURE / B-EYE")
+    Echo("[ABE] TESTS DIRECT CHANNEL-FUNCTION ATTRIBUTES")
+    Echo("[ABE] NOTHING IS STORED")
+    Echo("[ABE] =======================================")
+    do
+        local z = 0
+        while z < #discovery.zones do
+            do
+                local zone = discovery.zones[z + 1]
+                if zone.zone.key ~= "Z05" then
+                    goto __continue261
+                end
+                if #zone.fixtures == 0 then
+                    Echo("[ABE] Z05 HAS NO FIXTURES")
+                    return
+                end
+                local fixture = zone.fixtures[1]
+                Echo("[ABE] TEST 1 -> NORMAL STROBE CHANNEL FUNCTION")
+                Echo("[ABE]   SELECT: Fixture " .. tostring(fixture.number))
+                Echo("[ABE]   VALUE: Attribute \"Shutter1Strobe\" At ChannelSet \"max Strobe\"")
+                Cmd("ClearAll")
+                Cmd("Fixture " .. tostring(fixture.number))
+                Cmd("Attribute \"Shutter1Strobe\" At ChannelSet \"max Strobe\"")
+                Echo("[ABE] TEST 2 -> RANDOM STROBE CHANNEL FUNCTION")
+                Echo("[ABE]   SELECT: Fixture " .. tostring(fixture.number))
+                Echo("[ABE]   VALUE: Attribute \"Shutter1StrobeRandom\" At ChannelSet \"max Rnd\"")
+                Cmd("ClearAll")
+                Cmd("Fixture " .. tostring(fixture.number))
+                Cmd("Attribute \"Shutter1StrobeRandom\" At ChannelSet \"max Rnd\"")
+                Echo("[ABE] TEST 3 -> SHUTTER OPEN CHANNEL FUNCTION")
+                Echo("[ABE]   SELECT: Fixture " .. tostring(fixture.number))
+                Echo("[ABE]   VALUE: Attribute \"Shutter1\" At ChannelSet \"open\"")
+                Cmd("ClearAll")
+                Cmd("Fixture " .. tostring(fixture.number))
+                Cmd("Attribute \"Shutter1\" At ChannelSet \"open\"")
+                Cmd("ClearAll")
+                Echo("[ABE] =======================================")
+                Echo("[ABE] CHANNEL-FUNCTION TEST COMPLETE")
+                Echo("[ABE] NOTHING WAS STORED")
+                Echo("[ABE] =======================================")
+                return
+            end
+            ::__continue261::
+            z = z + 1
+        end
+    end
+    Echo("[ABE] Z05 NOT FOUND")
+end
+local function Main(...)
+    local context = {...}
     Echo(": =======================================")
     Echo(": ABE SHOWFILE")
     Echo(": =======================================")
-    local signalTable = select(3, ...)
-    local pluginComponent = select(4, ...)
+    local ____temp_2
+    if #context >= 3 then
+        ____temp_2 = context[3]
+    else
+        ____temp_2 = {}
+    end
+    local signalTable = ____temp_2
+    local ____temp_3
+    if #context >= 4 then
+        ____temp_3 = context[4]
+    else
+        ____temp_3 = nil
+    end
+    local pluginComponent = ____temp_3
     SetupConfigCallbacks(signalTable, pluginComponent)
     SetupGroupConfigCallbacks(signalTable, pluginComponent)
     local discovery = DiscoverPatch()
@@ -8870,6 +14875,78 @@ local function Main(displayHandle, argument, ...)
     end
     if dbg == "13" then
         TestBeamPresetBuildExecute(discovery)
+        return
+    end
+    if dbg == "14" then
+        TestPrismWheelMapping(discovery)
+        return
+    end
+    if dbg == "15" then
+        TestFocusPresetBuild(discovery)
+        return
+    end
+    if dbg == "16" then
+        TestPrismWheelMapping(discovery)
+        return
+    end
+    if dbg == "17" then
+        TestZoomPresetBuildExecute(discovery)
+        return
+    end
+    if dbg == "18" then
+        TestFocusPlaceholderBuildExecute(discovery)
+        return
+    end
+    if dbg == "19" then
+        TestShutterDiscoveryDebug(discovery)
+        return
+    end
+    if dbg == "20" then
+        TestShutterHierarchyDebug(discovery)
+        return
+    end
+    if dbg == "24" then
+        TestStrobeHierarchyDebug(discovery)
+        return
+    end
+    if dbg == "25" then
+        TestFullChannelHierarchyDebug(discovery)
+        return
+    end
+    if dbg == "26" then
+        TestAdvancedChannelHierarchyDebug(discovery)
+        return
+    end
+    if dbg == "27" then
+        TestFixtureSubfixtureHierarchyDebug(discovery)
+        return
+    end
+    if dbg == "28" then
+        TestCapabilityHierarchyDebug(discovery)
+        return
+    end
+    if dbg == "29" then
+        TestSemanticCapabilityDebug(discovery)
+        return
+    end
+    if dbg == "30" then
+        TestSemanticRolesDebug(discovery)
+        return
+    end
+    if dbg == "31" then
+        TestViperCapabilityHierarchyDebug(discovery)
+        return
+    end
+    if dbg == "21" then
+        TestNativeStrobeDiscoveryDebug(discovery)
+        return
+    end
+    if dbg == "22" then
+        TestStrobePlan(discovery)
+        return
+    end
+    if dbg == "23" then
+        TestStrobeCommand(discovery)
         return
     end
     ShowGroupConfigUI(
@@ -9007,6 +15084,7 @@ function ____exports.CreateFixture(zone, offset, name)
         subfixtureCount = 1,
         capabilities = CreateEmptyCapabilities(),
         channelCount = 0,
+        attributes = {},
         profile = CreateEmptyFixtureProfile(),
         position = CreateEmptyFixturePosition()
     }
