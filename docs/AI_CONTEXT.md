@@ -1,53 +1,81 @@
 # AI hand-off context — ABE Showfile Framework
 
-Read this first when resuming work. Then read [Architecture](ARCHITECTURE.md), [Decisions](DECISIONS.md), [Status](STATUS.md), and [Development](DEVELOPMENT.md) as relevant.
+Read this first when resuming work. Then consult [Architecture](ARCHITECTURE.md), [Decisions](DECISIONS.md), [Status](STATUS.md), and [Development](DEVELOPMENT.md) as needed.
 
-## Mission and boundary
+## Mission and non-negotiable boundary
 
-ABE is a grandMA3 plugin that builds an organized busking-oriented showfile structure from an existing patch. The operator patches fixtures manually; ABE must not patch fixtures. The patch is the source of truth.
+ABE (Adaptive Busking Engine) builds an organized, busking-oriented grandMA3 showfile structure from an existing manually patched show. **ABE must not patch fixtures. The existing patch is the source of truth.**
 
-Target flow: `Patch → Discovery → Validation → internal model → groups/presets/other objects → busking`. Not every stage/object type in this target flow is confirmed complete.
+Target flow: `Patch → Discovery → Validation → internal model → groups/presets/other objects → busking`. This is the intended architecture, not a claim that every stage is complete end-to-end.
 
-## Work rules
+## Rules for AI-assisted development
 
-- Inspect current source and branch before making assumptions; historical chats and logs are context, not runtime evidence.
-- Do not change application code during a documentation-only task.
-- Prefer a dedicated feature/docs branch. Never merge working branches without explicit approval.
-- Separate plan construction from command execution. Inspect commands and numbering before running mutating operations on a show.
-- Keep generated Lua/XML consistent with the TypeScript build and packaging script.
-- Never claim a console test passed unless a dated test result is available.
-- Document uncertainty explicitly. Do not describe proposed layouts, phasers, MAtricks, sequences, or Live/Virtual busking as implemented without code evidence.
+- Inspect the current branch and source before editing. This file is a map, not a substitute for code review.
+- Keep technical implementation documentation in this `docs/` set; keep this file concise and hand-off focused.
+- Separate verified facts, historical test evidence, current implementation observations, and plans.
+- Never report a grandMA3 console test or clean build as passed unless it was actually run and its evidence recorded.
+- Prefer read-only discovery/planning before commands that mutate show objects. Inspect generated commands and object numbers before execution.
+- Do not merge branches or make unrelated code changes during documentation-only work.
+- Do not invent debug IDs. Confirm them against the current `src/ABE_Showfile/plugin.ts` before using them.
+- If source code contradicts this document, current source wins; verify the discrepancy and then update the docs.
+- Never add credentials, tokens, private account data, or other secrets to repository documentation.
 
-## Key implementation facts
+## Code map observed during documentation review
 
-- TypeScript source root: `src/ABE_Showfile`; central entry/orchestration: `src/ABE_Showfile/plugin.ts`.
-- Build config: `tsconfig.json`; generated bundle: `dist/ABE_Showfile/main.lua`.
-- Packaging script: `scripts/package.mjs`; target directory: `plugins/ABE_Showfile`.
-- XML file: `plugins/ABE_Showfile/abe-showfile-framework.xml`; current XML DataVersion is 2.4.2.2 and plugin version 0.1.0.
-- grandMA3 entry function must be returned as a callable function. Packaging currently patches TSTL output and adapts component varargs.
-- Windows PowerShell workflow uses `npm.cmd` if `npm.ps1` is blocked.
-- Zone configuration is in `Core/Zones`; setup UI is in `Core/ConfigUI`.
-- Patch/discovery/model code is in `Fixtures/Patch`, `Fixtures/Discovery`, `Fixtures/Capabilities`, `Fixtures/Validation`, and `Fixtures/Types`.
-- Group generation is in `Groups`; preset planning/execution is in `Presets`.
-- `Presets/Color.ts` writes per-zone macro contributions to shared/global Preset 4.x objects using `/Merge`.
-- Color appearance reference GlobalVar is `ABE_ColorAppearanceReference`; source supports `AUTO`, `FIXTURE:<number>`, and `MANUAL`. RGB reads use `ColorRGB_R/G/B`; wheel-only fallback remains a validation/design concern.
-- Position code documents zone-specific calibration presets and derived global position presets.
+- TypeScript source root: `src/ABE_Showfile`; orchestration/entry module: `src/ABE_Showfile/plugin.ts`.
+- Build configuration: `tsconfig.json`; TSTL output: `dist/ABE_Showfile/main.lua`.
+- Packaging: `scripts/package.mjs`; packaged plugin: `plugins/ABE_Showfile`.
+- Zone configuration: `Core/Zones`; setup UI: `Core/ConfigUI`.
+- Patch/discovery/model: `Fixtures/Patch`, `Fixtures/Discovery`, `Fixtures/Capabilities`, `Fixtures/Validation`, `Fixtures/Types`.
+- Group creation: `Groups`; preset planning/execution: `Presets`.
+- Color generation and appearance-reference logic: `Presets/Color.ts`; definitions and numbering are in the corresponding Presets modules.
+- The package script includes compatibility edits to the generated Lua entry point. Avoid hand-editing generated Lua as the primary source of a fix.
 
-## Important design rules
+## Toolchain and build
 
-- Organize by fixture/capability category, with configurable zone subdivisions; do not group only by physical zone.
-- Zone number blocks are shared across object pools; historical examples such as Z03 = 3000–3999 are not guaranteed current settings.
-- Color presets should be global/merged, not duplicated per zone.
-- Beam preset generation should be based on relevant Beam feature-group/channel data rather than broad optical-name guesses; Shutter1 was a prior requirement that needs current-code and console-test confirmation.
-- RGB and color-wheel fixtures require an explicit, tested appearance strategy.
+The repository declares TypeScript, TypeScriptToLua, `grandma3-types`, `grandma3-tstl-plugin`, Lua types, and TSTL language extensions. Check `package.json` and the lockfile for current versions.
 
-## Known unknowns / next checks
+Windows PowerShell commands:
+```powershell
+npm.cmd install
+npm.cmd run build
+npm.cmd run package
+```
 
-1. No clean build or grandMA3 console run was performed during the documentation review.
-2. Current zone taxonomy, ranges and all generated group roles should be verified from source and an actual output.
-3. Verify Beam behavior for Shutter1, prism wheels, effect wheels and rotation placeholders on representative fixtures.
-4. Determine/implement/test the wheel-only color appearance fallback.
-5. Confirm which MAtricks/phaser/sequence/macro/layout workflows are actually implemented end-to-end.
-6. Update `STATUS.md` only with evidence from reproducible tests, not inferred success.
+The `npm.cmd` form avoids environments where PowerShell blocks `npm.ps1`. The packaged grandMA3 entry must resolve to a callable entry function; the packaging script currently adapts generated entry handling. Re-check the actual generated output and test against the target console version after toolchain changes.
 
-**Snapshot provenance:** source inspection of the repository's `main` branch on 2026-10-11. Consult GitHub for newer commits before coding.
+## Architectural decisions to preserve
+
+- **Capability-driven discovery:** use actual patch hierarchy, attributes, channel sets, and fixture capabilities; do not infer support solely from a fixture's marketing category.
+- **Fixture/use category first, zones within it:** physical areas can contain different fixture types, so do not organize only by stage location.
+- **Shared zone number blocks across pools:** a zone's 1000-number block is shared across grandMA3 object pools, not split into per-pool subranges. Historical examples include Z01 1001–1999, Z02 2001–2999, Z03 3001–3999; read current ranges from source rather than assuming these examples are current configuration.
+- **Configurable zone names:** setup configuration persists zone naming in GlobalVars; verify behavior in current source and runtime.
+- **Plan then execute:** keep plan/capture-step construction separate from mutating execution wherever practical.
+- **Preset pool semantics:** Position = Preset 2.x, Gobo = 3.x, Color = 4.x, Beam = 5.x, Focus = 6.x. Verify current number helpers before making changes.
+- **Global color presets:** compatible fixtures/zones contribute to shared semantic Preset 4.x objects using merge behavior; do not create a separate color palette per zone.
+- **Color appearance reference:** source defines AUTO / FIXTURE / MANUAL and GlobalVar `ABE_ColorAppearanceReference`; FIXTURE mode stores a fixture number. RGB readback uses `ColorRGB_R/G/B`. Wheel-only fixtures may not expose RGB, so appearance fallback must be explicitly verified rather than assumed.
+- **Beam/Strobe separation:** historical design puts Frost and prism selection in Beam, while shutter/strobe belongs to the Strobe subsystem. Zoom/Focus belongs to Focus. Verify current code before relying on detailed mappings.
+- **Manual calibration placeholders are intentional where values cannot be generalized**, including historically discussed iris and prism-rotation slots. Confirm current implementation before changing their behavior.
+
+## Historical test context — not current proof
+
+Earlier project notes recorded a mixed test patch with Viper, BMFL, Pointe, Robin 600, B-EYE, ColorStrikeM, and later PxLIP112. Historical discovery notes included 1,045 cells for one patch snapshot. These counts are **not a current baseline**; fixture profiles, zone taxonomy, and patch composition can change.
+
+Earlier notes also recorded successful console checks for parts of Position, Focus, Beam, and Strobe, including a historical Beam run with 45 planned/created operations and a Strobe plan of 21 steps. Those results predate some subsequent changes and must not be presented as verification of current code. Historical debug IDs are not reliable until checked against the current `plugin.ts`.
+
+## Known gaps to keep visible
+
+1. No clean build or full grandMA3 end-to-end run was performed as part of the documentation review.
+2. Validate discovery and group generation against mixed, nested, and multi-instance fixture profiles.
+3. Test Beam mappings, shutter/strobe behavior, and manual placeholders on representative fixtures.
+4. Define and test color appearance behavior for RGB/CMY, color-wheel, color-macro, and hybrid fixtures.
+5. Confirm MAtricks, phasers, sequences, layouts, and Live/Virtual busking end-to-end before describing them as available.
+6. Record reproducible test evidence: date, console version, patch/profile, operation, expected result, actual result, and relevant logs.
+
+## Where to update knowledge
+
+- Design rule/rationale → [DECISIONS.md](DECISIONS.md)
+- Implementation vs. planned work and test evidence → [STATUS.md](STATUS.md)
+- Code structure and flow → [ARCHITECTURE.md](ARCHITECTURE.md)
+- Build/install/test procedure → [DEVELOPMENT.md](DEVELOPMENT.md)
+- This file → concise AI hand-off rules, source map, critical constraints, and unresolved questions.
