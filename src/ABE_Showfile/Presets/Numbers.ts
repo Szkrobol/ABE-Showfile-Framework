@@ -36,6 +36,53 @@ export const PRESET_POSITION_CALIBRATION_HIGH = PRESET_POSITION_STRAIGHT_UP;
 export const PRESET_POSITION_CALIBRATION_CENTER = PRESET_POSITION_CENTER_MID;
 
 /*
+ * Dimmer presets are GLOBAL and UNIVERSAL, like Position: Preset 1.1 .. 1.11 at the
+ * beginning of the pool, OFF (0%) .. FULL (100%) in 10% steps, merged from every zone.
+ */
+export const PRESET_DIMMER_GLOBAL_OFF = 1;
+export const PRESET_DIMMER_GLOBAL_10 = 2;
+export const PRESET_DIMMER_GLOBAL_20 = 3;
+export const PRESET_DIMMER_GLOBAL_30 = 4;
+export const PRESET_DIMMER_GLOBAL_40 = 5;
+export const PRESET_DIMMER_GLOBAL_50 = 6;
+export const PRESET_DIMMER_GLOBAL_60 = 7;
+export const PRESET_DIMMER_GLOBAL_70 = 8;
+export const PRESET_DIMMER_GLOBAL_80 = 9;
+export const PRESET_DIMMER_GLOBAL_90 = 10;
+export const PRESET_DIMMER_GLOBAL_FULL = 11;
+
+/*
+ * Color presets are GLOBAL and merged from every compatible zone into the SAME Preset 4.x
+ * objects (no zone-local Color numbers). Ported from origin/main (Color subsystem).
+ */
+export const PRESET_COLOR_WHITE = 1;
+export const PRESET_COLOR_SCARLET = 2;
+export const PRESET_COLOR_RED = 3;
+export const PRESET_COLOR_SURPRISE_PEACH = 4;
+export const PRESET_COLOR_ORANGE = 5;
+export const PRESET_COLOR_LIGHT_AMBER = 6;
+export const PRESET_COLOR_YELLOW = 7;
+export const PRESET_COLOR_LIME_GREEN = 8;
+export const PRESET_COLOR_GREEN = 9;
+export const PRESET_COLOR_SOFT_GREEN = 10;
+export const PRESET_COLOR_SUMMER_BLUE = 11;
+export const PRESET_COLOR_BLUE = 12;
+export const PRESET_COLOR_PALE_VIOLET = 13;
+export const PRESET_COLOR_VIOLET = 14;
+export const PRESET_COLOR_ROSE_PINK = 15;
+export const PRESET_COLOR_PINK = 16;
+export const PRESET_COLOR_ZIRCON_WARM_AMBER_2 = 17;
+export const PRESET_COLOR_ZIRCON_COOL_BLUE_6 = 18;
+
+/*
+ * Color Appearance objects: one per colour, number = base + preset number (101..118). The built-in
+ * appearances occupy 1..15 (Macro, Plugin, Group, ...), so origin/main's 1..18 would have overwritten them.
+ */
+export const APPEARANCE_COLOR_BASE = 100;
+
+/*
+ * LEGACY zone-local Dimmer offsets (superseded by the global presets above; kept because
+ * the old per-zone plan in Dimmer.ts still references them).
  * Every preset pool has its own zone-local 1000-number block.
  * Therefore the first generated preset of a zone is exactly zone.start.
  */
@@ -85,6 +132,10 @@ export function GetZonePresetNumber(
 }
 
 export function GetGlobalPositionPresetNumber(offset: number): number {
+    return offset;
+}
+
+export function GetGlobalDimmerPresetNumber(offset: number): number {
     return offset;
 }
 

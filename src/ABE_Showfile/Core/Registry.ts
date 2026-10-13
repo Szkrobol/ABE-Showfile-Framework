@@ -1,4 +1,8 @@
-export const ABE_REGISTRY_VERSION = "3";
+/*
+ * "4": the Beam entries of version 3 came from an older generator (Shutter1 inside Beam, other numbering)
+ * and no longer matched the pools. A version change makes EnsureRegistryVersion() reset the index.
+ */
+export const ABE_REGISTRY_VERSION = "4";
 export const ABE_REGISTRY_INDEX_VAR = "ABE_Registry_Index";
 export const ABE_REGISTRY_VERSION_VAR = "ABE_Registry_Version";
 export const ABE_REGISTRY_PREFIX = "ABE_Registry_";
@@ -159,6 +163,11 @@ export function ResolveObjectNumber(id: string): string {
     const fields = payload.split("|");
     if (fields.length < 3) return "";
     return fields[2];
+}
+
+/** Raw registry payload "version|type|number|zone|fixtureType|group|attribute|logicalIndex|name" ("" if missing). */
+export function GetRegistryPayload(id: string): string {
+    return ReadGlobalVar(ABE_REGISTRY_PREFIX + id);
 }
 
 export function GetRegistryIds(): string[] {

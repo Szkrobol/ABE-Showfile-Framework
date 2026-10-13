@@ -10,7 +10,7 @@ import {
     PRESET_POSITION_CENTER_MID,
 } from "./Numbers";
 import { ABEPositionCaptureStep, BuildPositionCaptureStep, BuildReferencePositionCaptureStep } from "./Position";
-import { BuildDimmerCapturePlan } from "./Dimmer";
+import { BuildDimmerCapturePlan, BuildGlobalDimmerCapturePlan } from "./Dimmer";
 import { BuildBeamCapturePlan } from "./Beam";
 import { ABEPresetExecutionResult, ExecutePresetCapturePlan } from "./Builder";
 import { ResolvePositionPreset } from "./PositionResolver";
@@ -107,6 +107,17 @@ export function BuildDimmerPresetPlan(fixture: ABEFixture): ABEDimmerCaptureStep
 export function ExecuteDimmerPresetBuild(fixture: ABEFixture): ABEPresetExecutionResult {
     const steps = BuildDimmerPresetPlan(fixture);
     Echo("[ABE] EXECUTE DIMMER PRESETS -> " + fixture.name + " / " + String(steps.length) + " steps");
+    return ExecutePresetCapturePlan(steps);
+}
+
+/* Global, universal Dimmer presets 1.1 (OFF) .. 1.11 (FULL), merged from every zone. */
+export function BuildGlobalDimmerPresetPlan(fixtures: ABEFixture[]): ABEDimmerCaptureStep[] {
+    return BuildGlobalDimmerCapturePlan(fixtures);
+}
+
+export function ExecuteGlobalDimmerPresetBuild(fixtures: ABEFixture[]): ABEPresetExecutionResult {
+    const steps = BuildGlobalDimmerPresetPlan(fixtures);
+    Echo("[ABE] EXECUTE GLOBAL DIMMER PRESETS -> " + String(steps.length) + " steps");
     return ExecutePresetCapturePlan(steps);
 }
 
