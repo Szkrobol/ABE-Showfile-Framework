@@ -21,3 +21,13 @@ Thumbs.db
 
 # Generated grandMA3 plugin package
 /plugins/ABE_Showfile/
+
+# Secrets / local Claude Code config
+.env
+.env.*
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Local Claude Code runtime / bridge rollback copies
+.claude/scheduled_tasks.lock
+tools/ma3-bridge/server/*.pre-hotreload
