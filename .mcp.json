@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "abe-ma3-bridge": {
+      "command": "node",
+      "args": ["tools/ma3-bridge/server/server.mjs"]
+    }
+  }
+}
