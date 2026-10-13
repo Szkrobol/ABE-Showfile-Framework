@@ -23,7 +23,15 @@
     - skrypt nigdy nie uruchamia `npm run package`;
     - zadania z bramką wymagającą decyzji użytkownika, testu MA3 lub package
       NIGDY nie są wykonywane automatycznie - blokują pętlę z raportem;
-    - tryb wykonawczy nie modyfikuje konfiguracji OpenCode ani nie przyznaje uprawnień.
+    - tryb wykonawczy nie modyfikuje konfiguracji OpenCode ani nie przyznaje uprawnień;
+    - skrypt sam nigdy nie wykonuje commit/stage/reset/checkout - po każdym etapie
+      porównuje migawkę Git (HEAD, branch, indeks, hashe plików) i zatrzymuje pętlę
+      przy naruszeniu (zmiana HEAD/brancha, stage, chronione ścieżki, zmiana pliku
+      z niezacommitowanymi zmianami użytkownika). Niczego nie cofa automatycznie.
+
+    Kody wyjścia: 0 = sukces / brak zadań do wykonania, 1 = błąd skryptu lub
+    nieprawidłowe wywołanie, 2 = pętla zatrzymana po niepowodzeniu (agent, bramka,
+    ochrona, status zadania), 3 = tryb wykonawczy zablokowany (brak ABE_LOOP_EXECUTE=1).
 
 .PARAMETER QueuePath
     Ścieżka do kolejki (domyślnie docs/TASKS.md w katalogu repozytorium).
@@ -33,8 +41,9 @@
 
 .PARAMETER SelfTest
     Uruchamia wewnętrzne kontrole skryptu (parser kolejki, bramki, NDJSON)
-    na danych przykładowych. Bezpieczne: brak uruchamiania agenta i brak
-    modyfikacji plików.
+    na danych przykładowych. Bezpieczne: brak uruchamiania prawdziwego agenta
+    i brak modyfikacji repozytorium (testy używają atrapy w katalogu
+    tymczasowym %TEMP%, usuwanym po teście).
 
 .PARAMETER TaskFilter
     Ogranicza raport DryRun do jednego zadania (np. ABE-T02).
@@ -60,17 +69,26 @@ param(
     [switch]$Execute,
     [switch]$SelfTest,
     [string]$TaskFilter = "",
-    [int]$MaxTasks = 3,
-    [int]$MaxFixAttempts = 2,
-    [int]$TaskTimeoutSeconds = 1200
+    [ValidateRange(1, 50)][int]$MaxTasks = 3,
+    [ValidateRange(0, 10)][int]$MaxFixAttempts = 2,
+    [ValidateRange(10, 86400)][int]$TaskTimeoutSeconds = 1200
 )
 
 $ErrorActionPreference = "Stop"
 $Script:RepoRoot = Split-Path -Parent $PSScriptRoot
 if (-not $QueuePath) { $QueuePath = Join-Path $Script:RepoRoot "docs\TASKS.md" }
+$Script:LoopExitCode = 0
 
 $KnownStatuses = @("TODO", "IN_PROGRESS", "BLOCKED", "WAITING-DECISION", "WAITING-MA3", "DONE")
-$ProtectedPaths = @(".gitignore", "plugins/", "copilot-instructions.md")
+# Ścieżki względem korenia repo, separator "/", porównanie bez rozróżniania wielkości liter.
+# Wpis kończący się na "/" oznacza katalog (prefiks), pozostałe - dokładną ścieżkę pliku.
+$ProtectedPaths = @(
+    ".gitignore", "plugins/", "copilot-instructions.md",
+    "AGENTS.md", "CLAUDE.md", ".claude/", "scripts/abe-loop.ps1"
+)
+# Nadpisywane wyłącznie w SelfTest (atrapy); w trybie wykonawczym zawsze "opencode" / "npm.cmd".
+$Script:OpenCodeExecutable = "opencode"
+$Script:NpmExecutable = "npm.cmd"
 
 # =====================================================================
 # Parsowanie kolejki
@@ -223,7 +241,7 @@ function New-TaskPrompt {
         $Task.Kryteria,
         "",
         "[ZASADY GLOBALNE]",
-        "- Nie nadpisuj zmian użytkownika (.gitignore, plugins/ABE_Showfile/*, copilot-instructions.md).",
+        "- Nie nadpisuj zmian użytkownika (.gitignore, plugins/ABE_Showfile/*, copilot-instructions.md, AGENTS.md, CLAUDE.md, .claude/*, scripts/abe-loop.ps1) ani innych plików z niezacommitowanymi zmianami.",
         "- Zmieniaj wyłącznie pliki należące do zakresu zadania.",
         "- Po zmianach uruchom ``npm run typecheck``, a następnie ``npm run build``; obie komendy muszą przejść bez błędów.",
         "- Nie uruchamiaj ``npm run package`` i nie wykonuj operacji Git zmieniających stan (stage, commit, reset, checkout).",
@@ -237,9 +255,9 @@ function New-ControlPlan {
     $lines = @(
         "1. npm run typecheck    — bramka 1 (po zmianach)",
         "2. npm run build        — bramka 2 (po typecheck)",
-        "3. Poprawki             — maks. $MaxFixAttempts ponowne próby na bramkę (opencode run --continue -s <sessionID>)",
-        "4. Kontrola ochronna    — porównanie git status: tylko pliki z zakresu; brak zmian użytkownika (.gitignore, plugins/, copilot-instructions.md)",
-        "5. Weryfikacja statusu  — docs/TASKS.md: status DONE lub BLOCKED z powodem + sekcja 'Wynik'",
+        "3. Poprawki             — maks. $MaxFixAttempts ponowne próby na bramkę (opencode run --session <sessionID>, z outputem błędu w prompcie)",
+        "4. Kontrola ochronna    — migawka Git przed/po (po agencie i po każdej bramce): HEAD/branch, indeks, hashe plików, chronione ścieżki, pliki z zmianami użytkownika",
+        "5. Weryfikacja statusu  — docs/TASKS.md: status DONE (BLOCKED zatrzymuje pętlę, kod wyjścia 2) + sekcja 'Wynik'",
         "Limity: max zadań na uruchomienie: $MaxTasks | timeout zadania: $TaskTimeoutSeconds s | max poprawek: $MaxFixAttempts"
     )
     return ($lines -join "`r`n")
@@ -256,6 +274,7 @@ function ConvertFrom-OpenCodeJsonLines {
     $sessionId = ""
     $lastText = ""
     $finishReason = ""
+    $hasError = $false
     foreach ($line in $Lines) {
         $s = [string]$line
         if ([string]::IsNullOrWhiteSpace($s)) { continue }
@@ -274,6 +293,7 @@ function ConvertFrom-OpenCodeJsonLines {
                         $lastText = [string]$e.part.text
                     }
                 }
+                if ($e.type -eq "error") { $hasError = $true }
                 if ($e.type -eq "step_finish") {
                     if ($e.PSObject.Properties['reason']) {
                         $finishReason = [string]$e.reason
@@ -297,14 +317,36 @@ function ConvertFrom-OpenCodeJsonLines {
         SessionId    = $sessionId
         LastText     = $lastText
         FinishReason = $finishReason
+        HasError     = $hasError
     }
 }
 
 function Test-OpenCodeResultOk {
-    param([int]$ExitCode, [string]$FinishReason)
+    # Kod wyjścia 0 nie wystarcza: sesja musi się zakończyć zdarzeniem step_finish
+    # (niepusty powód, inny niż error/timeout) i nie może zawierać zdarzenia error.
+    param([int]$ExitCode, [string]$FinishReason, [bool]$HasError = $false)
     if ($ExitCode -ne 0) { return $false }
-    if ($FinishReason -eq "error") { return $false }
+    if ($HasError) { return $false }
+    if ([string]::IsNullOrWhiteSpace($FinishReason)) { return $false }
+    if ($FinishReason -eq "error" -or $FinishReason -eq "timeout") { return $false }
     return $true
+}
+
+function Get-DirectChildPids {
+    $kids = @(Get-CimInstance -ClassName Win32_Process -Filter ("ParentProcessId=" + $PID) -ErrorAction SilentlyContinue)
+    return @($kids | ForEach-Object { [int]$_.ProcessId })
+}
+
+function Stop-NewChildProcessTrees {
+    # Start-Job w PS 5.1 uruchamia osobny powershell.exe jako dziecko bieżącego procesu.
+    # Stop-Job zabija tylko jego, a nie agenta/npm uruchomionego głębiej - taki proces-sierota
+    # mógłby dalej zmieniać repozytorium po timeoucie. Zabijamy więc całe drzewo
+    # (taskkill /T) dla dzieci powstałych po $KnownPids, PRZED Stop-Job.
+    param([int[]]$KnownPids)
+    foreach ($childPid in (Get-DirectChildPids)) {
+        if ($KnownPids -contains $childPid) { continue }
+        & taskkill.exe /PID $childPid /T /F 2>&1 | Out-Null
+    }
 }
 
 # =====================================================================
@@ -312,144 +354,439 @@ function Test-OpenCodeResultOk {
 # =====================================================================
 
 function Invoke-OpenCodeTask {
-    param([string]$Prompt, [int]$TimeoutSeconds)
+    # Start-Job w Windows PowerShell 5.1 startuje w katalogu Documents, a nie w
+    # katalogu wywołującego - dlatego job sam ustawia i weryfikuje katalog roboczy.
+    # Gdy $SessionId jest podany, agent kontynuuje tę sesję (opencode run --session).
+    param(
+        [string]$Prompt,
+        [int]$TimeoutSeconds,
+        [string]$SessionId = "",
+        [string]$WorkingDirectory = ""
+    )
+    if (-not $WorkingDirectory) { $WorkingDirectory = $Script:RepoRoot }
+    $knownPids = Get-DirectChildPids
     $job = Start-Job -ScriptBlock {
-        param($p)
-        $out = & opencode run --format json $p 2>&1
-        [pscustomobject]@{ Out = $out; Code = $LASTEXITCODE }
-    } -ArgumentList $Prompt
-    if (-not (Wait-Job -Job $job -Timeout $TimeoutSeconds)) {
-        Stop-Job -Job $job -Force
-        Remove-Job -Job $job -Force
-        return [pscustomobject]@{ ExitCode = -1; SessionId = ""; LastText = ""; FinishReason = "timeout"; NonJson = @() }
+        param($p, $dir, $sid, $exe)
+        try {
+            Set-Location -LiteralPath $dir -ErrorAction Stop
+            $actual = (Get-Location).ProviderPath
+            $expected = (Resolve-Path -LiteralPath $dir -ErrorAction Stop).ProviderPath
+            if ($actual -ne $expected) {
+                throw "katalog roboczy joba '$actual' != oczekiwany '$expected'"
+            }
+        }
+        catch {
+            return [pscustomobject]@{ Out = @("[abe-loop] nie mozna ustawic katalogu roboczego: " + $_.Exception.Message); Code = -1; Cwd = "" }
+        }
+        # cmd.exe kończy polecenie na znaku nowej linii (prompt zostałby po cichu obcięty
+        # do pierwszej linii) i nie rozumie \" (ryzyko wstrzyknięcia). Dla shimów .cmd/.bat
+        # prompt jest więc spłaszczany; .ps1/.exe dostają prompt bez zmian.
+        $resolved = Get-Command $exe -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($resolved -and ([string]$resolved.Source) -match '\.(cmd|bat)$') {
+            $p = ([string]$p -replace "\r?\n", " ") -replace '"', "'"
+        }
+        $cliArgs = @("run", "--format", "json")
+        if ($sid) { $cliArgs += @("--session", $sid) }
+        $cliArgs += $p
+        $out = & $exe @cliArgs 2>&1
+        [pscustomobject]@{ Out = $out; Code = $LASTEXITCODE; Cwd = $actual }
+    } -ArgumentList $Prompt, $WorkingDirectory, $SessionId, $Script:OpenCodeExecutable
+    $failure = { param($reason) [pscustomobject]@{ ExitCode = -1; SessionId = ""; LastText = ""; FinishReason = $reason; HasError = $true; NonJson = @(); Cwd = "" } }
+    try {
+        if (-not (Wait-Job -Job $job -Timeout $TimeoutSeconds)) {
+            Stop-NewChildProcessTrees -KnownPids $knownPids
+            Stop-Job -Job $job -ErrorAction SilentlyContinue
+            return (& $failure "timeout")
+        }
+        if ($job.State -eq "Failed") {
+            return (& $failure "job-failed")
+        }
+        $result = @(Receive-Job -Job $job -ErrorAction SilentlyContinue) | Where-Object { $_ -ne $null } | Select-Object -Last 1
+        if ($result -eq $null -or -not $result.PSObject.Properties['Code']) {
+            return (& $failure "no-output")
+        }
+        $parsed = ConvertFrom-OpenCodeJsonLines -Lines $result.Out
+        return [pscustomobject]@{
+            ExitCode     = [int]$result.Code
+            SessionId    = $parsed.SessionId
+            LastText     = $parsed.LastText
+            FinishReason = $parsed.FinishReason
+            HasError     = $parsed.HasError
+            NonJson      = $parsed.NonJson
+            Cwd          = [string]$result.Cwd
+        }
     }
-    $result = Receive-Job -Job $job
-    Remove-Job -Job $job -Force
-    if ($result -eq $null) {
-        return [pscustomobject]@{ ExitCode = -1; SessionId = ""; LastText = ""; FinishReason = "no-output"; NonJson = @() }
-    }
-    $parsed = ConvertFrom-OpenCodeJsonLines -Lines $result.Out
-    return [pscustomobject]@{
-        ExitCode     = [int]$result.Code
-        SessionId    = $parsed.SessionId
-        LastText     = $parsed.LastText
-        FinishReason = $parsed.FinishReason
-        NonJson      = $parsed.NonJson
+    finally {
+        Remove-Job -Job $job -Force -ErrorAction SilentlyContinue
     }
 }
 
-function Get-GitPorcelain {
-    $lines = & git status --porcelain 2>$null
-    if ($LASTEXITCODE -ne 0) { throw "git status nie dziala" }
-    return @($lines | ForEach-Object { [string]$_ })
+# =====================================================================
+# Bramki (npm) - przechwycenie stderr i kodu wyjścia, retry z outputem błędu
+# =====================================================================
+
+function Invoke-GateCommand {
+    # W Windows PowerShell 5.1 przekierowanie `2>&1` natywnego polecenia zamienia
+    # każdą linię stderr w ErrorRecord, który przy $ErrorActionPreference='Stop'
+    # staje się wyjątkiem (przerywa pętlę, zanim zadziała retry). Dlatego na czas
+    # polecenia preferencja jest ustawiana na Continue, a o wyniku decyduje
+    # wyłącznie $LASTEXITCODE. Output (stdout+stderr) wraca w polu Output.
+    # $WorkingDirectory: polecenie zawsze startuje w tym katalogu (domyślnie korzeń repo),
+    # niezależnie od katalogu, z którego uruchomiono skrypt.
+    param([string]$FilePath, [string[]]$Arguments = @(), [string]$WorkingDirectory = "")
+    if (-not $WorkingDirectory) { $WorkingDirectory = $Script:RepoRoot }
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $code = -1
+    $lines = @()
+    $pushed = $false
+    try {
+        Push-Location -LiteralPath $WorkingDirectory -ErrorAction Stop
+        $pushed = $true
+        $global:LASTEXITCODE = 0
+        $lines = @(& $FilePath @Arguments 2>&1 | ForEach-Object { [string]$_ })
+        $code = [int]$global:LASTEXITCODE
+    }
+    catch {
+        $lines += ("[abe-loop] nie mozna uruchomic '" + $FilePath + "': " + $_.Exception.Message)
+        $code = -1
+    }
+    finally {
+        if ($pushed) { Pop-Location }
+        $ErrorActionPreference = $saved
+    }
+    return [pscustomobject]@{ ExitCode = $code; Output = ($lines -join "`n") }
+}
+
+function New-FixPrompt {
+    # Prompt poprawkowy zawiera rzeczywisty output nieudanej bramki (ogon, gdy długi).
+    # Gdy sesja NIE jest kontynuowana, agent nie zna zadania - dołączamy jego kontekst.
+    param([string]$GateName, [string]$Output, $Task, [bool]$ContinuesSession, [int]$MaxChars = 6000)
+    $text = [string]$Output
+    if ($text.Length -gt $MaxChars) {
+        $text = "[...obciete, pokazano koncowke...]`n" + $text.Substring($text.Length - $MaxChars)
+    }
+    if ([string]::IsNullOrWhiteSpace($text)) { $text = "(komenda nie zwrocila zadnego outputu)" }
+    $lines = @("[POPRAWKA] Bramka $GateName nie przechodzi.")
+    if (-not $ContinuesSession -and $Task) {
+        $lines += ""
+        $lines += "To jest NOWA sesja (poprzednia nie jest kontynuowana). Kontekst zadania: $($Task.Id) — $($Task.Title)"
+        if ($Task.Cel) { $lines += "[CEL] " + $Task.Cel }
+        if ($Task.Zakres) { $lines += "[ZAKRES] " + $Task.Zakres }
+    }
+    $lines += ""
+    $lines += "[WYNIK KOMENDY npm run $GateName]"
+    $lines += $text
+    $lines += ""
+    $lines += "Popraw wylacznie problemy konieczne do przejscia bramki, bez zmiany logiki ABE poza zakresem zadania, a nastepnie uruchom ``npm run $GateName`` ponownie."
+    return ($lines -join "`r`n")
+}
+
+function Invoke-GateWithRetry {
+    # $Gate: scriptblock zwracający { ExitCode; Output }.
+    # $Fix : scriptblock przyjmujący output bramki, zwracający $true gdy agent poprawki zakończył się OK.
+    # Wykonuje bramkę, a po porażce maks. $MaxFix prób poprawki (każda po niej: ponowna bramka).
+    param([scriptblock]$Gate, [scriptblock]$Fix, [int]$MaxFix)
+    $fixes = 0
+    $runs = 0
+    while ($true) {
+        $g = & $Gate
+        $runs++
+        if ($g.Output) { Write-Host $g.Output }
+        if ($g.ExitCode -eq 0) {
+            return [pscustomobject]@{ Ok = $true; Runs = $runs; Fixes = $fixes; Reason = "" }
+        }
+        if ($fixes -ge $MaxFix) {
+            return [pscustomobject]@{ Ok = $false; Runs = $runs; Fixes = $fixes; Reason = "limit-poprawek" }
+        }
+        $fixes++
+        $fixOk = & $Fix $g.Output
+        if (-not $fixOk) {
+            return [pscustomobject]@{ Ok = $false; Runs = $runs; Fixes = $fixes; Reason = "poprawka-nieudana" }
+        }
+    }
+}
+
+function Invoke-NpmGateStage {
+    param([string]$GateName, $Task, [hashtable]$State)
+    # Zwykłe scriptblocki (bez GetNewClosure): zmienne $GateName/$Task/$State są
+    # widoczne przez zakres dynamiczny, a funkcje skryptu pozostają dostępne.
+    $gate = { Invoke-GateCommand -FilePath $Script:NpmExecutable -Arguments @("run", $GateName) -WorkingDirectory $Script:RepoRoot }
+    $fix = {
+        param($out)
+        $continues = [bool]$State.SessionId
+        $prompt = New-FixPrompt -GateName $GateName -Output $out -Task $Task -ContinuesSession $continues
+        $fr = Invoke-OpenCodeTask -Prompt $prompt -TimeoutSeconds ([math]::Min(600, $TaskTimeoutSeconds)) -SessionId $State.SessionId
+        if ($fr.SessionId) { $State.SessionId = $fr.SessionId }
+        $ok = Test-OpenCodeResultOk -ExitCode $fr.ExitCode -FinishReason $fr.FinishReason -HasError $fr.HasError
+        if (-not $ok) {
+            Write-Host "[NIEPOWODZENIE] poprawka $GateName (exit=$($fr.ExitCode) reason=$($fr.FinishReason))" -ForegroundColor Red
+        }
+        return $ok
+    }
+    return (Invoke-GateWithRetry -Gate $gate -Fix $fix -MaxFix $MaxFixAttempts)
+}
+
+# ---------------------------------------------------------------------
+# Ochrona repozytorium (migawki Git). Skrypt jest wyłącznie obserwatorem:
+# nigdy nie wykonuje stage/commit/reset/checkout ani nie cofa zmian.
+# ---------------------------------------------------------------------
+
+function Invoke-Git {
+    # Zawsze `git -C <korzeń repo>` - wynik nie zależy od bieżącego katalogu procesu.
+    # core.quotepath=false + UTF-8: ścieżki z polskimi znakami nie są cytowane/psute.
+    param([string[]]$GitArgs)
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $savedEnc = $null
+    try {
+        try { $savedEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { $savedEnc = $null }
+        $global:LASTEXITCODE = 0
+        $out = @(& git -C $Script:RepoRoot -c core.quotepath=false @GitArgs 2>$null | ForEach-Object { [string]$_ })
+        return [pscustomobject]@{ ExitCode = [int]$global:LASTEXITCODE; Output = $out }
+    }
+    finally {
+        if ($savedEnc) { try { [Console]::OutputEncoding = $savedEnc } catch { } }
+        $ErrorActionPreference = $saved
+    }
+}
+
+function ConvertTo-RepoPath {
+    param([string]$Path)
+    return (([string]$Path) -replace '\\', '/').Trim()
+}
+
+function Assert-RepoRoot {
+    # Wykonywanie ma sens tylko w korzeniu właściwego repozytorium (z package.json).
+    $r = Invoke-Git @("rev-parse", "--show-prefix")
+    if ($r.ExitCode -ne 0) { throw "'$($Script:RepoRoot)' nie jest repozytorium Git" }
+    $prefix = ($r.Output -join "").Trim()
+    if ($prefix) { throw "'$($Script:RepoRoot)' nie jest korzeniem repozytorium Git (prefiks: '$prefix')" }
+    if (-not (Test-Path -LiteralPath (Join-Path $Script:RepoRoot "package.json") -PathType Leaf)) {
+        throw "brak package.json w '$($Script:RepoRoot)' - bramki npm nie mialyby sensu"
+    }
+}
+
+function Get-GitSnapshot {
+    # Migawka: HEAD, branch oraz każdy wpis `git status` (z rozwiniętymi katalogami
+    # nieśledzonymi) wraz z hashem zawartości pliku. Hash pozwala wykryć dalszą zmianę
+    # pliku, który użytkownik miał już zmodyfikowany (sam wiersz statusu się nie zmienia).
+    $head = Invoke-Git @("rev-parse", "--verify", "-q", "HEAD")
+    $branch = Invoke-Git @("symbolic-ref", "--short", "-q", "HEAD")
+    $st = Invoke-Git @("status", "--porcelain=v1", "-z", "--untracked-files=all")
+    if ($st.ExitCode -ne 0) { throw "git status nie dziala (kod wyjscia $($st.ExitCode))" }
+
+    $parts = ($st.Output -join "`n").Split([char]0)
+    $entries = @{}
+    $i = 0
+    while ($i -lt $parts.Count) {
+        $e = $parts[$i]
+        $i++
+        if ($e.Length -lt 4) { continue }
+        $x = $e.Substring(0, 1)
+        $y = $e.Substring(1, 1)
+        $path = ConvertTo-RepoPath $e.Substring(3)
+        if ($x -eq "R" -or $x -eq "C" -or $y -eq "R" -or $y -eq "C") {
+            # W formacie -z po ścieżce docelowej następuje ścieżka źródłowa.
+            if ($i -lt $parts.Count -and $parts[$i]) {
+                $orig = ConvertTo-RepoPath $parts[$i]
+                if (-not $entries.ContainsKey($orig.ToLowerInvariant())) {
+                    $entries[$orig.ToLowerInvariant()] = [pscustomobject]@{ Path = $orig; X = "D"; Y = " "; Hash = "<brak>" }
+                }
+            }
+            $i++
+        }
+        $full = Join-Path $Script:RepoRoot $path
+        $hash = "<brak>"
+        if (Test-Path -LiteralPath $full -PathType Leaf) {
+            $hash = (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash
+        }
+        $entries[$path.ToLowerInvariant()] = [pscustomobject]@{ Path = $path; X = $x; Y = $y; Hash = $hash }
+    }
+    return [pscustomobject]@{
+        Head    = $(if ($head.ExitCode -eq 0) { ($head.Output -join "").Trim() } else { "" })
+        Branch  = $(if ($branch.ExitCode -eq 0) { ($branch.Output -join "").Trim() } else { "(detached)" })
+        Entries = $entries
+    }
+}
+
+function Test-ProtectedPath {
+    param([string]$Path)
+    $p = ConvertTo-RepoPath $Path
+    foreach ($pp in $ProtectedPaths) {
+        if ($pp.EndsWith("/")) {
+            if ($p.StartsWith($pp, [StringComparison]::OrdinalIgnoreCase)) { return $true }
+        }
+        elseif ($p.Equals($pp, [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
+}
+
+function Get-QueueRelativePath {
+    $root = [IO.Path]::GetFullPath($Script:RepoRoot).TrimEnd('\') + '\'
+    $full = [IO.Path]::GetFullPath($QueuePath)
+    if ($full.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
+        return (ConvertTo-RepoPath $full.Substring($root.Length))
+    }
+    return ""
 }
 
 function Test-ProtectionViolation {
-    param([string[]]$Before, [string[]]$After)
-    $violations = @()
-    foreach ($line in $After) {
-        if ([string]::IsNullOrWhiteSpace($line)) { continue }
-        if ($Before -contains $line) { continue }
-        foreach ($prefix in $ProtectedPaths) {
-            if ($line -match ("^[ MADRCU?!.]{2} " + [regex]::Escape($prefix))) {
-                $violations += "zmiana chronionego zasobu: $line"
-            }
+    # Porównuje migawkę przed/po. Zwraca listę naruszeń (pusta = brak).
+    # Reguły: (1) HEAD/branch bez zmian, (2) chronione ścieżki nietknięte,
+    # (3) pliki, które użytkownik miał już zmodyfikowane, nie zmieniają zawartości
+    # (wyjątek: plik kolejki), (4) brak nowych wpisów w indeksie (stage),
+    # (5) brak nowych usunięć, (6) zmiany użytkownika nie znikają ze statusu.
+    param($Before, $After, [string]$QueueRelPath = "")
+    $v = @()
+    if ($Before.Head -ne $After.Head) {
+        $v += "zmieniono HEAD ($($Before.Head) -> $($After.Head)): commit/reset/checkout sa niedozwolone"
+    }
+    if ($Before.Branch -ne $After.Branch) {
+        $v += "zmieniono branch ($($Before.Branch) -> $($After.Branch))"
+    }
+    $queueKey = $QueueRelPath.ToLowerInvariant()
+    foreach ($key in $After.Entries.Keys) {
+        $a = $After.Entries[$key]
+        $b = $Before.Entries[$key]
+        $isNew = ($b -eq $null)
+        $changed = $isNew -or ($b.Hash -ne $a.Hash) -or ($b.X -ne $a.X) -or ($b.Y -ne $a.Y)
+        if (-not $changed) { continue }
+        if (Test-ProtectedPath $a.Path) {
+            $v += "zmiana chronionego zasobu: [$($a.X)$($a.Y)] $($a.Path)"
         }
-        if ($line -match '^D ') {
-            $violations += "usuniecie pliku w trybie exec: $line"
+        if (-not $isNew -and $b.Hash -ne $a.Hash -and $key -ne $queueKey) {
+            $v += "zmieniono plik z niezacommitowanymi zmianami uzytkownika: $($a.Path)"
+        }
+        if ($a.X -ne " " -and $a.X -ne "?" -and $a.X -ne "!" -and ($isNew -or $b.X -ne $a.X)) {
+            $v += "zmiana indeksu (stage) niedozwolona: [$($a.X)$($a.Y)] $($a.Path)"
+        }
+        if (($a.X -eq "D" -or $a.Y -eq "D") -and ($isNew -or $b.X -ne $a.X -or $b.Y -ne $a.Y)) {
+            $v += "usuniecie pliku w trybie exec: $($a.Path)"
         }
     }
-    return $violations
+    foreach ($key in $Before.Entries.Keys) {
+        if (-not $After.Entries.ContainsKey($key)) {
+            $v += "zmiana uzytkownika zniknela ze statusu (revert/stash/commit?): $($Before.Entries[$key].Path)"
+        }
+    }
+    return ,@($v | Sort-Object -Unique)
+}
+
+function Test-ProtectionAndReport {
+    # $true = naruszenie (pętla ma się zatrzymać). Niczego nie cofa.
+    param($Before, [string]$QueueRelPath, [string]$Stage)
+    $after = Get-GitSnapshot
+    $violations = Test-ProtectionViolation -Before $Before -After $after -QueueRelPath $QueueRelPath
+    if ($violations.Count -eq 0) { return $false }
+    Write-Host "[STOP] Naruszenie ochrony repozytorium (etap: $Stage):" -ForegroundColor Red
+    $violations | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+    Write-Host "  Skrypt niczego nie cofa - sprawdz 'git status' / 'git diff' recznie." -ForegroundColor Yellow
+    return $true
 }
 
 function Invoke-ExecutionMode {
-    $before = Get-GitPorcelain
+    # Zwraca { Executed; Stopped; Reason }. Stopped=$true oznacza zatrzymanie po
+    # niepowodzeniu (-> kod wyjścia 2); brak gotowych zadań NIE jest niepowodzeniem.
+    Assert-RepoRoot
+    $queueRel = Get-QueueRelativePath
     $executed = 0
-    for ($n = 0; $n -lt $MaxTasks; $n++) {
-        $tasks = Parse-TaskQueue -Raw (Read-QueueFile -Path $QueuePath)
-        $pick = Select-NextTask -Tasks $tasks
-        if ($pick -eq $null) {
+    $stopReason = ""
+    Push-Location -LiteralPath $Script:RepoRoot
+    try {
+        for ($n = 0; $n -lt $MaxTasks; $n++) {
+            $tasks = Parse-TaskQueue -Raw (Read-QueueFile -Path $QueuePath)
+            $pick = Select-NextTask -Tasks $tasks
+            if ($pick -eq $null) {
+                Write-Host ""
+                Write-Host "[STOP] Brak zadan TODO gotowych do autonomicznego wykonania." -ForegroundColor Yellow
+                break
+            }
+            $task = $pick.Task
             Write-Host ""
-            Write-Host "[STOP] Brak zadan TODO gotowych do autonomicznego wykonania." -ForegroundColor Yellow
-            break
-        }
-        $task = $pick.Task
-        Write-Host ""
-        Write-Host ("[WYKONANIE] " + $task.Id + " — " + $task.Title) -ForegroundColor Green
+            Write-Host ("[WYKONANIE] " + $task.Id + " — " + $task.Title) -ForegroundColor Green
 
-        $prompt = New-TaskPrompt -Task $task
-        $r = Invoke-OpenCodeTask -Prompt $prompt -TimeoutSeconds $TaskTimeoutSeconds
+            # Migawka bazowa per zadanie: zmiany z poprzednich (zaakceptowanych) zadań
+            # stają się nowym punktem odniesienia.
+            $before = Get-GitSnapshot
 
-        if (-not (Test-OpenCodeResultOk -ExitCode $r.ExitCode -FinishReason $r.FinishReason)) {
-            Write-Host "[NIEPOWODZENIE] opencode: exit=$($r.ExitCode) reason=$($r.FinishReason)" -ForegroundColor Red
-            Write-Host ($r.NonJson -join "`n")
-            break
-        }
-        Write-Host "[AGENT] koniec sesji $($r.SessionId) reason=$($r.FinishReason)"
+            $prompt = New-TaskPrompt -Task $task
+            $r = Invoke-OpenCodeTask -Prompt $prompt -TimeoutSeconds $TaskTimeoutSeconds
 
-        $attempt = 0
-        $gateOk = $false
-        while (-not $gateOk -and $attempt -le $MaxFixAttempts) {
-            $attempt++
-            & npm.cmd run typecheck 2>&1 | Out-Host
-            if ($LASTEXITCODE -eq 0) { $gateOk = $true; break }
-            if ($attempt -gt $MaxFixAttempts) { break }
-            $fix = "[POPRAWKA] Bramka typecheck nie przechodzi. Wynik komendy powyzej. Popraw wylacznie problemy konieczne do przejscia bramki, bez zmiany logiki ABE poza zakresem zadania, a nastepnie uruchom ``npm run typecheck`` ponownie."
-            $r = Invoke-OpenCodeTask -Prompt $fix -TimeoutSeconds ([math]::Min(600, $TaskTimeoutSeconds))
-            if (-not (Test-OpenCodeResultOk -ExitCode $r.ExitCode -FinishReason $r.FinishReason)) {
-                Write-Host "[NIEPOWODZENIE] poprawka typecheck (exit=$($r.ExitCode))" -ForegroundColor Red
+            if (-not (Test-OpenCodeResultOk -ExitCode $r.ExitCode -FinishReason $r.FinishReason -HasError $r.HasError)) {
+                Write-Host "[NIEPOWODZENIE] opencode: exit=$($r.ExitCode) reason=$($r.FinishReason) error=$($r.HasError)" -ForegroundColor Red
+                Write-Host ($r.NonJson -join "`n")
+                $stopReason = "agent: exit=$($r.ExitCode) reason=$($r.FinishReason)"
+                # Agent mógł zdążyć coś zmienić - pokaż naruszenia, jeśli są.
+                Test-ProtectionAndReport -Before $before -QueueRelPath $queueRel -Stage "po-nieudanym-agencie" | Out-Null
                 break
             }
-        }
-        if (-not $gateOk) {
-            Write-Host "[STOP] Bramka typecheck nie przechodzi po $MaxFixAttempts probach." -ForegroundColor Red
-            break
-        }
+            Write-Host "[AGENT] koniec sesji $($r.SessionId) reason=$($r.FinishReason)"
 
-        $attempt = 0
-        $buildOk = $false
-        while (-not $buildOk -and $attempt -le $MaxFixAttempts) {
-            $attempt++
-            & npm.cmd run build 2>&1 | Out-Host
-            if ($LASTEXITCODE -eq 0) { $buildOk = $true; break }
-            if ($attempt -gt $MaxFixAttempts) { break }
-            $fix = "[POPRAWKA] Bramka build nie przechodzi. Wynik komendy powyzej. Popraw wylacznie problemy konieczne do przejscia bramki, bez zmiany logiki ABE poza zakresem zadania, a nastepnie uruchom ``npm run build`` ponownie."
-            $r = Invoke-OpenCodeTask -Prompt $fix -TimeoutSeconds ([math]::Min(600, $TaskTimeoutSeconds))
-            if (-not (Test-OpenCodeResultOk -ExitCode $r.ExitCode -FinishReason $r.FinishReason)) {
-                Write-Host "[NIEPOWODZENIE] poprawka build (exit=$($r.ExitCode))" -ForegroundColor Red
+            if (Test-ProtectionAndReport -Before $before -QueueRelPath $queueRel -Stage "po-agencie") {
+                $stopReason = "naruszenie ochrony po agencie"
                 break
             }
-        }
-        if (-not $buildOk) {
-            Write-Host "[STOP] Bramka build nie przechodzi po $MaxFixAttempts probach." -ForegroundColor Red
-            break
-        }
 
-        $after = Get-GitPorcelain
-        $violations = Test-ProtectionViolation -Before $before -After $after
-        if ($violations.Count -gt 0) {
-            Write-Host "[STOP] Naruszenie ochrony zmian uzytkownika:" -ForegroundColor Red
-            $violations | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
-            break
-        }
+            # Id sesji agenta jest przekazywane do poprawek (opencode run --session).
+            $state = @{ SessionId = [string]$r.SessionId }
 
-        $tasks = Parse-TaskQueue -Raw (Read-QueueFile -Path $QueuePath)
-        $updated = $null
-        foreach ($t in $tasks) { if ($t.Id -eq $task.Id) { $updated = $t; break } }
-        if ($updated -eq $null) {
-            Write-Host "[STOP] Zadanie $($task.Id) zniknelo z kolejki." -ForegroundColor Red
-            break
-        }
-        if ($updated.Status -ne "DONE" -and $updated.Status -ne "BLOCKED") {
-            Write-Host "[STOP] Zadanie $($task.Id) nie zostalo oznaczone DONE/BLOCKED (status: $($updated.Status))." -ForegroundColor Red
-            break
-        }
+            $tc = Invoke-NpmGateStage -GateName "typecheck" -Task $task -State $state
+            if (-not $tc.Ok) {
+                Write-Host "[STOP] Bramka typecheck nie przechodzi (poprawek: $($tc.Fixes), powod: $($tc.Reason))." -ForegroundColor Red
+                $stopReason = "bramka typecheck: $($tc.Reason)"
+                Test-ProtectionAndReport -Before $before -QueueRelPath $queueRel -Stage "po-typecheck" | Out-Null
+                break
+            }
+            if (Test-ProtectionAndReport -Before $before -QueueRelPath $queueRel -Stage "po-typecheck") {
+                $stopReason = "naruszenie ochrony po typecheck"
+                break
+            }
 
-        Write-Host ("[OK] Zadanie " + $task.Id + " ukonczone (status " + $updated.Status + ").") -ForegroundColor Green
-        $executed++
+            $bd = Invoke-NpmGateStage -GateName "build" -Task $task -State $state
+            if (-not $bd.Ok) {
+                Write-Host "[STOP] Bramka build nie przechodzi (poprawek: $($bd.Fixes), powod: $($bd.Reason))." -ForegroundColor Red
+                $stopReason = "bramka build: $($bd.Reason)"
+                Test-ProtectionAndReport -Before $before -QueueRelPath $queueRel -Stage "po-build" | Out-Null
+                break
+            }
+            if (Test-ProtectionAndReport -Before $before -QueueRelPath $queueRel -Stage "po-build") {
+                $stopReason = "naruszenie ochrony po build"
+                break
+            }
+
+            $tasks = Parse-TaskQueue -Raw (Read-QueueFile -Path $QueuePath)
+            $updated = $null
+            foreach ($t in $tasks) { if ($t.Id -eq $task.Id) { $updated = $t; break } }
+            if ($updated -eq $null) {
+                Write-Host "[STOP] Zadanie $($task.Id) zniknelo z kolejki." -ForegroundColor Red
+                $stopReason = "zadanie $($task.Id) zniknelo z kolejki"
+                break
+            }
+            if ($updated.Status -eq "BLOCKED") {
+                Write-Host "[STOP] Zadanie $($task.Id) oznaczone BLOCKED przez agenta - wymaga decyzji uzytkownika." -ForegroundColor Red
+                $stopReason = "zadanie $($task.Id) BLOCKED"
+                break
+            }
+            if ($updated.Status -ne "DONE") {
+                Write-Host "[STOP] Zadanie $($task.Id) nie zostalo oznaczone DONE (status: $($updated.Status))." -ForegroundColor Red
+                $stopReason = "zadanie $($task.Id) ma status $($updated.Status)"
+                break
+            }
+
+            Write-Host ("[OK] Zadanie " + $task.Id + " ukonczone (status " + $updated.Status + ").") -ForegroundColor Green
+            $executed++
+        }
+    }
+    finally {
+        Pop-Location
     }
     Write-Host ""
     Write-Host ("[RAPORT] Wykonane zadania w tym uruchomieniu: " + $executed) -ForegroundColor Cyan
+    if ($stopReason) {
+        Write-Host ("[RAPORT] Pętla zatrzymana po niepowodzeniu: " + $stopReason) -ForegroundColor Red
+    }
+    return [pscustomobject]@{ Executed = $executed; Stopped = [bool]$stopReason; Reason = $stopReason }
 }
 
 # =====================================================================
@@ -478,6 +815,7 @@ function Show-DryRun {
         foreach ($t in $tasks) { if ($t.Id -eq $TaskFilter) { $target = $t; break } }
         if ($target -eq $null) {
             Write-Host ("Zadanie " + $TaskFilter + " nie znalezione w kolejce.") -ForegroundColor Yellow
+            $Script:LoopExitCode = 1
             return
         }
         $reasons = Get-TaskBlockingReasons -Task $target -AllTasks $tasks
@@ -546,6 +884,110 @@ function Assert-True {
     }
     Write-Host ("  [FAIL] " + $Name + " :: " + $Detail) -ForegroundColor Red
     return $false
+}
+
+function New-SelfTestScenario {
+    # Izolowane repo Git w katalogu tymczasowym + atrapy opencode/npm (pliki .cmd).
+    # Nic poza $Dir nie jest dotykane; prawdziwy agent ani npm nie są uruchamiane.
+    # $MainAction/$FixAction: linie .cmd wykonywane przez atrapę agenta (cwd = repo)
+    # przy pierwszym wywołaniu / przy kolejnych (poprawki).
+    param([string]$Dir, [string[]]$MainAction = @(), [string[]]$FixAction = @(), [bool]$TypecheckFails = $false, [bool]$PreDirty = $false)
+    $enc = New-Object Text.UTF8Encoding $false
+    $repo = Join-Path $Dir "repo"
+    New-Item -ItemType Directory -Path (Join-Path $repo "docs") -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $repo "src") -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $repo "package.json"), "{}", $enc)
+    [IO.File]::WriteAllText((Join-Path $repo ".gitignore"), "dist/`n", $enc)
+    [IO.File]::WriteAllText((Join-Path $repo "copilot-instructions.md"), "rules`n", $enc)
+    [IO.File]::WriteAllText((Join-Path $repo "user.txt"), "base`n", $enc)
+    [IO.File]::WriteAllText((Join-Path $repo "src\code.ts"), "a`n", $enc)
+    $queue = @(
+        "### ABE-T01 — Fake",
+        "- **Status:** TODO",
+        "- **Cel:** cel testowy.",
+        "- **Zakres:** src/code.ts",
+        "- **Kryteria akceptacji:** brak.",
+        "- **Kontrole:** typecheck; build.",
+        "- **Bramka:** brak.",
+        "- **Zależności:** brak."
+    )
+    [IO.File]::WriteAllLines((Join-Path $repo "docs\TASKS.md"), $queue, $enc)
+    $gitId = @("-c", "user.name=selftest", "-c", "user.email=selftest@example.invalid", "-c", "commit.gpgsign=false")
+    $null = Invoke-GateCommand -FilePath "git" -Arguments @("init", "-q") -WorkingDirectory $repo
+    $null = Invoke-GateCommand -FilePath "git" -Arguments ($gitId + @("add", "-A")) -WorkingDirectory $repo
+    $null = Invoke-GateCommand -FilePath "git" -Arguments ($gitId + @("commit", "-q", "-m", "init")) -WorkingDirectory $repo
+    if ($PreDirty) { [IO.File]::AppendAllText((Join-Path $repo "user.txt"), "user-edit`n", $enc) }
+
+    $agent = @(
+        '@echo off',
+        'echo %1 %2 %3>> "%~dp0calls.log"',
+        'if "%~4"=="--session" echo SESSION=%5>> "%~dp0calls.log"',
+        'if exist "%~dp0first.done" goto fix',
+        'echo x> "%~dp0first.done"',
+        'if exist "%~dp0action-main.cmd" call "%~dp0action-main.cmd"',
+        'goto out',
+        ':fix',
+        'if exist "%~dp0action-fix.cmd" call "%~dp0action-fix.cmd"',
+        ':out',
+        'echo {"type":"text","sessionID":"ses_main","part":{"type":"text","text":"ok"}}',
+        'echo {"type":"step_finish","sessionID":"ses_main","part":{"type":"step-finish","reason":"stop"}}',
+        'exit /b 0'
+    )
+    $npm = @(
+        '@echo off',
+        'echo %1 %2 CWD=%CD%>> "%~dp0npm.log"',
+        'if "%2"=="typecheck" if exist "%~dp0tc-fail.flag" goto fail',
+        'exit /b 0',
+        ':fail',
+        'echo TS_FAKE_ERROR 1>&2',
+        'exit /b 1'
+    )
+    [IO.File]::WriteAllLines((Join-Path $Dir "fake-opencode.cmd"), $agent, $enc)
+    [IO.File]::WriteAllLines((Join-Path $Dir "fake-npm.cmd"), $npm, $enc)
+    $mainLines = @('@echo off') + $MainAction
+    $fixLines = @('@echo off') + $FixAction
+    [IO.File]::WriteAllLines((Join-Path $Dir "action-main.cmd"), $mainLines, $enc)
+    [IO.File]::WriteAllLines((Join-Path $Dir "action-fix.cmd"), $fixLines, $enc)
+    if ($TypecheckFails) { [IO.File]::WriteAllText((Join-Path $Dir "tc-fail.flag"), "x", $enc) }
+    return [pscustomobject]@{ Dir = $Dir; Repo = $repo; Queue = (Join-Path $repo "docs\TASKS.md"); OpenCode = (Join-Path $Dir "fake-opencode.cmd"); Npm = (Join-Path $Dir "fake-npm.cmd") }
+}
+
+function Invoke-ScenarioExecution {
+    # Uruchamia prawdziwą funkcję Invoke-ExecutionMode, ale WYŁĄCZNIE na repo tymczasowym
+    # i z atrapami. Przed uruchomieniem sprawdza, że żaden cel nie wskazuje na prawdziwe repo.
+    param($Scenario, [int]$FixAttempts = 2, [string]$SafeRoot)
+    foreach ($p in @($Scenario.Repo, $Scenario.Queue, $Scenario.OpenCode, $Scenario.Npm)) {
+        if (-not $p.StartsWith($SafeRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "SelfTest: cel '$p' poza katalogiem tymczasowym - przerwano"
+        }
+    }
+    $saved = @{ Repo = $Script:RepoRoot; Queue = $Script:QueuePath; Exe = $Script:OpenCodeExecutable; Npm = $Script:NpmExecutable; Fix = $Script:MaxFixAttempts; Tasks = $Script:MaxTasks }
+    try {
+        $Script:RepoRoot = $Scenario.Repo
+        $Script:QueuePath = $Scenario.Queue
+        $Script:OpenCodeExecutable = $Scenario.OpenCode
+        $Script:NpmExecutable = $Scenario.Npm
+        $Script:MaxFixAttempts = $FixAttempts
+        $Script:MaxTasks = 1
+        return (@(Invoke-ExecutionMode) | Select-Object -Last 1)
+    }
+    finally {
+        $Script:RepoRoot = $saved.Repo
+        $Script:QueuePath = $saved.Queue
+        $Script:OpenCodeExecutable = $saved.Exe
+        $Script:NpmExecutable = $saved.Npm
+        $Script:MaxFixAttempts = $saved.Fix
+        $Script:MaxTasks = $saved.Tasks
+    }
+}
+
+function New-FakeSnapshot {
+    param([string]$Head = "H1", [string]$Branch = "main", [object[]]$Entries = @())
+    $h = @{}
+    foreach ($e in $Entries) {
+        $h[([string]$e.Path).ToLowerInvariant()] = [pscustomobject]@{ Path = $e.Path; X = $e.X; Y = $e.Y; Hash = $e.Hash }
+    }
+    return [pscustomobject]@{ Head = $Head; Branch = $Branch; Entries = $h }
 }
 
 function Invoke-SelfTest {
@@ -628,6 +1070,276 @@ function Invoke-SelfTest {
     try { Parse-TaskQueue -Raw $badRaw | Out-Null } catch { $fmtOk = $true }
     $allOk = $allOk -and (Assert-True $fmtOk "brak nagłówków -> błąd formatu" "")
 
+    # Sekcje 6-8: testy regresyjne L1-L3. Nie używają `$allOk -and (Assert-True ...)`,
+    # bo skrót logiczny pomijałby (i ukrywał) kolejne kontrole po pierwszej porażce.
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("abe-loop-selftest-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $tmp | Out-Null
+    $savedExe = $Script:OpenCodeExecutable
+    try {
+        Write-Host ("6) L1: job widzi katalog repozytorium (PowerShell " + $PSVersionTable.PSVersion + ")")
+        $fake = Join-Path $tmp "fake-opencode.cmd"
+        $fakeBody = @(
+            '@echo off',
+            'echo {"type":"text","sessionID":"ses_fake","part":{"type":"text","text":"ARGS=%*"}}',
+            'echo {"type":"step_finish","sessionID":"ses_fake","part":{"type":"step-finish","reason":"stop"}}',
+            'exit /b 0'
+        )
+        [IO.File]::WriteAllLines($fake, $fakeBody, (New-Object Text.UTF8Encoding $false))
+        $Script:OpenCodeExecutable = $fake
+        $jr = Invoke-OpenCodeTask -Prompt "PROMPT_OK" -TimeoutSeconds 60
+        $expectedRoot = (Resolve-Path -LiteralPath $Script:RepoRoot).ProviderPath
+        $ok = Assert-True ($jr.Cwd -eq $expectedRoot) "job: katalog roboczy = repozytorium" ("cwd='" + $jr.Cwd + "' oczekiwano='" + $expectedRoot + "'")
+        $allOk = $allOk -and $ok
+        $ok = Assert-True ($jr.ExitCode -eq 0 -and $jr.SessionId -eq "ses_fake") "job: atrapa agenta uruchomiona (exit 0, sessionID)" ("exit=" + $jr.ExitCode + " session=" + $jr.SessionId)
+        $allOk = $allOk -and $ok
+        $ok = Assert-True ($jr.LastText -match "PROMPT_OK" -and $jr.LastText -notmatch "--session") "job: bez sesji brak --session" $jr.LastText
+        $allOk = $allOk -and $ok
+        $jr2 = Invoke-OpenCodeTask -Prompt "PROMPT_OK" -TimeoutSeconds 60 -SessionId "ses_prev"
+        $ok = Assert-True ($jr2.LastText -match "--session ses_prev") "job: z sesją przekazuje --session <id>" $jr2.LastText
+        $allOk = $allOk -and $ok
+        $badDir = Join-Path $tmp "nie-istnieje"
+        $jr3 = Invoke-OpenCodeTask -Prompt "x" -TimeoutSeconds 60 -WorkingDirectory $badDir
+        $ok = Assert-True ($jr3.ExitCode -ne 0 -and $jr3.Cwd -eq "") "job: nieistniejący katalog -> błąd, agent nie startuje" ("exit=" + $jr3.ExitCode)
+        $allOk = $allOk -and $ok
+
+        Write-Host "7) L2: bramka z błędem i stderr nie rzuca wyjątku (EAP=Stop)"
+        $failGate = Join-Path $tmp "gate-fail.cmd"
+        [IO.File]::WriteAllLines($failGate, @('@echo off', 'echo STDOUT_MARK', 'echo STDERR_MARK 1>&2', 'exit /b 3'), (New-Object Text.UTF8Encoding $false))
+        $threw = $false
+        $gr = $null
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Stop"
+        try { $gr = Invoke-GateCommand -FilePath $failGate } catch { $threw = $true }
+        finally { $ErrorActionPreference = $prevEap }
+        $ok = Assert-True (-not $threw) "bramka: brak wyjątku mimo stderr i exit != 0" ""
+        $allOk = $allOk -and $ok
+        $ok = Assert-True ($gr -ne $null -and $gr.ExitCode -eq 3) "bramka: zachowany kod wyjścia (3)" ("exit=" + $gr.ExitCode)
+        $allOk = $allOk -and $ok
+        $ok = Assert-True ($gr -ne $null -and $gr.Output -match "STDOUT_MARK" -and $gr.Output -match "STDERR_MARK") "bramka: output zawiera stdout i stderr" ([string]$gr.Output)
+        $allOk = $allOk -and $ok
+        $okGate = Join-Path $tmp "gate-ok.cmd"
+        [IO.File]::WriteAllLines($okGate, @('@echo off', 'echo warn 1>&2', 'exit /b 0'), (New-Object Text.UTF8Encoding $false))
+        $okr = Invoke-GateCommand -FilePath $okGate
+        $ok = Assert-True ($okr.ExitCode -eq 0) "bramka: stderr przy exit 0 nie jest porażką" ("exit=" + $okr.ExitCode)
+        $allOk = $allOk -and $ok
+        $missing = Invoke-GateCommand -FilePath (Join-Path $tmp "brak.cmd")
+        $ok = Assert-True ($missing.ExitCode -ne 0 -and $missing.Output -match "nie mozna uruchomic") "bramka: brak pliku -> kod != 0, bez wyjątku" ("exit=" + $missing.ExitCode)
+        $allOk = $allOk -and $ok
+
+        Write-Host "8) L2+L3: retry wykonuje się, a prompt poprawki zawiera realny błąd"
+        $flag = Join-Path $tmp "ok.flag"
+        $flagGate = Join-Path $tmp "gate-flag.cmd"
+        [IO.File]::WriteAllLines($flagGate, @('@echo off', 'if exist "%~dp0ok.flag" exit /b 0', 'echo REAL_ERR_TS2322 1>&2', 'exit /b 1'), (New-Object Text.UTF8Encoding $false))
+        $fixState = @{ Calls = 0; Prompt = "" }
+        $gateBlock = { Invoke-GateCommand -FilePath $flagGate }
+        $fixBlock = {
+            param($out)
+            $fixState.Calls++
+            $fixState.Prompt = New-FixPrompt -GateName "typecheck" -Output $out -Task $null -ContinuesSession $true
+            [IO.File]::WriteAllText($flag, "ok")
+            return $true
+        }
+        $threw = $false
+        $rr = $null
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Stop"
+        try { $rr = Invoke-GateWithRetry -Gate $gateBlock -Fix $fixBlock -MaxFix 2 } catch { $threw = $true }
+        finally { $ErrorActionPreference = $prevEap }
+        $ok = Assert-True (-not $threw) "retry: pętla nie przerwana wyjątkiem" ""
+        $allOk = $allOk -and $ok
+        $ok = Assert-True ($rr -ne $null -and $rr.Ok -and $rr.Fixes -eq 1 -and $rr.Runs -eq 2 -and $fixState.Calls -eq 1) "retry: 1 poprawka, bramka zaliczona w 2. biegu" ("ok=" + $rr.Ok + " fixes=" + $rr.Fixes + " runs=" + $rr.Runs)
+        $allOk = $allOk -and $ok
+        $ok = Assert-True ($fixState.Prompt -match "REAL_ERR_TS2322" -and $fixState.Prompt -notmatch "powyzej") "prompt poprawki zawiera realny komunikat błędu" $fixState.Prompt
+        $allOk = $allOk -and $ok
+
+        $always = { [pscustomobject]@{ ExitCode = 1; Output = "ZAWSZE_BLAD" } }
+        $cnt = @{ Calls = 0 }
+        $fixCount = { param($out) $cnt.Calls++; return $true }
+        $ex = Invoke-GateWithRetry -Gate $always -Fix $fixCount -MaxFix 2
+        $ok = Assert-True (-not $ex.Ok -and $ex.Fixes -eq 2 -and $ex.Runs -eq 3 -and $cnt.Calls -eq 2 -and $ex.Reason -eq "limit-poprawek") "retry: limit poprawek respektowany (2 poprawki, 3 biegi)" ("fixes=" + $ex.Fixes + " runs=" + $ex.Runs)
+        $allOk = $allOk -and $ok
+        $failFix = { param($out) return $false }
+        $ff = Invoke-GateWithRetry -Gate $always -Fix $failFix -MaxFix 2
+        $ok = Assert-True (-not $ff.Ok -and $ff.Reason -eq "poprawka-nieudana" -and $ff.Runs -eq 1) "retry: nieudana poprawka zatrzymuje pętlę" ("reason=" + $ff.Reason)
+        $allOk = $allOk -and $ok
+
+        $fakeTask = [pscustomobject]@{ Id = "ABE-T00"; Title = "Tytul testowy"; Cel = "cel"; Zakres = "zakres" }
+        $pNew = New-FixPrompt -GateName "build" -Output "BUILD_ERR" -Task $fakeTask -ContinuesSession $false
+        $ok = Assert-True ($pNew -match "NOWA sesja" -and $pNew -match "ABE-T00" -and $pNew -match "BUILD_ERR") "prompt nowej sesji: kontekst zadania + błąd, bez udawania kontynuacji" ""
+        $allOk = $allOk -and $ok
+        $pCont = New-FixPrompt -GateName "build" -Output "BUILD_ERR" -Task $fakeTask -ContinuesSession $true
+        $ok = Assert-True ($pCont -notmatch "NOWA sesja" -and $pCont -match "BUILD_ERR") "prompt kontynuacji: bez bloku nowej sesji" ""
+        $allOk = $allOk -and $ok
+
+        Write-Host "9) L9: ocena wyniku agenta (kod wyjścia 0 nie wystarcza)"
+        $cases = @(
+            @{ N = "exit0 + stop = OK"; Code = 0; Reason = "stop"; Err = $false; Expect = $true },
+            @{ N = "exit0 bez step_finish = porażka"; Code = 0; Reason = ""; Err = $false; Expect = $false },
+            @{ N = "exit!=0 = porażka"; Code = 1; Reason = "stop"; Err = $false; Expect = $false },
+            @{ N = "zdarzenie error = porażka"; Code = 0; Reason = "stop"; Err = $true; Expect = $false },
+            @{ N = "reason=error = porażka"; Code = 0; Reason = "error"; Err = $false; Expect = $false },
+            @{ N = "reason=timeout = porażka"; Code = 0; Reason = "timeout"; Err = $false; Expect = $false }
+        )
+        foreach ($c in $cases) {
+            $got = Test-OpenCodeResultOk -ExitCode $c.Code -FinishReason $c.Reason -HasError $c.Err
+            $ok = Assert-True ($got -eq $c.Expect) ("wynik agenta: " + $c.N) ("got=" + $got)
+            $allOk = $allOk -and $ok
+        }
+        $pe = ConvertFrom-OpenCodeJsonLines -Lines @('{"type":"error","error":{"name":"X"}}', '{"type":"step_finish","reason":"stop"}')
+        $ok = Assert-True ($pe.HasError -eq $true) "NDJSON: zdarzenie type=error wykryte" ""
+        $allOk = $allOk -and $ok
+
+        Write-Host "10) L9: timeout agenta zabija drzewo procesów (brak sieroty zmieniającej repo)"
+        $slow = Join-Path $tmp "slow-agent.cmd"
+        $lateFlag = Join-Path $tmp "late.flag"
+        [IO.File]::WriteAllLines($slow, @('@echo off', 'ping -n 9 127.0.0.1 >nul', 'echo late> "%~dp0late.flag"', 'exit /b 0'), (New-Object Text.UTF8Encoding $false))
+        $Script:OpenCodeExecutable = $slow
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $to = Invoke-OpenCodeTask -Prompt "x" -TimeoutSeconds 4
+        $sw.Stop()
+        $ok = Assert-True ($to.ExitCode -ne 0 -and $to.FinishReason -eq "timeout" -and -not (Test-OpenCodeResultOk -ExitCode $to.ExitCode -FinishReason $to.FinishReason -HasError $to.HasError)) "timeout: wynik = porażka (reason=timeout)" ("exit=" + $to.ExitCode + " reason=" + $to.FinishReason)
+        $allOk = $allOk -and $ok
+        Start-Sleep -Seconds 8
+        $ok = Assert-True (-not (Test-Path -LiteralPath $lateFlag)) "timeout: proces agenta nie dokończył pracy po zabiciu" ""
+        $allOk = $allOk -and $ok
+        $Script:OpenCodeExecutable = $savedExe
+
+        Write-Host "11) L9: wieloliniowy prompt dociera do agenta w całości (shim .cmd)"
+        $echoCmd = Join-Path $tmp "echo-agent.cmd"
+        $argsFile = Join-Path $tmp "args.txt"
+        [IO.File]::WriteAllLines($echoCmd, @('@echo off', 'echo %*> "%~dp0args.txt"', 'echo {"type":"step_finish","sessionID":"s","part":{"type":"step-finish","reason":"stop"}}', 'exit /b 0'), (New-Object Text.UTF8Encoding $false))
+        $Script:OpenCodeExecutable = $echoCmd
+        $mr = Invoke-OpenCodeTask -Prompt ("LINIA_PIERWSZA`r`nLINIA_DRUGA_MARK") -TimeoutSeconds 60
+        $Script:OpenCodeExecutable = $savedExe
+        $received = if (Test-Path -LiteralPath $argsFile) { [IO.File]::ReadAllText($argsFile) } else { "" }
+        $ok = Assert-True ($received -match "LINIA_PIERWSZA" -and $received -match "LINIA_DRUGA_MARK") "prompt: druga linia nie jest obcinana przez shim .cmd" ("odebrano: [" + $received.Trim() + "] exit=" + $mr.ExitCode)
+        $allOk = $allOk -and $ok
+
+        Write-Host "12) L4-L7: reguły ochrony na migawkach (bez Git)"
+        function E([string]$p, [string]$x, [string]$y, [string]$h) { [pscustomobject]@{ Path = $p; X = $x; Y = $y; Hash = $h } }
+        $base = New-FakeSnapshot -Entries @((E ".gitignore" " " "M" "H_A"), (E "src/user.ts" " " "M" "H_U"))
+        $same = New-FakeSnapshot -Entries @((E ".gitignore" " " "M" "H_A"), (E "src/user.ts" " " "M" "H_U"))
+        $v = Test-ProtectionViolation -Before $base -After $same -QueueRelPath "docs/TASKS.md"
+        $ok = Assert-True ($v.Count -eq 0) "ochrona: brak zmian = brak naruszeń" ($v -join " | ")
+        $allOk = $allOk -and $ok
+        $v = Test-ProtectionViolation -Before $base -After (New-FakeSnapshot -Entries @((E ".gitignore" " " "M" "H_B"), (E "src/user.ts" " " "M" "H_U"))) -QueueRelPath "docs/TASKS.md"
+        $ok = Assert-True ($v.Count -ge 1 -and ($v -match "gitignore")) "ochrona: dalsza zmiana już zmodyfikowanego .gitignore (ten sam wiersz statusu)" ($v -join " | ")
+        $allOk = $allOk -and $ok
+        $v = Test-ProtectionViolation -Before $base -After (New-FakeSnapshot -Entries @((E ".gitignore" " " "M" "H_A"), (E "src/user.ts" " " "M" "H_X"))) -QueueRelPath "docs/TASKS.md"
+        $ok = Assert-True ($v.Count -ge 1 -and ($v -match "user.ts")) "ochrona: zmiana niechronionego pliku z zmianami użytkownika" ($v -join " | ")
+        $allOk = $allOk -and $ok
+        $v = Test-ProtectionViolation -Before (New-FakeSnapshot -Entries @((E "docs/TASKS.md" " " "M" "Q1"))) -After (New-FakeSnapshot -Entries @((E "docs/TASKS.md" " " "M" "Q2"))) -QueueRelPath "docs/TASKS.md"
+        $ok = Assert-True ($v.Count -eq 0) "ochrona: zmiana pliku kolejki jest dozwolona" ($v -join " | ")
+        $allOk = $allOk -and $ok
+        $v = Test-ProtectionViolation -Before (New-FakeSnapshot) -After (New-FakeSnapshot -Entries @((E "PLUGINS/ABE_Showfile/x.lua" "?" "?" "h"))) -QueueRelPath ""
+        $ok = Assert-True ($v.Count -ge 1 -and ($v -match "chronionego")) "ochrona: nowy plik w plugins/ (wielkość liter bez znaczenia)" ($v -join " | ")
+        $allOk = $allOk -and $ok
+        foreach ($pp in @("CLAUDE.md", "AGENTS.md", ".claude/settings.json", "scripts/abe-loop.ps1", "copilot-instructions.md")) {
+            $v = Test-ProtectionViolation -Before (New-FakeSnapshot) -After (New-FakeSnapshot -Entries @((E $pp " " "M" "h"))) -QueueRelPath ""
+            $ok = Assert-True ($v.Count -ge 1) ("ochrona: chroniona ścieżka " + $pp) ($v -join " | ")
+            $allOk = $allOk -and $ok
+        }
+        $v = Test-ProtectionViolation -Before (New-FakeSnapshot) -After (New-FakeSnapshot -Entries @((E "src/new.ts" "?" "?" "h"))) -QueueRelPath ""
+        $ok = Assert-True ($v.Count -eq 0) "ochrona: nowy plik w zakresie zadania jest dozwolony" ($v -join " | ")
+        $allOk = $allOk -and $ok
+        $v = Test-ProtectionViolation -Before (New-FakeSnapshot) -After (New-FakeSnapshot -Entries @((E "src/new.ts" "A" " " "h"))) -QueueRelPath ""
+        $ok = Assert-True ($v.Count -ge 1 -and ($v -match "indeksu")) "ochrona: stage (git add) wykryty" ($v -join " | ")
+        $allOk = $allOk -and $ok
+        $v = Test-ProtectionViolation -Before (New-FakeSnapshot) -After (New-FakeSnapshot -Entries @((E "src/code.ts" " " "D" "<brak>"))) -QueueRelPath ""
+        $ok = Assert-True ($v.Count -ge 1 -and ($v -match "usuniecie")) "ochrona: usunięcie (niestage'owane) wykryte" ($v -join " | ")
+        $allOk = $allOk -and $ok
+        $v = Test-ProtectionViolation -Before (New-FakeSnapshot) -After (New-FakeSnapshot -Head "H2") -QueueRelPath ""
+        $ok = Assert-True ($v.Count -ge 1 -and ($v -match "HEAD")) "ochrona: zmiana HEAD (commit) wykryta" ($v -join " | ")
+        $allOk = $allOk -and $ok
+        $v = Test-ProtectionViolation -Before (New-FakeSnapshot) -After (New-FakeSnapshot -Branch "inny") -QueueRelPath ""
+        $ok = Assert-True ($v.Count -ge 1 -and ($v -match "branch")) "ochrona: zmiana brancha wykryta" ($v -join " | ")
+        $allOk = $allOk -and $ok
+        $v = Test-ProtectionViolation -Before $base -After (New-FakeSnapshot -Entries @((E "src/user.ts" " " "M" "H_U"))) -QueueRelPath ""
+        $ok = Assert-True ($v.Count -ge 1 -and ($v -match "zniknela")) "ochrona: zmiana użytkownika zniknęła (revert/stash) wykryta" ($v -join " | ")
+        $allOk = $allOk -and $ok
+
+        Write-Host "13) L4-L7: migawka Git na prawdziwym (tymczasowym) repozytorium"
+        $s0 = New-SelfTestScenario -Dir (Join-Path $tmp "snap")
+        $savedRoot = $Script:RepoRoot
+        try {
+            $Script:RepoRoot = $s0.Repo
+            $clean = Get-GitSnapshot
+            $ok = Assert-True ($clean.Head.Length -ge 7 -and $clean.Entries.Count -eq 0) "migawka: czyste repo (HEAD ustalony, 0 wpisów)" ("head=" + $clean.Head + " entries=" + $clean.Entries.Count)
+            $allOk = $allOk -and $ok
+            New-Item -ItemType Directory -Path (Join-Path $s0.Repo "nowy katalog") -Force | Out-Null
+            [IO.File]::WriteAllText((Join-Path $s0.Repo "nowy katalog\zażółć.txt"), "x", (New-Object Text.UTF8Encoding $false))
+            [IO.File]::AppendAllText((Join-Path $s0.Repo "user.txt"), "zmiana`n")
+            $dirty = Get-GitSnapshot
+            $keys = @($dirty.Entries.Keys)
+            $ok = Assert-True ($keys -contains "user.txt" -and $keys -contains "nowy katalog/zażółć.txt") "migawka: rozwija katalog nieśledzony i poprawnie czyta ścieżki z UTF-8/spacją" ($keys -join " | ")
+            $allOk = $allOk -and $ok
+            $h1 = $dirty.Entries["user.txt"].Hash
+            [IO.File]::AppendAllText((Join-Path $s0.Repo "user.txt"), "jeszcze`n")
+            $dirty2 = Get-GitSnapshot
+            $ok = Assert-True ($dirty2.Entries["user.txt"].Hash -ne $h1 -and $dirty2.Entries["user.txt"].Y -eq "M") "migawka: hash zmienia się mimo identycznego wiersza statusu" ""
+            $allOk = $allOk -and $ok
+            $ok = Assert-True ((Test-ProtectionViolation -Before $dirty -After $dirty2 -QueueRelPath "").Count -ge 1) "ochrona: dopisanie do pliku użytkownika wykryte na prawdziwym Git" ""
+            $allOk = $allOk -and $ok
+        }
+        finally { $Script:RepoRoot = $savedRoot }
+
+        Write-Host "14) L2/L3/L4-L7/L9: pełny przebieg Invoke-ExecutionMode na repo tymczasowym (atrapy)"
+        $markDone = 'powershell -NoProfile -Command "(Get-Content docs/TASKS.md -Raw -Encoding UTF8) -replace ''TODO'',''DONE'' | Set-Content docs/TASKS.md -NoNewline -Encoding UTF8"'
+
+        $s1 = New-SelfTestScenario -Dir (Join-Path $tmp "s1") -MainAction @($markDone, 'echo b>> src\code.ts') -FixAction @('del "%~dp0tc-fail.flag"') -TypecheckFails $true
+        $r1 = Invoke-ScenarioExecution -Scenario $s1 -SafeRoot $tmp
+        $calls1 = if (Test-Path (Join-Path $s1.Dir "calls.log")) { Get-Content (Join-Path $s1.Dir "calls.log") } else { @() }
+        $npm1 = if (Test-Path (Join-Path $s1.Dir "npm.log")) { Get-Content (Join-Path $s1.Dir "npm.log") } else { @() }
+        $ok = Assert-True ($r1 -ne $null -and -not $r1.Stopped -and $r1.Executed -eq 1) "przebieg OK: typecheck pada, poprawka, wynik: 1 zadanie, bez zatrzymania" ("stopped=" + $r1.Stopped + " reason=" + $r1.Reason + " executed=" + $r1.Executed)
+        $allOk = $allOk -and $ok
+        $ok = Assert-True (($calls1 -match "SESSION=ses_main").Count -ge 1) "przebieg: poprawka kontynuuje sesję agenta (--session ses_main)" ($calls1 -join " | ")
+        $allOk = $allOk -and $ok
+        $ok = Assert-True (($npm1 -match "run typecheck").Count -eq 2 -and ($npm1 -match "run build").Count -eq 1) "przebieg: typecheck x2 (porażka+poprawka), build x1" ($npm1 -join " | ")
+        $allOk = $allOk -and $ok
+        $leaf = (Split-Path -Leaf $s1.Dir) + "\repo"
+        $cwdBad = @($npm1 | Where-Object { $_ -notmatch ("CWD=.*" + [regex]::Escape($leaf) + "$") })
+        $ok = Assert-True ($npm1.Count -gt 0 -and $cwdBad.Count -eq 0) "przebieg: bramki npm uruchomione w katalogu repozytorium" ($npm1 -join " | ")
+        $allOk = $allOk -and $ok
+
+        $s2 = New-SelfTestScenario -Dir (Join-Path $tmp "s2") -MainAction @($markDone, 'mkdir plugins', 'echo x> plugins\x.txt')
+        $r2 = Invoke-ScenarioExecution -Scenario $s2 -SafeRoot $tmp
+        $ok = Assert-True ($r2 -ne $null -and $r2.Stopped -and $r2.Executed -eq 0 -and $r2.Reason -match "ochrony") "przebieg: zapis do plugins/ zatrzymuje pętlę (Stopped=true)" ("stopped=" + $r2.Stopped + " reason=" + $r2.Reason)
+        $allOk = $allOk -and $ok
+        $ok = Assert-True (-not (Test-Path (Join-Path $s2.Dir "npm.log"))) "przebieg: po naruszeniu bramki npm nie są uruchamiane" ""
+        $allOk = $allOk -and $ok
+
+        $s3 = New-SelfTestScenario -Dir (Join-Path $tmp "s3") -MainAction @($markDone, 'echo more>> user.txt') -PreDirty $true
+        $r3 = Invoke-ScenarioExecution -Scenario $s3 -SafeRoot $tmp
+        $ok = Assert-True ($r3 -ne $null -and $r3.Stopped -and $r3.Reason -match "ochrony") "przebieg: dalsza zmiana pliku użytkownika zatrzymuje pętlę" ("stopped=" + $r3.Stopped + " reason=" + $r3.Reason)
+        $allOk = $allOk -and $ok
+
+        $s4 = New-SelfTestScenario -Dir (Join-Path $tmp "s4") -MainAction @($markDone, 'git -c user.name=t -c user.email=t@t.invalid -c commit.gpgsign=false commit --allow-empty -q -m agent')
+        $r4 = Invoke-ScenarioExecution -Scenario $s4 -SafeRoot $tmp
+        $ok = Assert-True ($r4 -ne $null -and $r4.Stopped -and $r4.Reason -match "ochrony") "przebieg: commit agenta (zmiana HEAD) zatrzymuje pętlę" ("stopped=" + $r4.Stopped + " reason=" + $r4.Reason)
+        $allOk = $allOk -and $ok
+
+        $s5 = New-SelfTestScenario -Dir (Join-Path $tmp "s5") -MainAction @($markDone) -TypecheckFails $true
+        $r5 = Invoke-ScenarioExecution -Scenario $s5 -FixAttempts 1 -SafeRoot $tmp
+        $npm5 = if (Test-Path (Join-Path $s5.Dir "npm.log")) { Get-Content (Join-Path $s5.Dir "npm.log") } else { @() }
+        $ok = Assert-True ($r5 -ne $null -and $r5.Stopped -and $r5.Executed -eq 0 -and $r5.Reason -match "typecheck") "przebieg: trwała porażka bramki -> Stopped=true (kod wyjścia 2)" ("stopped=" + $r5.Stopped + " reason=" + $r5.Reason)
+        $allOk = $allOk -and $ok
+        $ok = Assert-True (($npm5 -match "run build").Count -eq 0 -and ($npm5 -match "run typecheck").Count -eq 2) "przebieg: po porażce typecheck build nie jest uruchamiany" ($npm5 -join " | ")
+        $allOk = $allOk -and $ok
+
+        $s6 = New-SelfTestScenario -Dir (Join-Path $tmp "s6") -MainAction @('echo b>> src\code.ts')
+        $r6 = Invoke-ScenarioExecution -Scenario $s6 -SafeRoot $tmp
+        $ok = Assert-True ($r6 -ne $null -and $r6.Stopped -and $r6.Reason -match "TODO") "przebieg: brak aktualizacji statusu w kolejce -> Stopped=true" ("stopped=" + $r6.Stopped + " reason=" + $r6.Reason)
+        $allOk = $allOk -and $ok
+    }
+    catch {
+        Write-Host ("  [FAIL] wyjątek w sekcjach 6-14: " + $_.Exception.Message) -ForegroundColor Red
+        $allOk = $false
+    }
+    finally {
+        $Script:OpenCodeExecutable = $savedExe
+        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
     if ($allOk) {
         Write-Host ""
         Write-Host "SELF TEST: WSZYSTKIE KONTROLE PRZESZŁY" -ForegroundColor Green
@@ -656,12 +1368,16 @@ try {
             exit 3
         }
         Write-Host "[UWAGA] Tryb wykonawczy. Skrypt będzie uruchamiał agenta opencode i bramki." -ForegroundColor Cyan
-        Invoke-ExecutionMode
+        $execResult = @(Invoke-ExecutionMode) | Select-Object -Last 1
+        if ($execResult -eq $null -or -not $execResult.PSObject.Properties['Stopped']) {
+            throw "Invoke-ExecutionMode nie zwrocil wyniku"
+        }
+        if ($execResult.Stopped) { exit 2 }
         exit 0
     }
 
     Show-DryRun
-    exit 0
+    exit $Script:LoopExitCode
 }
 catch {
     Write-Host ("[BŁĄD] " + $_.Exception.Message) -ForegroundColor Red

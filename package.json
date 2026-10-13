@@ -21,7 +21,6 @@
     "typescript-to-lua": "^1.36.0"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.30.0",
-    "dotenv": "^17.4.2"
+    "@modelcontextprotocol/sdk": "^1.30.0"
   }
 }
