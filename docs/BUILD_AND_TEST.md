@@ -37,9 +37,14 @@ build kompiluje TypeScript do Lua. Oba kroki muszą przejść przed dalszymi dzi
 ## 3. Wdrażanie (deploy)
 
 - Produktem wdrożeniowym jest katalog **`plugins/ABE_Showfile/`** (XML + `main.lua`).
-- Repozytorium **nie zawiera skryptu deploy** — kopiowanie do katalogu pluginów MA3 wykonuje użytkownik ręcznie.
-- `[HIPOTEZA]` Ścieżki docelowe (z `grandma3-mcp.js`, konfiguracja lokalna, nie część builda):
-  `C:\ProgramData\MALightingTechnology\gma3_2.4.2\shared\resource\lib_plugins\...` — do weryfikacji na docelowej konsoli.
+- **`[FAKT]` (2026-10-12)** MA3 czyta pluginy z
+  `C:\ProgramData\MALightingTechnology\gma3_library\datapools\plugins\ABE_Showfile\`; po podmianie plików trzeba
+  wykonać `ReloadUI All` (z linii komend / OSC; z Lua jest odrzucane). Poprzednia hipoteza o `lib_plugins` odpada.
+- Wdrożenie jest zautomatyzowane przez most `tools/ma3-bridge` (narzędzie MCP `ma3_deploy`): typecheck → build →
+  package → weryfikacja entry pointu i `Path` → backup poprzedniej wersji (`C:\ProgramData\ABE_MA3_Bridge\backup`) →
+  podmiana folderu → porównanie SHA256 → `ReloadUI All`. Ręcznie: skopiować `plugins/ABE_Showfile` w całości.
+- Most MA3 udostępnia też: odczyt System Monitor, `ma3_run_test` (tryby 1–40), `ma3_snapshot`/`ma3_diff` (zawartość pul
+  przed/po zapisie) i `ma3_inspect` (introspekcja obiektów). Opis: `tools/ma3-bridge/README.md`.
 
 ## 4. Testowanie
 
@@ -48,7 +53,7 @@ build kompiluje TypeScript do Lua. Oba kroki muszą przejść przed dalszymi dzi
 Dostępny jest gate kontroli typów: `npm run typecheck` (`tsc --noEmit`) — nie jest to test behawioralny.
 Jedyną formą testów behawioralnych jest uruchamianie pluginu na konsoli MA3 z ustawionym `ABE_Debug`.
 
-### 4.2 Tryby `ABE_Debug` (pełna mapa, zweryfikowana w `src/ABE_Showfile/plugin.ts:991-1022`)
+### 4.2 Tryby `ABE_Debug` (pełna mapa; dispatch w `Main` — `src/ABE_Showfile/plugin.ts:24-54`, funkcje w `src/ABE_Showfile/Debug/`)
 
 Ustawienie: global var `ABE_Debug` na wartość z tabeli, potem uruchom plugin (np. przez makro/`Plugin`).
 Wartość odczytywana przez `GetVar(GlobalVars(), "ABE_Debug")`.
@@ -56,7 +61,7 @@ Wartość odczytywana przez `GetVar(GlobalVars(), "ABE_Debug")`.
 | `ABE_Debug` | Funkcja | Charakter | Pisze do showfile? |
 |---|---|---|---|
 | 1 | `DebugSubfixtures()` | diagnostyczny (Echo) | nie |
-| 2 | `TestDimmerPresetBuild()` | plan Dimmer (Echo) | nie |
+| 2 | `TestGlobalDimmerPlan()` | plan globalnego Dimmera 1.1–1.11 (Echo) | nie |
 | 3 | `TestGlobalPositionBuildPlan()` | plan pozycji | tylko `ClearAll` na końcu |
 | 4 | `TestDerivedGlobalPositionBuildExecute()` | build pochodnych pozycji | **tak** (Store Preset 2.x) |
 | 5 | `TestPositionMacroBuild()` | tworzy makro #1000 | **tak** (Store/Set Macro, temp presety) |
@@ -86,6 +91,25 @@ Wartość odczytywana przez `GetVar(GlobalVars(), "ABE_Debug")`.
 | 29 | `TestSemanticCapabilityDebug()` | model semantyczny (fixtury 6001, 7001) | nie |
 | 30 | `TestSemanticRolesDebug()` | role semantyczne (6001, 7001) | nie |
 | 31 | `TestViperCapabilityHierarchyDebug()` | hierarchia capability (Z01, pierwsza fixtura) | nie |
+| 32 | `TestColorPlan()` | plan globalnych presetów Color 4.1–4.18 (Echo) | nie |
+| 33 | `TestColorBuildExecute()` | build Color (`At Gel`, `/Overwrite` + `/Merge`) + rejestr | **tak** (Store Preset 4.x) |
+| 35 | `TestGlobalDimmerBuildExecute()` | build globalnego Dimmera + rejestr | **tak** (Store Preset 1.1–1.11) |
+| 36 | `TestGlobalDimmerRecall()` | przywołanie 1.1/1.6/1.11 na fixturze każdej strefy, odczyt wartości | programmer (bez Store) |
+| 37 | `TestProgrammerReadProbe()` | sonda API odczytu programmera (SelectionFirst/GetUIChannelIndex/GetProgPhaser) | programmer (bez Store) |
+| 38 | `TestColorRecall()` | przywołanie 4.3 Red i 4.12 Blue, odczyt ColorRGB (grupa ALL lub instancja) | programmer (bez Store) |
+| 40 | `BuildAllCommand()` | **Build All**: wszystkie sekcje w kolejności zależności (`Sections/`) | **tak** (grupy, presety, makro, Appearance) |
+| 41 | `VerifyAllCommand()` | **Verify All**: kontrole sekcji + zgodność rejestru, jedna linia `VERIFY: PASS\|FAIL` | nie |
+| 42 | `ListSectionsCommand()` | lista sekcji (id, tytuł, kategoria, zależności, parametry) | nie |
+| 43 | `RunSectionCommand()` | jedna sekcja z global var `ABE_Section` (`<id>`, `<id>:plan`, `<id>:verify`) | zależnie od sekcji |
+
+> Sekcje: `groups`, `position_derived`, `position_macro`, `dimmer`, `color`, `color_appearance`, `gobo`,
+> `gobo_rotation`, `beam`, `zoom`, `focus_placeholders`. Parametry sekcji: global vars `ABE_Cfg_<sekcja>_<klucz>`.
+> Build All trwa ok. minutę; most dla trybu 40 odpytuje do 7 minut.
+
+| 34 | `TestColorAppearanceBuildExecute()` | Appearance 101–118 z odczytu RGB + przypisanie do 4.1–4.18 | **tak** (Appearance, Assign) |
+
+> Tryby 13, 9 i 10 po
+> 2026-10-12 aktualizują także rejestr (wersja 4). Most MA3 (`tools/ma3-bridge`) przyjmuje tryby 1–40.
 
 > Uwagi:
 > - Tryby 5≡6 i 14≡16 to duplikaty (ten sam kod pod dwoma numerami).

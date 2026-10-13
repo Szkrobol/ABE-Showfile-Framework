@@ -99,13 +99,19 @@ Mapa trybów: `docs/BUILD_AND_TEST.md`.
 | `Focus.ts` | Presety Focus/Zoom (pool 6.x): Zoom Narrow/Mid/Wide + puste placeholdery Focus |
 | `Strobe.ts` | Plan Strobe (NATIVE/SHUTTER/DIMMER) — **tylko plan, brak execute** |
 | `Builder.ts` | `ExecutePresetCapturePlan()` — uniwersalny wykonawca planów capture |
-| `Manager.ts` | Warstwa orkiestracji planów (position/dimmer/beam); rejestracja presetów w Registry odbywa się w `plugin.ts` |
+| `Manager.ts` | Warstwa orkiestracji planów (position/dimmer/beam); rejestracja presetów w Registry odbywa się w funkcjach trybów testowych (`Debug/PresetBuildExecute.ts`) |
 | `Types.ts` | Typy planów: `ABEPresetDefinition`, `ABEPresetCaptureStep`, kategorie |
 
 ### Pozostałe
 | Plik | Odpowiedzialność |
 |---|---|
-| `src/ABE_Showfile/plugin.ts` | Entry point `Main(...)`, dispatch trybów `ABE_Debug`, funkcje testowe |
+| `src/ABE_Showfile/plugin.ts` | Entry point `Main(...)`, dispatch trybów `ABE_Debug`, `export = [Main]` |
+| `src/ABE_Showfile/Debug/PresetPlanTests.ts` | Tryby read-only planów presetów (2, 7, 12, 14/16, 15, 22) + 23 (`TestStrobeCommand`, wykonuje `Cmd`) |
+| `src/ABE_Showfile/Debug/PresetBuildExecute.ts` | Tryby zapisujące presety (9, 10, 13, 17, 18) + helpery rejestracji (`Register*PresetPlan`, `GetPresetNumberFromStoreCommand`) |
+| `src/ABE_Showfile/Debug/PositionTests.ts` | Tryby pozycji (3, 4, 5/6) |
+| `src/ABE_Showfile/Debug/CapabilityDebug.ts` | Tryby diagnostyczne hierarchii/capability (25–31) |
+| `src/ABE_Showfile/Debug/ShutterStrobeDebug.ts` | Tryby diagnostyczne Shutter/Strobe (19, 20, 21, 24) |
+| `src/ABE_Showfile/Debug/Reports.ts` | `ReportDiscovery` (nieużywany; przeniesiony dosłownie) |
 | `scripts/package.mjs` | Pakowanie `dist/ABE_Showfile` → `plugins/ABE_Showfile` (XML Path fix, varargi, wrapper entry point) |
 | `grandma3-mcp.js` | Lokalny serwer MCP (Node) dla MA3 — narzędzie deweloperskie, nie część builda |
 
@@ -185,14 +191,14 @@ Wartości presetów pochodzą z rzeczywistych ChannelSetów fixture'a, gdy są d
 (decyzje D7/D8/D17, `docs/DECISIONS.md`).
 
 ### Registry — `[FAKT]`
-Wykorzystywane przez Beam (`RegisterBeamPresetPlan` w plugin.ts) i Gobo
+Wykorzystywane przez Beam (`RegisterBeamPresetPlan` w `Debug/PresetBuildExecute.ts`; nieużywane) i Gobo
 (`RegisterGoboPresetPlan`, `RegisterGoboRotationPresetPlan`) do rejestrowania wygenerowanych
 presetów i nadawania stabilnych nazw (`GetStablePresetName`).
 
 ## 6. Znane luki w dokumentacji/architekturze
 
 - Generator Color nie istnieje (typ `COLOR` w `Presets/Types.ts` i role `COLOR`/`COLOR_RGB` w modelu są gotowe, patrz `docs/CURRENT_STATUS.md`).
-- Duża część `plugin.ts` to funkcje testowe (`Debug*`, `Test*`) — kandydat do wydzielenia.
+- Funkcje testowe (`Debug*`, `Test*`) zostały wydzielone z `plugin.ts` do `src/ABE_Showfile/Debug/` (ABE-T01); `plugin.ts` jest cienkim dispatcherem.
 - `PRESET_BEAM_ZOOM_NARROW`..`PRESET_BEAM_STROBE_FULL` (100–116) w `Presets/Numbers.ts` są **nieużywane** (martwe stałe) — aktualny generator Beam startuje od offsetu 0.
 - `Presets/index.ts` nie eksportuje Beam/Focus/Gobo/Strobe (niekompletny barrel) — importy w `plugin.ts` sięgają plików bezpośrednio.
 - `Fixtures/Manager.ts` i `Presets/PositionEngine.ts` są nieużywane w głównym pipeline (tylko re-export przez `index.ts`).

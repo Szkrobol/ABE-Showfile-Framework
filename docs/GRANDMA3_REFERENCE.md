@@ -9,7 +9,7 @@
 ## 1. Kontrakt entry point pluginu
 
 - Plugin musi zwracać **funkcję entry** — inaczej MA3 zgłasza "no reference to main function found".
-- W tym projekcie: `export = [Main]` w `src/ABE_Showfile/plugin.ts:1027`. TSTL kompiluje to tak,
+- W tym projekcie: `export = [Main]` w `src/ABE_Showfile/plugin.ts:59`. TSTL kompiluje to tak,
   że moduł `ABE_Showfile.plugin` zwraca funkcję `Main` (`dist/main.lua`: `return Main`).
 - `scripts/package.mjs` dodaje kompatybilny wrapper dla starszych bundli zwracających tabelę
   (`if type(____entry) == "table" and ____entry.Main ~= nil then return ____entry.Main end`).
@@ -17,14 +17,19 @@
 
 ## 2. Kontekst wywołania pluginu (varargi)
 
-- MA3 wywołuje `Main(displayHandle, argument)`. `scripts/package.mjs:33-47` rozszerza sygnaturę do
-  `Main(displayHandle, argument, ...)` i wstrzykuje:
-  - `signalTable = select(3, ...)` — tabela sygnałów,
-  - `pluginComponent = select(4, ...)` — komponent pluginu.
-- `plugin.ts:981-987` czyta te same pozycje przez `context[2]`/`context[3]`.
-- `[FAKT]` wzorzec varargów jest zakotwiczony w `package.mjs` (wymiana stringu w bundlu);
-  zgodność z rzeczywistym wywołaniem `Main` przez MA3 wymaga weryfikacji na konsoli `[TEST]`.
-- `CurrentPlugin()` istnieje w API MA3, ale **nie jest używane** — zastąpione varargami.
+- **`[FAKT]` (zweryfikowane 2026-10-13):** `Main` jest wywoływane z **jednym** argumentem (log: `main-args=1`), więc
+  `context[2]`/`context[3]` nie istnieją. Tabela sygnałów i uchwyt komponentu przychodzą w argumentach
+  **ładowania** pliku (`...` chunku): `(pluginName, componentName, signalTable, componentHandle)` (log: `load-args=4`).
+- W TSTL dostęp do nich daje `$vararg` na poziomie modułu (`const loadArguments: any[] = [...$vararg]`); bundle
+  przekazuje `...` chunku do modułu (`require("ABE_Showfile.plugin", ...)`). `plugin.ts` używa
+  `loadArguments[2]` (tabela) i `loadArguments[3]` (komponent).
+- `Button.Clicked = "<nazwa>"` wymaga `PluginComponent = <componentHandle>` i funkcji w **prawdziwej** tabeli sygnałów
+  (`loadArguments[2]`). Wcześniejszy kod podstawiał `{}`, gdy `context.length < 3` — callbacki trafiały do tabeli,
+  której MA3 nie czyta, więc przyciski nie reagowały (także w `Groups/ConfigUI`).
+- Uruchomienie z linii komend/OSC: te same argumenty ładowania; `Main` dostaje tylko uchwyt wyświetlacza.
+- `CurrentPlugin()` istnieje w API MA3, ale **nie jest używane**.
+- Po restarcie MA3 plugin pochodzi z kopii zapisanej w showfile; nową wersję z `datapools/plugins` ładuje dopiero
+  `ReloadUI All` (lub zapis showfile'a po wdrożeniu).
 
 ## 3. Dostęp do patchu
 
@@ -91,6 +96,51 @@
 - `void wyrażenie` — kompiluje się do niczego (używane w `Definitions.ts:42`). `[FAKT]`
 - Typy MA3 dostarcza `grandma3-types` + `grandma3-tsserver-plugin` (edytor) i `grandma3-tstl-plugin` (build). `[FAKT]` (package.json, tsconfig)
 - `noImplicitSelf: true` — wywołania metod obiektów MA3 zapisywane jawnie (`obj.Get(obj, ...)`). `[FAKT]`
+
+## 7a. Fakty zweryfikowane na konsoli przez most MA3 (2026-10-12, MA3 2.4.2.2 onPC)
+
+Źródło: `tools/ma3-bridge/` (OSC `/cmd` + System Monitor w pliku). Wszystkie `[FAKT]`.
+
+- **Komendy a odpowiedź MA3.** `pcall(Cmd, ...)` nie wykrywa odmowy: komenda odrzucona przez MA3 nadal daje
+  `exec_ok=true`; błąd widać tylko w System Monitor (`Not allowed:...`, `Illegal object:...`,
+  `Cannot Create Object:...`). Dlatego sukces komendy należy oceniać po logu, nie po wyniku `Cmd`.
+- **`ReloadUI All` z Lua jest odrzucane** (`Not allowed:ReloadUI "All"`); działa jako bezpośrednie OSC `/cmd`.
+- **Nieznane słowo na początku komendy** jest traktowane jako obiekt: `Illegal object:Fixture "<słowo>"`.
+- **`Delete Preset 1.N /nc` działa; zakres `Delete Preset A Thru B` zwraca `Cannot Create Object`**, a `/NoConfirmation` nie
+  jest poprawną opcją dla `Delete` (MA3 rozwija `/nc` do tej nazwy w komunikacie błędu).
+- **Nazwy presetów są unikalne w puli**: przy duplikacie MA3 dopisuje `#2` (np. `10%#2`).
+- **Presety są domyślnie `PRESETMODE = Universal` / `STOREDDATA = Universal`**; wartości są trzymane per atrybut,
+  nie per fixtura (rozmiar presetu nie rośnie po dodaniu kolejnych stref).
+- **`Store Preset <pool>.<n> "<nazwa>" /Overwrite|/Merge /NoConfirmation`** — pierwsze `/Overwrite` resetuje preset,
+  kolejne `/Merge` dokładają fixtury (użyte dla globalnych Dimmer 1.x i Color 4.x).
+- **`At Gel "<swatch>"."<żel>"`** (np. `At Gel "MA"."Red"`) jest akceptowane; MA3 przelicza kolor per typ fixture.
+- **Pule presetów** `DataPool().PresetPools`: Dimmer(1), Position(2), Gobo(3), Color(4), Beam(5), Focus(6), Control(7),
+  Shapers(8), Video(9). Pula pusta zgłasza `Count() = 0`; po pierwszym `Store` dostaje pojemność (np. Color: 1000).
+- **Obiekty w puli są indeksowane NUMEREM** (`pool[n]`), nie kolejnością: iteracja od 1 do pierwszego `nil` pomija
+  numery 1000+. `obj:Count()` zwraca pojemność puli, nie liczbę elementów.
+- **Introspekcja obiektu**: `obj.name`, `obj.no`, `obj:GetClass()`, `obj:ToAddr()` (np. `Preset 4.3`),
+  `obj:PropertyCount()`, `obj:PropertyName(i)`, `obj:Dump()` (wynik w System Monitor). `obj.class` zwraca `nil`;
+  `obj:PropertyValue` nie istnieje.
+- **Odczyt programmera działa** (zweryfikowane 2026-10-12, `Debug/ProgrammerRead.ts`):
+  `const [sel] = SelectionFirst(true)` → `GetUIChannelIndex(sel, GetAttributeIndex("<Atrybut>"))` →
+  `GetProgPhaser(ui, false)` → wartość w `phaser[1].absolute` (procent MA3 0..100; `phaser[0]` jest `nil`).
+  `SelectionFirst`/`SelectionNext` zwracają `LuaMultiReturn<[any, number, number, number]>` i **trzeba je
+  destrukturyzować** — zwykłe przypisanie TSTL opakowuje wynik w tablicę, a kolejne wywołania dostają tablicę
+  i zwracają `nil`. `GetUIChannelIndex` zwraca `nil`, gdy zaznaczony obiekt nie ma atrybutu (np. `ColorRGB_R` na
+  głównej fixturze fixtury pikselowej; leży na instancjach).
+- **Zaznaczanie instancji**: `Fixture <n>.<k>` (komórka), `Fixture <n>.<k>.<m>` (liść pod modułem, np. ColorStrikeM
+  `6001.1.1` = `Plate_Pixel_Group_1`). Grupa ALL strefy zawiera tylko obiekty główne; mimo to preset zapisany z
+  `Group ALL` + `At Gel` zawiera kolor dla instancji (Universal) i po przywołaniu działa na instancjach.
+- **Appearance** (`ShowData.Appearances`): wbudowane 1–15 (Macro, Plugin, Group, World, Sequence, Master, Sound,
+  Subfixture, Fixture, View, Menu, User, ScreenConfig, Transparent, MAtricks) — nie nadpisywać. Działają:
+  `Store Appearance <n> /Overwrite`, `Label Appearance <n> "<nazwa>"`, `Set Appearance <n> 'ImageMode' 'Bar'`,
+  `Set Appearance <n> 'ImageR'|'ImageG'|'ImageB'|'ImageAlpha' '<0..255>'`, `Assign Appearance <n> At Preset <p>.<m>`
+  (właściwość `APPEARANCE` presetu = `"<n> '<nazwa>'"`). Operacja `children` mostu nie widzi numerów 101+
+  (iteruje do pierwszego `nil`); do weryfikacji używać `Dump()` presetu.
+- **Wartości 8-bit**: `At 50` na kanale 8-bit daje po odczycie 49.8 (127/255), `At 100` daje 99.6 (255/256);
+  kanały 16-bit dają 50.0 i 100.0.
+- **System Monitor** to `app_terminal.exe` łączący się z `app_gma3` po TCP 127.0.0.1:30021; stdin dostaje `sysmon`.
+  Drugi klient jest akceptowany; przy ponownym połączeniu MA3 odtwarza cały bufor.
 
 ## 8. Hipotezy i rzeczy do sprawdzenia (NIE są faktami)
 

@@ -71,7 +71,7 @@ Błędy naprawia się w TypeScript; `npm run package` kasuje i odtwarza `plugins
 
 ## D15. Kontrakt entry point: `export = [Main]` + wrapper w package.mjs
 Plugin musi zwracać funkcję entry; TSTL + pakowacz uzupełniają varargi (`select(3, ...)`/`select(4, ...)`) i kompatybilność starszych bundli.
-- **Źródło:** `src/ABE_Showfile/plugin.ts:1027`, `scripts/package.mjs:33-62`.
+- **Źródło:** `src/ABE_Showfile/plugin.ts:59`, `scripts/package.mjs:33-62`.
 
 ## D16. Rejestr obiektów w GlobalVars z wersjonowaniem
 `ABE_Registry_*` (wersja "3") przechowuje mapowanie ID → (typ, numer, strefa, fixtureType, grupa, atrybut, indeks, nazwa); `RegisterObject` nadaje stabilne nazwy przez `Label Preset`.
@@ -94,3 +94,28 @@ Prawdziwy trójskrzydłowy fan (nie fan + rotacja siatki); po wyliczeniu Pan MAt
 ## D20. Pozycje BACKLIGHT/SPECIAL są puste
 Makro zapisuje puste presety (19/20/21/22) jako ręczne sloty użytkownika.
 - **Źródło:** `Presets/PositionMacro.ts:203-206` (`StoreEmptyPreset`).
+
+## D21. Dimmer jest globalny i uniwersalny (Preset 1.1–1.11)
+`1.1 OFF`, `1.2 10%` … `1.10 90%`, `1.11 FULL`, na początku puli (jak Position). Każda strefa z dimmerem wnosi swoją
+grupę ALL: pierwsza `/Overwrite`, kolejne `/Merge`. Stary plan strefowy (`zone.start + offset`, `Group MASTER`)
+pozostaje w kodzie jako LEGACY i nie jest używany.
+- **Potwierdzenie użytkownika:** 2026-10-12 (nazwy `OFF/FULL`, presety „w pełni uniwersalne i na początku poola”).
+- **Źródło:** `Presets/Dimmer.ts` (`BuildGlobalDimmerCapturePlan`), `Presets/Numbers.ts` (`PRESET_DIMMER_GLOBAL_*`),
+  tryb `ABE_Debug=35`. Weryfikacja: `docs/TASKS.md` ABE-T07.
+
+## D22. Color jest globalny (Preset 4.1–4.18, żele MA/Lee)
+18 kolorów wyrażonych jako żel (`At Gel "<swatch>"."<żel>"`), scalane `/Merge` do tych samych presetów 4.x ze wszystkich
+stref z kolorem (w tym z instancji pikseli); brak numerów strefowych. Wykonanie synchroniczne przez
+`ExecutePresetCapturePlan` (bez makr strefowych `zone+50` z `origin/main`). Każdy preset dostaje Appearance
+`100 + numer` (101–118) z kolorem odczytanym z programmera (tryb 34; 1–15 to wbudowane wyglądy systemowe).
+- **Potwierdzenie użytkownika:** 2026-10-12 (selektywny port z `origin/main`, etap 1 = presety + plan/execute).
+- **Źródło:** `Presets/Color.ts`, `Presets/Definitions.ts` (`GetColorDefinitions`), `Fixtures/Discovery.ts`
+  (kolor z instancji), tryby `ABE_Debug=32/33`. Weryfikacja: `docs/TASKS.md` ABE-T08.
+
+## D23. Rejestr obiektów w wersji 4 obejmuje Dimmer, Color, Beam i Gobo
+`ABE_REGISTRY_VERSION = "4"` (zmiana wersji zeruje indeks przez `EnsureRegistryVersion`, usuwając wpisy Beam ze starego
+buildu). Rejestracja po buildzie: Dimmer (`GLOBAL/ALL/ALL`), Color, Beam (`RegisterBeamPresetPlan`, dotąd nieużywane),
+Gobo. Focus i Position nie są rejestrowane. Uzupełnia D16.
+- **Potwierdzenie użytkownika:** 2026-10-12.
+- **Źródło:** `Core/Registry.ts`, `Debug/DimmerTests.ts`, `Debug/ColorTests.ts`, `Debug/PresetBuildExecute.ts`.
+  Weryfikacja: `docs/TASKS.md` ABE-T09 (zgodność z pulami 100%).

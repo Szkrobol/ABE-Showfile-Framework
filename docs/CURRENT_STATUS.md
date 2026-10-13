@@ -1,10 +1,34 @@
 # CURRENT_STATUS — stan prac ABE Showfile Framework
 
-> Stan na 2026-10-10, branch `fix/beam-preset-generator` (10 commitów ponad `main`).
+> Aktualizacja 2026-10-13: patrz sekcja 0 poniżej (reszta dokumentu opisuje stan z 2026-10-10 i jest uzupełniana
+> punktowo). Branch roboczy: `review/opencode-full-state`; **większość prac z 2026-10-11..13 jest niezacommitowana**.
 > `[FAKT]` — potwierdzone w kodzie; `[HIPOTEZA]` — niezweryfikowane; `[TEST]` — wymaga sprawdzenia na konsoli MA3.
-> Ostatni commit: `a9d7fc4` "fix: make Iris Beam presets calibration placeholders".
 
-## 1. Co działa (potwierdzone w kodzie)
+## 0. Stan na koniec sesji 2026-10-13 (punkt wznowienia)
+
+**Działa i jest zweryfikowane na MA3 (2.4.2.2 onPC):**
+- **Sekcje** (`src/ABE_Showfile/Sections/`): 11 sekcji, Build All `sections=11 executed=585 failed=0`, ponowny przebieg
+  daje pusty diff (idempotencja), `VERIFY: PASS passed=432 failed=0`. Tryby `ABE_Debug`: 40 Build All, 41 Verify All,
+  42 lista, 43 jedna sekcja (`ABE_Section`).
+- **GUI poziom 1** (`UI/Shell.ts`), domyślne wejście pluginu: Build/Verify everything, lista sekcji (RUN/VERIFY/DETAILS),
+  strona sekcji z parametrami, przejście do UI grup. Potwierdzone przez użytkownika, że przyciski reagują.
+- **Dimmer** globalny `1.1–1.11`, **Color** `4.1–4.18` + Appearance `101–118`, **rejestr v4** (zgodny w 100%).
+- **Most MA3** (`tools/ma3-bridge/`): deploy, System Monitor, testy, snapshot/diff, introspekcja (README tam).
+
+**Do zrobienia (kolejność):**
+1. Porządki: martwe `PRESET_BEAM_*` w `Presets/Numbers.ts` i strefowy Dimmer (LEGACY).
+2. Testy jednostkowe `node:test` (ABE-T05) — Node 24, bez nowych zależności.
+3. `docs/PROJECT_OVERVIEW.md` jest nieaktualny (pipeline, moduły, GUI, numeracja).
+4. Git: podział niezacommitowanych zmian na commity (osobna zgoda).
+5. GUI poziom 2: edycja parametrów sekcji (paleta Color, krok Dimmera, strefy), podgląd planu, status w trakcie przebiegu.
+6. Kolejne silniki jako sekcje: efekty, layouty, makra, busking.
+7. Odłożone: Strobe execute (ABE-T03/T04), fallback koloru CMY/koło/makro.
+
+**Ważne pułapki** (szczegóły: `docs/GRANDMA3_REFERENCE.md` §2 i §7a): po restarcie MA3 plugin pochodzi z kopii w showfile
+(`ReloadUI All` / makro „Reload plugins” albo zapis showfile); `Main` dostaje 1 argument, a tabela sygnałów i uchwyt
+komponentu są w argumentach ładowania (`$vararg`); `ABE_Debug` musi być puste lub `0`, żeby start otwierał GUI.
+
+## 1. Co działa (potwierdzone w kodzie, stan 2026-10-10)
 
 ### Patch / Discovery / Validation — kompletne
 - Odkrywanie patchu ze stref (grouping fixtures 1000..N000), budowa subfixtures, profili
@@ -21,14 +45,14 @@
 ### Presety
 | Generator | Stan | Uwagi |
 |---|---|---|
-| **Dimmer** (`Presets/Dimmer.ts`) | działa, pool 1.x, 0–100% | proste `At <level>` |
+| **Dimmer** (`Presets/Dimmer.ts`) | działa (2026-10-12), globalny, pool 1.x | `1.1 OFF`, `1.2 10%` … `1.10 90%`, `1.11 FULL`; ALL każdej strefy scalane `/Merge` (tryb 35); stary plan strefowy zostaje jako LEGACY |
 | **Position** (`Presets/Position*.ts`) | działa | globalne 1–22; kalibracja 1/2/3/11 ręczna; pochodne liczone z geometrii 3D + kalibracji |
 | **Position macro** (`Presets/PositionMacro.ts`) | działa | makro #1000, temp presety 900–903, user vars `ABE_Pos_*`, MAtricks 3 FAN |
 | **Gobo** (`Presets/Gobo.ts`) | działa (logical) | pool 3.x; wartości z DMX mid%; rotacja = placeholdery |
 | **Beam** (`Presets/Beam.ts`) | działa (rdzeń) | pool 5.x; discovery wg FeatureGroup "BEAM" + Frost; Prism z koła E; patrz sekcja 3 |
 | **Focus/Zoom** (`Presets/Focus.ts`) | działa (Zoom), placeholdery Focus | pool 6.x |
 | **Strobe** (`Presets/Strobe.ts`) | **tylko plan** | brak execute — niedokończona praca odłożona (patrz `REQUIREMENTS.md` R4) |
-| **Color** | **nie istnieje** | brak pliku, brak trybu debug, brak importu |
+| **Color** (`Presets/Color.ts`) | działa, etap 1 (2026-10-12) | 18 gelów MA/Lee → globalne `4.1–4.18` (`At Gel`), 7 stref, tryby 32/33; port z `origin/main`; Appearance/odczyt RGB/UI = etap 2 |
 
 ### Registry — działa
 - `Core/Registry.ts`: wpisy w GlobalVars, stabilne nazwy `Label Preset`, wersjonowanie.
@@ -39,7 +63,11 @@ Pełna mapa z podziałem read-only / zapisujące: `docs/BUILD_AND_TEST.md`.
 
 ## 2. Co jest niedokończone
 
-1. **Color — brak generatora w całości.** Gotowe fundamenty:
+1. **Color — etap 1 zrobiony (2026-10-12), etap 2 niedokończony.** Pierwsza wersja żyje na `origin/main`
+   (podsystem Color, „global merged Color presets”, „Color Appearance Reference”); na tej gałęzi przeniesiono
+   selektywnie presety `4.1–4.18` i tryby 32/33. Brakuje: Appearance 1..18 z odczytem RGB, referencji w Config UI
+   (`ABE_ColorAppearanceReference`, tryb 34), fallbacku CMY → koło → makro. Rejestr: v4, wpisy zgodne z pulą. Stara
+   treść punktu (fundamenty, stan sprzed portu):
    - `ABEPresetCategory = "COLOR"` (`Presets/Types.ts:9`),
    - rola semantyczna `COLOR` / `COLOR_RGB` w `ClassifySemanticRoles()` (`Capabilities.ts:614-615`),
    - flaga `caps.color` w `ApplyAttributeName()` (`Capabilities.ts:463`).
@@ -53,7 +81,7 @@ Pełna mapa z podziałem read-only / zapisujące: `docs/BUILD_AND_TEST.md`.
 4. **Gobo — rotacja to placeholdery** (STOP/SLOW/MID/FAST/SYMMETRICAL) — `valueCommand: ""`.
 5. **Focus — placeholdery puste** (FOCUS_AMBIENT + per gobo/zoom) — nie piszą wartości.
 6. **Pozycje BACKLIGHT / BACKLIGHT 2 / SPECIAL 1 / SPECIAL 2** — makro zapisuje je jako **puste** presety.
-7. **Sprzątanie kodu:** ~600 z 1055 linii `plugin.ts` to funkcje `Test*`/`Debug*` (kandydat do wydzielenia).
+7. **Sprzątanie kodu:** ~~~600 z 1055 linii `plugin.ts` to funkcje `Test*`/`Debug*`~~ — wydzielone do `src/ABE_Showfile/Debug/` (ABE-T01); `plugin.ts` zawiera tylko `Main`, dispatch `ABE_Debug` i `export = [Main]`.
 8. **`grandma3-mcp.js`** — narzędzie deweloperskie z zakodowanymi ścieżkami lokalnymi; niepodłączone do builda.
 
 ## 3. Aktualnie rozwijane: generator Beam
@@ -91,7 +119,8 @@ Wykluczenie `Shutter1` z generatora Beam zostało **potwierdzone przez użytkown
    używa **nazwy strefy**, nie typu fixture. Presety różnych typów w jednej strefie mogą mieć
    powtarzające się nazwy. Częściowo łagodzone przez `GetStablePresetName()` w Registry
    (używa `NormalizeFixtureTypeName`), ale kolizje `Label Preset` są możliwe. `[FAKT]` (kod) / `[TEST]` (konsola).
-3. **Pool presetów 4.x nieużywany** — `[HIPOTEZA]` rezerwacja pod Color/Strobe; brak dowodu w kodzie.
+3. **Pool presetów 4.x używany przez Color** (od 2026-10-12, globalne `4.1–4.18`). Wcześniejsza hipoteza o rezerwacji
+   pod Color/Strobe: Color potwierdzony, Strobe nadal bez decyzji.
 4. **Strobe `TestStrobeCommand` (ABE_Debug=23)** — wykonuje `Attribute ... At ChannelSet` w programistce
    (bez Store), ale to wciąż komendy piszące stan selekcji. Uznany za "bezpieczny" w logach, ale
    nie jest czysto read-only. `[FAKT]` (kod).
