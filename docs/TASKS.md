@@ -112,7 +112,9 @@
 - **Zależności:** brak.
 
 ### ABE-T06 — Weryfikacja integracji MA3 MCP
-- **Status:** WAITING-MA3
+- **Status:** DONE
+- **Uwagi:** 2026-10-15 — zadanie nieaktualne: `grandma3-mcp.js` został zastąpiony przez most w `tools/ma3-bridge/`
+  (MCP Claude Code, zweryfikowany na MA3 2.4.2.2). Plik `grandma3-mcp.js` NIE został usunięty (osobna zgoda).
 - **Cel:** potwierdzić faktyczną komunikację `grandma3-mcp.js` z grandMA3 (obecność i działanie pluginu
   towarzyszącego po stronie MA3, wymiana przez pliki IPC `mcp_command.txt`/`mcp_response.txt`);
   wynik zapisać w `docs/GRANDMA3_REFERENCE.md`. Decyzja o podpięciu MCP do konfiguracji Claude Code
@@ -199,6 +201,17 @@
 - **Cel:** powłoka (stos stron) z „Zbuduj wszystko”, listą sekcji (Uruchom / Weryfikuj / Podgląd planu) i stronami
   parametrów generowanymi z `ParamDef`; domyślne wejście pluginu.
 - **Zależności:** ABE-T10.
+
+### ABE-T13 — Analiza starego showfile'a (`Show_do_inspiracji`) → `docs/OLD_SHOWFILE_ANALYSIS.md`
+- **Status:** IN_PROGRESS
+- **Cel:** pełny obraz tego, co i jak zbudowano w starym showfile'u, jako podstawa do odtworzenia i ulepszenia
+  funkcji w ABE (katalog funkcji, status: odtworzone / częściowo / brak / do poprawy; ranking kandydatów na sekcje).
+- **Zakres (tylko odczyt):** `wiedza referencyjna z programowania ma3/**` (statyczna analiza makr/pluginów) oraz
+  show w MA3 przez most (`ma3_snapshot`, `ma3_inspect`, `ma3_list_plugins`). Bez zapisu do showfile'a.
+- **Kryteria akceptacji:** każdy kontener z `DataPool` ma liczność w analizie; każdy plik makra/pluginu sklasyfikowany;
+  `ma3_diff` przed/po identyczny; nowe wymagania oznaczone `OTWARTE` do zatwierdzenia.
+- **Bramka:** włączony OSC input na porcie 9000 w załadowanym show (zgoda użytkownika na odczyt na żywo).
+- **Zależności:** brak.
 
 ## Backlog (wstrzymane — wymagają decyzji użytkownika, nie są wymaganiami)
 
