@@ -14,16 +14,17 @@
 
     Tryb wykonawczy (parametr -Execute) jest zablokowany do czasu jawnego
     włączenia: wymagana jest zmienna środowiskowa ABE_LOOP_EXECUTE=1.
-    W trybie wykonawczym skrypt uruchamia `opencode run --format json`, wykonuje
+    W trybie wykonawczym skrypt uruchamia `claude -p --output-format json`, wykonuje
     bramki `npm run typecheck` i `npm run build` (z limitem poprawek), sprawdza
     ochronę zmian użytkownika i weryfikuje aktualizację statusu w docs/TASKS.md.
 
     Bezpieczeństwo:
-    - skrypt nigdy nie używa flagi `--auto` w wywołaniu opencode;
+    - skrypt nigdy nie używa `--dangerously-skip-permissions` ani `--permission-mode bypassPermissions`;
+      agent dostaje jawną listę narzędzi (`--allowedTools`) i listę zakazanych (`--disallowedTools`);
     - skrypt nigdy nie uruchamia `npm run package`;
     - zadania z bramką wymagającą decyzji użytkownika, testu MA3 lub package
       NIGDY nie są wykonywane automatycznie - blokują pętlę z raportem;
-    - tryb wykonawczy nie modyfikuje konfiguracji OpenCode ani nie przyznaje uprawnień;
+    - tryb wykonawczy nie modyfikuje konfiguracji Claude Code (.claude/settings*.json) ani nie przyznaje uprawnień;
     - skrypt sam nigdy nie wykonuje commit/stage/reset/checkout - po każdym etapie
       porównuje migawkę Git (HEAD, branch, indeks, hashe plików) i zatrzymuje pętlę
       przy naruszeniu (zmiana HEAD/brancha, stage, chronione ścieżki, zmiana pliku
@@ -40,7 +41,7 @@
     Próbuje włączyć tryb wykonawczy. Działa tylko przy ABE_LOOP_EXECUTE=1.
 
 .PARAMETER SelfTest
-    Uruchamia wewnętrzne kontrole skryptu (parser kolejki, bramki, NDJSON)
+    Uruchamia wewnętrzne kontrole skryptu (parser kolejki, bramki, wynik JSON agenta)
     na danych przykładowych. Bezpieczne: brak uruchamiania prawdziwego agenta
     i brak modyfikacji repozytorium (testy używają atrapy w katalogu
     tymczasowym %TEMP%, usuwanym po teście).
@@ -86,9 +87,13 @@ $ProtectedPaths = @(
     ".gitignore", "plugins/", "copilot-instructions.md",
     "AGENTS.md", "CLAUDE.md", ".claude/", "scripts/abe-loop.ps1"
 )
-# Nadpisywane wyłącznie w SelfTest (atrapy); w trybie wykonawczym zawsze "opencode" / "npm.cmd".
-$Script:OpenCodeExecutable = "opencode"
+# Nadpisywane wyłącznie w SelfTest (atrapy); w trybie wykonawczym zawsze "claude" / "npm.cmd".
+$Script:AgentExecutable = "claude"
 $Script:NpmExecutable = "npm.cmd"
+# Agent działa w `-p` bez pytań o zgodę: narzędzie spoza listy jest odrzucone. Bramki (npm) uruchamia
+# wyłącznie skrypt, więc agent nie dostaje build/package/instalacji ani operacji Git zmieniających stan.
+$Script:AgentAllowedTools = "Read,Edit,Write,Glob,Grep,Bash(npm run typecheck),Bash(git status *),Bash(git diff *),Bash(git log *),Bash(git show *)"
+$Script:AgentDeniedTools = "Bash(git add *),Bash(git commit *),Bash(git push *),Bash(git reset *),Bash(git checkout *),Bash(git switch *),Bash(git restore *),Bash(git stash *),Bash(git clean *),Bash(npm run build*),Bash(npm run package*),Bash(node scripts/package.mjs*),Bash(npm install*),Bash(npm ci*),Bash(npx *),Bash(rm *),Bash(Remove-Item *)"
 
 # =====================================================================
 # Parsowanie kolejki
@@ -243,8 +248,8 @@ function New-TaskPrompt {
         "[ZASADY GLOBALNE]",
         "- Nie nadpisuj zmian użytkownika (.gitignore, plugins/ABE_Showfile/*, copilot-instructions.md, AGENTS.md, CLAUDE.md, .claude/*, scripts/abe-loop.ps1) ani innych plików z niezacommitowanymi zmianami.",
         "- Zmieniaj wyłącznie pliki należące do zakresu zadania.",
-        "- Po zmianach uruchom ``npm run typecheck``, a następnie ``npm run build``; obie komendy muszą przejść bez błędów.",
-        "- Nie uruchamiaj ``npm run package`` i nie wykonuj operacji Git zmieniających stan (stage, commit, reset, checkout).",
+        "- Po zmianach uruchom ``npm run typecheck`` i napraw błędy. Bramkę ``npm run build`` uruchamia skrypt po Twoim zakończeniu.",
+        "- Nie uruchamiaj ``npm run build`` ani ``npm run package`` i nie wykonuj operacji Git zmieniających stan (stage, commit, reset, checkout).",
         "- Po zakończeniu zaktualizuj status zadania w docs/TASKS.md (DONE albo BLOCKED z powodem) i dopisz sekcję 'Wynik' (pliki, kontrole, ryzyka)."
     )
     return ($lines -join "`r`n")
@@ -255,7 +260,7 @@ function New-ControlPlan {
     $lines = @(
         "1. npm run typecheck    — bramka 1 (po zmianach)",
         "2. npm run build        — bramka 2 (po typecheck)",
-        "3. Poprawki             — maks. $MaxFixAttempts ponowne próby na bramkę (opencode run --session <sessionID>, z outputem błędu w prompcie)",
+        "3. Poprawki             — maks. $MaxFixAttempts ponowne próby na bramkę (claude -p --resume <session_id>, z outputem błędu w prompcie)",
         "4. Kontrola ochronna    — migawka Git przed/po (po agencie i po każdej bramce): HEAD/branch, indeks, hashe plików, chronione ścieżki, pliki z zmianami użytkownika",
         "5. Weryfikacja statusu  — docs/TASKS.md: status DONE (BLOCKED zatrzymuje pętlę, kod wyjścia 2) + sekcja 'Wynik'",
         "Limity: max zadań na uruchomienie: $MaxTasks | timeout zadania: $TaskTimeoutSeconds s | max poprawek: $MaxFixAttempts"
@@ -264,71 +269,54 @@ function New-ControlPlan {
 }
 
 # =====================================================================
-# Odczyt wyniku opencode (NDJSON, defensywny)
+# Odczyt wyniku agenta (claude -p --output-format json, defensywny)
 # =====================================================================
 
-function ConvertFrom-OpenCodeJsonLines {
+function ConvertFrom-ClaudeJsonResult {
+    # `claude -p --output-format json` zwraca jeden obiekt wyniku (type = "result").
+    # Linie nie-JSON (np. ostrzeżenia na stdout) są tolerowane i zbierane osobno.
     param([string[]]$Lines)
-    $events = @()
     $nonJson = @()
-    $sessionId = ""
-    $lastText = ""
-    $finishReason = ""
-    $hasError = $false
+    $result = $null
     foreach ($line in $Lines) {
         $s = [string]$line
         if ([string]::IsNullOrWhiteSpace($s)) { continue }
         if ($s.Trim().StartsWith("{")) {
             try {
                 $e = $s | ConvertFrom-Json -ErrorAction Stop
-                $events += $e
-                if (-not $sessionId -and $e.PSObject.Properties['sessionID']) {
-                    $sessionId = [string]$e.sessionID
-                }
-                if ($e.type -eq "text") {
-                    if ($e.PSObject.Properties['text']) {
-                        $lastText = [string]$e.text
-                    }
-                    elseif ($e.PSObject.Properties['part'] -and $e.part.PSObject.Properties['text']) {
-                        $lastText = [string]$e.part.text
-                    }
-                }
-                if ($e.type -eq "error") { $hasError = $true }
-                if ($e.type -eq "step_finish") {
-                    if ($e.PSObject.Properties['reason']) {
-                        $finishReason = [string]$e.reason
-                    }
-                    elseif ($e.PSObject.Properties['part'] -and $e.part.PSObject.Properties['reason']) {
-                        $finishReason = [string]$e.part.reason
-                    }
-                }
+                if ($e.PSObject.Properties['type']) { $result = $e; continue }
             }
-            catch {
-                $nonJson += $s
-            }
+            catch { }
         }
-        else {
-            $nonJson += $s
-        }
+        $nonJson += $s
+    }
+    $sessionId = ""
+    $lastText = ""
+    $subtype = ""
+    $isError = $false
+    if ($null -ne $result) {
+        if ($result.PSObject.Properties['session_id']) { $sessionId = [string]$result.session_id }
+        if ($result.PSObject.Properties['result']) { $lastText = [string]$result.result }
+        if ($result.PSObject.Properties['subtype']) { $subtype = [string]$result.subtype }
+        if ($result.PSObject.Properties['is_error']) { $isError = [bool]$result.is_error }
     }
     return [pscustomobject]@{
-        Events       = $events
-        NonJson      = $nonJson
-        SessionId    = $sessionId
-        LastText     = $lastText
-        FinishReason = $finishReason
-        HasError     = $hasError
+        SessionId = $sessionId
+        LastText  = $lastText
+        Subtype   = $subtype
+        IsError   = $isError
+        NonJson   = $nonJson
     }
 }
 
-function Test-OpenCodeResultOk {
-    # Kod wyjścia 0 nie wystarcza: sesja musi się zakończyć zdarzeniem step_finish
-    # (niepusty powód, inny niż error/timeout) i nie może zawierać zdarzenia error.
-    param([int]$ExitCode, [string]$FinishReason, [bool]$HasError = $false)
+function Test-AgentResultOk {
+    # Kod wyjścia 0 nie wystarcza: wynik musi mieć subtype "success", bez is_error,
+    # i musi zawierać session_id (potrzebny do poprawek przez --resume).
+    param([int]$ExitCode, [string]$Subtype, [bool]$IsError = $false, [string]$SessionId = "")
     if ($ExitCode -ne 0) { return $false }
-    if ($HasError) { return $false }
-    if ([string]::IsNullOrWhiteSpace($FinishReason)) { return $false }
-    if ($FinishReason -eq "error" -or $FinishReason -eq "timeout") { return $false }
+    if ($IsError) { return $false }
+    if ($Subtype -ne "success") { return $false }
+    if ([string]::IsNullOrWhiteSpace($SessionId)) { return $false }
     return $true
 }
 
@@ -353,10 +341,11 @@ function Stop-NewChildProcessTrees {
 # Tryb wykonawczy (ZABLOKOWANY domyślnie)
 # =====================================================================
 
-function Invoke-OpenCodeTask {
+function Invoke-AgentTask {
     # Start-Job w Windows PowerShell 5.1 startuje w katalogu Documents, a nie w
     # katalogu wywołującego - dlatego job sam ustawia i weryfikuje katalog roboczy.
-    # Gdy $SessionId jest podany, agent kontynuuje tę sesję (opencode run --session).
+    # Gdy $SessionId jest podany, agent kontynuuje tę sesję (claude -p --resume <id>).
+    # Prompt idzie na końcu po `--`, bo --allowedTools/--disallowedTools przyjmują wiele wartości.
     param(
         [string]$Prompt,
         [int]$TimeoutSeconds,
@@ -366,7 +355,7 @@ function Invoke-OpenCodeTask {
     if (-not $WorkingDirectory) { $WorkingDirectory = $Script:RepoRoot }
     $knownPids = Get-DirectChildPids
     $job = Start-Job -ScriptBlock {
-        param($p, $dir, $sid, $exe)
+        param($p, $dir, $sid, $exe, $allowed, $denied)
         try {
             Set-Location -LiteralPath $dir -ErrorAction Stop
             $actual = (Get-Location).ProviderPath
@@ -385,13 +374,13 @@ function Invoke-OpenCodeTask {
         if ($resolved -and ([string]$resolved.Source) -match '\.(cmd|bat)$') {
             $p = ([string]$p -replace "\r?\n", " ") -replace '"', "'"
         }
-        $cliArgs = @("run", "--format", "json")
-        if ($sid) { $cliArgs += @("--session", $sid) }
-        $cliArgs += $p
+        $cliArgs = @("-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--allowedTools", $allowed, "--disallowedTools", $denied)
+        if ($sid) { $cliArgs += @("--resume", $sid) }
+        $cliArgs += @("--", $p)
         $out = & $exe @cliArgs 2>&1
         [pscustomobject]@{ Out = $out; Code = $LASTEXITCODE; Cwd = $actual }
-    } -ArgumentList $Prompt, $WorkingDirectory, $SessionId, $Script:OpenCodeExecutable
-    $failure = { param($reason) [pscustomobject]@{ ExitCode = -1; SessionId = ""; LastText = ""; FinishReason = $reason; HasError = $true; NonJson = @(); Cwd = "" } }
+    } -ArgumentList $Prompt, $WorkingDirectory, $SessionId, $Script:AgentExecutable, $Script:AgentAllowedTools, $Script:AgentDeniedTools
+    $failure = { param($reason) [pscustomobject]@{ ExitCode = -1; SessionId = ""; LastText = ""; Subtype = $reason; IsError = $true; NonJson = @(); Cwd = "" } }
     try {
         if (-not (Wait-Job -Job $job -Timeout $TimeoutSeconds)) {
             Stop-NewChildProcessTrees -KnownPids $knownPids
@@ -402,18 +391,18 @@ function Invoke-OpenCodeTask {
             return (& $failure "job-failed")
         }
         $result = @(Receive-Job -Job $job -ErrorAction SilentlyContinue) | Where-Object { $_ -ne $null } | Select-Object -Last 1
-        if ($result -eq $null -or -not $result.PSObject.Properties['Code']) {
+        if ($null -eq $result -or -not $result.PSObject.Properties['Code']) {
             return (& $failure "no-output")
         }
-        $parsed = ConvertFrom-OpenCodeJsonLines -Lines $result.Out
+        $parsed = ConvertFrom-ClaudeJsonResult -Lines $result.Out
         return [pscustomobject]@{
-            ExitCode     = [int]$result.Code
-            SessionId    = $parsed.SessionId
-            LastText     = $parsed.LastText
-            FinishReason = $parsed.FinishReason
-            HasError     = $parsed.HasError
-            NonJson      = $parsed.NonJson
-            Cwd          = [string]$result.Cwd
+            ExitCode  = [int]$result.Code
+            SessionId = $parsed.SessionId
+            LastText  = $parsed.LastText
+            Subtype   = $parsed.Subtype
+            IsError   = $parsed.IsError
+            NonJson   = $parsed.NonJson
+            Cwd       = [string]$result.Cwd
         }
     }
     finally {
@@ -516,11 +505,11 @@ function Invoke-NpmGateStage {
         param($out)
         $continues = [bool]$State.SessionId
         $prompt = New-FixPrompt -GateName $GateName -Output $out -Task $Task -ContinuesSession $continues
-        $fr = Invoke-OpenCodeTask -Prompt $prompt -TimeoutSeconds ([math]::Min(600, $TaskTimeoutSeconds)) -SessionId $State.SessionId
+        $fr = Invoke-AgentTask -Prompt $prompt -TimeoutSeconds ([math]::Min(600, $TaskTimeoutSeconds)) -SessionId $State.SessionId
         if ($fr.SessionId) { $State.SessionId = $fr.SessionId }
-        $ok = Test-OpenCodeResultOk -ExitCode $fr.ExitCode -FinishReason $fr.FinishReason -HasError $fr.HasError
+        $ok = Test-AgentResultOk -ExitCode $fr.ExitCode -Subtype $fr.Subtype -IsError $fr.IsError -SessionId $fr.SessionId
         if (-not $ok) {
-            Write-Host "[NIEPOWODZENIE] poprawka $GateName (exit=$($fr.ExitCode) reason=$($fr.FinishReason))" -ForegroundColor Red
+            Write-Host "[NIEPOWODZENIE] poprawka $GateName (exit=$($fr.ExitCode) subtype=$($fr.Subtype))" -ForegroundColor Red
         }
         return $ok
     }
@@ -711,24 +700,24 @@ function Invoke-ExecutionMode {
             $before = Get-GitSnapshot
 
             $prompt = New-TaskPrompt -Task $task
-            $r = Invoke-OpenCodeTask -Prompt $prompt -TimeoutSeconds $TaskTimeoutSeconds
+            $r = Invoke-AgentTask -Prompt $prompt -TimeoutSeconds $TaskTimeoutSeconds
 
-            if (-not (Test-OpenCodeResultOk -ExitCode $r.ExitCode -FinishReason $r.FinishReason -HasError $r.HasError)) {
-                Write-Host "[NIEPOWODZENIE] opencode: exit=$($r.ExitCode) reason=$($r.FinishReason) error=$($r.HasError)" -ForegroundColor Red
+            if (-not (Test-AgentResultOk -ExitCode $r.ExitCode -Subtype $r.Subtype -IsError $r.IsError -SessionId $r.SessionId)) {
+                Write-Host "[NIEPOWODZENIE] claude: exit=$($r.ExitCode) subtype=$($r.Subtype) is_error=$($r.IsError)" -ForegroundColor Red
                 Write-Host ($r.NonJson -join "`n")
-                $stopReason = "agent: exit=$($r.ExitCode) reason=$($r.FinishReason)"
+                $stopReason = "agent: exit=$($r.ExitCode) subtype=$($r.Subtype)"
                 # Agent mógł zdążyć coś zmienić - pokaż naruszenia, jeśli są.
                 Test-ProtectionAndReport -Before $before -QueueRelPath $queueRel -Stage "po-nieudanym-agencie" | Out-Null
                 break
             }
-            Write-Host "[AGENT] koniec sesji $($r.SessionId) reason=$($r.FinishReason)"
+            Write-Host "[AGENT] koniec sesji $($r.SessionId) subtype=$($r.Subtype)"
 
             if (Test-ProtectionAndReport -Before $before -QueueRelPath $queueRel -Stage "po-agencie") {
                 $stopReason = "naruszenie ochrony po agencie"
                 break
             }
 
-            # Id sesji agenta jest przekazywane do poprawek (opencode run --session).
+            # Id sesji agenta jest przekazywane do poprawek (claude -p --resume).
             $state = @{ SessionId = [string]$r.SessionId }
 
             $tc = Invoke-NpmGateStage -GateName "typecheck" -Task $task -State $state
@@ -887,7 +876,7 @@ function Assert-True {
 }
 
 function New-SelfTestScenario {
-    # Izolowane repo Git w katalogu tymczasowym + atrapy opencode/npm (pliki .cmd).
+    # Izolowane repo Git w katalogu tymczasowym + atrapy claude/npm (pliki .cmd).
     # Nic poza $Dir nie jest dotykane; prawdziwy agent ani npm nie są uruchamiane.
     # $MainAction/$FixAction: linie .cmd wykonywane przez atrapę agenta (cwd = repo)
     # przy pierwszym wywołaniu / przy kolejnych (poprawki).
@@ -920,8 +909,7 @@ function New-SelfTestScenario {
 
     $agent = @(
         '@echo off',
-        'echo %1 %2 %3>> "%~dp0calls.log"',
-        'if "%~4"=="--session" echo SESSION=%5>> "%~dp0calls.log"',
+        'echo %*>> "%~dp0calls.log"',
         'if exist "%~dp0first.done" goto fix',
         'echo x> "%~dp0first.done"',
         'if exist "%~dp0action-main.cmd" call "%~dp0action-main.cmd"',
@@ -929,8 +917,7 @@ function New-SelfTestScenario {
         ':fix',
         'if exist "%~dp0action-fix.cmd" call "%~dp0action-fix.cmd"',
         ':out',
-        'echo {"type":"text","sessionID":"ses_main","part":{"type":"text","text":"ok"}}',
-        'echo {"type":"step_finish","sessionID":"ses_main","part":{"type":"step-finish","reason":"stop"}}',
+        'echo {"type":"result","subtype":"success","is_error":false,"session_id":"ses_main","result":"ok"}',
         'exit /b 0'
     )
     $npm = @(
@@ -942,30 +929,30 @@ function New-SelfTestScenario {
         'echo TS_FAKE_ERROR 1>&2',
         'exit /b 1'
     )
-    [IO.File]::WriteAllLines((Join-Path $Dir "fake-opencode.cmd"), $agent, $enc)
+    [IO.File]::WriteAllLines((Join-Path $Dir "fake-claude.cmd"), $agent, $enc)
     [IO.File]::WriteAllLines((Join-Path $Dir "fake-npm.cmd"), $npm, $enc)
     $mainLines = @('@echo off') + $MainAction
     $fixLines = @('@echo off') + $FixAction
     [IO.File]::WriteAllLines((Join-Path $Dir "action-main.cmd"), $mainLines, $enc)
     [IO.File]::WriteAllLines((Join-Path $Dir "action-fix.cmd"), $fixLines, $enc)
     if ($TypecheckFails) { [IO.File]::WriteAllText((Join-Path $Dir "tc-fail.flag"), "x", $enc) }
-    return [pscustomobject]@{ Dir = $Dir; Repo = $repo; Queue = (Join-Path $repo "docs\TASKS.md"); OpenCode = (Join-Path $Dir "fake-opencode.cmd"); Npm = (Join-Path $Dir "fake-npm.cmd") }
+    return [pscustomobject]@{ Dir = $Dir; Repo = $repo; Queue = (Join-Path $repo "docs\TASKS.md"); Agent = (Join-Path $Dir "fake-claude.cmd"); Npm = (Join-Path $Dir "fake-npm.cmd") }
 }
 
 function Invoke-ScenarioExecution {
     # Uruchamia prawdziwą funkcję Invoke-ExecutionMode, ale WYŁĄCZNIE na repo tymczasowym
     # i z atrapami. Przed uruchomieniem sprawdza, że żaden cel nie wskazuje na prawdziwe repo.
     param($Scenario, [int]$FixAttempts = 2, [string]$SafeRoot)
-    foreach ($p in @($Scenario.Repo, $Scenario.Queue, $Scenario.OpenCode, $Scenario.Npm)) {
+    foreach ($p in @($Scenario.Repo, $Scenario.Queue, $Scenario.Agent, $Scenario.Npm)) {
         if (-not $p.StartsWith($SafeRoot, [StringComparison]::OrdinalIgnoreCase)) {
             throw "SelfTest: cel '$p' poza katalogiem tymczasowym - przerwano"
         }
     }
-    $saved = @{ Repo = $Script:RepoRoot; Queue = $Script:QueuePath; Exe = $Script:OpenCodeExecutable; Npm = $Script:NpmExecutable; Fix = $Script:MaxFixAttempts; Tasks = $Script:MaxTasks }
+    $saved = @{ Repo = $Script:RepoRoot; Queue = $Script:QueuePath; Exe = $Script:AgentExecutable; Npm = $Script:NpmExecutable; Fix = $Script:MaxFixAttempts; Tasks = $Script:MaxTasks }
     try {
         $Script:RepoRoot = $Scenario.Repo
         $Script:QueuePath = $Scenario.Queue
-        $Script:OpenCodeExecutable = $Scenario.OpenCode
+        $Script:AgentExecutable = $Scenario.Agent
         $Script:NpmExecutable = $Scenario.Npm
         $Script:MaxFixAttempts = $FixAttempts
         $Script:MaxTasks = 1
@@ -974,7 +961,7 @@ function Invoke-ScenarioExecution {
     finally {
         $Script:RepoRoot = $saved.Repo
         $Script:QueuePath = $saved.Queue
-        $Script:OpenCodeExecutable = $saved.Exe
+        $Script:AgentExecutable = $saved.Exe
         $Script:NpmExecutable = $saved.Npm
         $Script:MaxFixAttempts = $saved.Fix
         $Script:MaxTasks = $saved.Tasks
@@ -1047,22 +1034,20 @@ function Invoke-SelfTest {
     $reasonsBad = Get-TaskBlockingReasons -Task $badStatus -AllTasks $parsed
     $allOk = $allOk -and (Assert-True ($reasonsBad.Count -ge 1 -and ($reasonsBad -match "nierozpoznany")) "nieznany status blokuje" ($reasonsBad -join ";"))
 
-    Write-Host "4) Odczyt NDJSON opencode (defensywny)"
-    $ndjson = @(
-        '{"type":"step_start","timestamp":1,"sessionID":"ses_test","part":{"type":"step-start"}}',
-        '{"type":"text","timestamp":2,"sessionID":"ses_test","part":{"type":"text","text":"JSON-OK"}}',
-        '{"type":"step_finish","timestamp":3,"sessionID":"ses_test","part":{"type":"step-finish","reason":"stop"}}',
+    Write-Host "4) Odczyt wyniku JSON claude -p (defensywny)"
+    $jsonOut = @(
+        '{"type":"result","subtype":"success","is_error":false,"session_id":"ses_test","result":"JSON-OK"}',
         "wiersz nie-JSON (log do stderr)"
     )
-    $pr = ConvertFrom-OpenCodeJsonLines -Lines $ndjson
-    $allOk = $allOk -and (Assert-True ($pr.SessionId -eq "ses_test") "NDJSON: sessionID" $pr.SessionId)
-    $allOk = $allOk -and (Assert-True ($pr.FinishReason -eq "stop") "NDJSON: reason" $pr.FinishReason)
-    $allOk = $allOk -and (Assert-True ($pr.LastText -eq "JSON-OK") "NDJSON: ostatni tekst" $pr.LastText)
-    $allOk = $allOk -and (Assert-True ($pr.NonJson.Count -eq 1) "NDJSON: tolerancja wierszy nie-JSON" ($pr.NonJson.Count.ToString()))
+    $pr = ConvertFrom-ClaudeJsonResult -Lines $jsonOut
+    $allOk = $allOk -and (Assert-True ($pr.SessionId -eq "ses_test") "JSON: session_id" $pr.SessionId)
+    $allOk = $allOk -and (Assert-True ($pr.Subtype -eq "success" -and -not $pr.IsError) "JSON: subtype/is_error" ($pr.Subtype + " " + $pr.IsError))
+    $allOk = $allOk -and (Assert-True ($pr.LastText -eq "JSON-OK") "JSON: wynik tekstowy" $pr.LastText)
+    $allOk = $allOk -and (Assert-True ($pr.NonJson.Count -eq 1) "JSON: tolerancja wierszy nie-JSON" ($pr.NonJson.Count.ToString()))
 
-    $minimal = @('{"type":"step_finish","reason":"error"}')
-    $pr2 = ConvertFrom-OpenCodeJsonLines -Lines $minimal
-    $allOk = $allOk -and (Assert-True ($pr2.SessionId -eq "" -and $pr2.FinishReason -eq "error") "NDJSON: brak sessionID nie psuje parsowania" ("session=" + $pr2.SessionId + " reason=" + $pr2.FinishReason))
+    $minimal = @('{"type":"result","subtype":"error_max_turns","is_error":true}')
+    $pr2 = ConvertFrom-ClaudeJsonResult -Lines $minimal
+    $allOk = $allOk -and (Assert-True ($pr2.SessionId -eq "" -and $pr2.Subtype -eq "error_max_turns" -and $pr2.IsError) "JSON: brak session_id nie psuje parsowania" ("session=" + $pr2.SessionId + " subtype=" + $pr2.Subtype))
 
     Write-Host "5) Nieprawidłowy format kolejki"
     $badRaw = "Tylko tekst bez nagłówków zadania."
@@ -1074,31 +1059,34 @@ function Invoke-SelfTest {
     # bo skrót logiczny pomijałby (i ukrywał) kolejne kontrole po pierwszej porażce.
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("abe-loop-selftest-" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $tmp | Out-Null
-    $savedExe = $Script:OpenCodeExecutable
+    $savedExe = $Script:AgentExecutable
     try {
         Write-Host ("6) L1: job widzi katalog repozytorium (PowerShell " + $PSVersionTable.PSVersion + ")")
-        $fake = Join-Path $tmp "fake-opencode.cmd"
+        $fake = Join-Path $tmp "fake-claude.cmd"
+        $fakeArgs = Join-Path $tmp "fake-args.txt"
         $fakeBody = @(
             '@echo off',
-            'echo {"type":"text","sessionID":"ses_fake","part":{"type":"text","text":"ARGS=%*"}}',
-            'echo {"type":"step_finish","sessionID":"ses_fake","part":{"type":"step-finish","reason":"stop"}}',
+            'echo %*> "%~dp0fake-args.txt"',
+            'echo {"type":"result","subtype":"success","is_error":false,"session_id":"ses_fake","result":"OK"}',
             'exit /b 0'
         )
         [IO.File]::WriteAllLines($fake, $fakeBody, (New-Object Text.UTF8Encoding $false))
-        $Script:OpenCodeExecutable = $fake
-        $jr = Invoke-OpenCodeTask -Prompt "PROMPT_OK" -TimeoutSeconds 60
+        $Script:AgentExecutable = $fake
+        $jr = Invoke-AgentTask -Prompt "PROMPT_OK" -TimeoutSeconds 60
         $expectedRoot = (Resolve-Path -LiteralPath $Script:RepoRoot).ProviderPath
         $ok = Assert-True ($jr.Cwd -eq $expectedRoot) "job: katalog roboczy = repozytorium" ("cwd='" + $jr.Cwd + "' oczekiwano='" + $expectedRoot + "'")
         $allOk = $allOk -and $ok
-        $ok = Assert-True ($jr.ExitCode -eq 0 -and $jr.SessionId -eq "ses_fake") "job: atrapa agenta uruchomiona (exit 0, sessionID)" ("exit=" + $jr.ExitCode + " session=" + $jr.SessionId)
+        $ok = Assert-True ($jr.ExitCode -eq 0 -and $jr.SessionId -eq "ses_fake" -and $jr.Subtype -eq "success") "job: atrapa agenta uruchomiona (exit 0, session_id, subtype)" ("exit=" + $jr.ExitCode + " session=" + $jr.SessionId + " subtype=" + $jr.Subtype)
         $allOk = $allOk -and $ok
-        $ok = Assert-True ($jr.LastText -match "PROMPT_OK" -and $jr.LastText -notmatch "--session") "job: bez sesji brak --session" $jr.LastText
+        $argsNow = if (Test-Path -LiteralPath $fakeArgs) { [IO.File]::ReadAllText($fakeArgs) } else { "" }
+        $ok = Assert-True ($argsNow -match "-p" -and $argsNow -match "--output-format json" -and $argsNow -match "PROMPT_OK" -and $argsNow -notmatch "--resume") "job: bez sesji brak --resume, jest -p i --output-format json" $argsNow
         $allOk = $allOk -and $ok
-        $jr2 = Invoke-OpenCodeTask -Prompt "PROMPT_OK" -TimeoutSeconds 60 -SessionId "ses_prev"
-        $ok = Assert-True ($jr2.LastText -match "--session ses_prev") "job: z sesją przekazuje --session <id>" $jr2.LastText
+        $null = Invoke-AgentTask -Prompt "PROMPT_OK" -TimeoutSeconds 60 -SessionId "ses_prev"
+        $argsNow2 = if (Test-Path -LiteralPath $fakeArgs) { [IO.File]::ReadAllText($fakeArgs) } else { "" }
+        $ok = Assert-True ($argsNow2 -match "--resume ses_prev") "job: z sesją przekazuje --resume <id>" $argsNow2
         $allOk = $allOk -and $ok
         $badDir = Join-Path $tmp "nie-istnieje"
-        $jr3 = Invoke-OpenCodeTask -Prompt "x" -TimeoutSeconds 60 -WorkingDirectory $badDir
+        $jr3 = Invoke-AgentTask -Prompt "x" -TimeoutSeconds 60 -WorkingDirectory $badDir
         $ok = Assert-True ($jr3.ExitCode -ne 0 -and $jr3.Cwd -eq "") "job: nieistniejący katalog -> błąd, agent nie startuje" ("exit=" + $jr3.ExitCode)
         $allOk = $allOk -and $ok
 
@@ -1173,44 +1161,44 @@ function Invoke-SelfTest {
 
         Write-Host "9) L9: ocena wyniku agenta (kod wyjścia 0 nie wystarcza)"
         $cases = @(
-            @{ N = "exit0 + stop = OK"; Code = 0; Reason = "stop"; Err = $false; Expect = $true },
-            @{ N = "exit0 bez step_finish = porażka"; Code = 0; Reason = ""; Err = $false; Expect = $false },
-            @{ N = "exit!=0 = porażka"; Code = 1; Reason = "stop"; Err = $false; Expect = $false },
-            @{ N = "zdarzenie error = porażka"; Code = 0; Reason = "stop"; Err = $true; Expect = $false },
-            @{ N = "reason=error = porażka"; Code = 0; Reason = "error"; Err = $false; Expect = $false },
-            @{ N = "reason=timeout = porażka"; Code = 0; Reason = "timeout"; Err = $false; Expect = $false }
+            @{ N = "exit0 + success + session_id = OK"; Code = 0; Sub = "success"; Err = $false; Sid = "s1"; Expect = $true },
+            @{ N = "exit0 bez session_id = porażka"; Code = 0; Sub = "success"; Err = $false; Sid = ""; Expect = $false },
+            @{ N = "exit!=0 = porażka"; Code = 1; Sub = "success"; Err = $false; Sid = "s1"; Expect = $false },
+            @{ N = "is_error=true = porażka"; Code = 0; Sub = "success"; Err = $true; Sid = "s1"; Expect = $false },
+            @{ N = "subtype=error_max_turns = porażka"; Code = 0; Sub = "error_max_turns"; Err = $false; Sid = "s1"; Expect = $false },
+            @{ N = "brak subtype = porażka"; Code = 0; Sub = ""; Err = $false; Sid = "s1"; Expect = $false }
         )
         foreach ($c in $cases) {
-            $got = Test-OpenCodeResultOk -ExitCode $c.Code -FinishReason $c.Reason -HasError $c.Err
+            $got = Test-AgentResultOk -ExitCode $c.Code -Subtype $c.Sub -IsError $c.Err -SessionId $c.Sid
             $ok = Assert-True ($got -eq $c.Expect) ("wynik agenta: " + $c.N) ("got=" + $got)
             $allOk = $allOk -and $ok
         }
-        $pe = ConvertFrom-OpenCodeJsonLines -Lines @('{"type":"error","error":{"name":"X"}}', '{"type":"step_finish","reason":"stop"}')
-        $ok = Assert-True ($pe.HasError -eq $true) "NDJSON: zdarzenie type=error wykryte" ""
+        $pe = ConvertFrom-ClaudeJsonResult -Lines @('{"type":"result","subtype":"success","is_error":true,"session_id":"s","result":"x"}')
+        $ok = Assert-True ($pe.IsError -eq $true) "JSON: is_error=true wykryte" ""
         $allOk = $allOk -and $ok
 
         Write-Host "10) L9: timeout agenta zabija drzewo procesów (brak sieroty zmieniającej repo)"
         $slow = Join-Path $tmp "slow-agent.cmd"
         $lateFlag = Join-Path $tmp "late.flag"
         [IO.File]::WriteAllLines($slow, @('@echo off', 'ping -n 9 127.0.0.1 >nul', 'echo late> "%~dp0late.flag"', 'exit /b 0'), (New-Object Text.UTF8Encoding $false))
-        $Script:OpenCodeExecutable = $slow
+        $Script:AgentExecutable = $slow
         $sw = [Diagnostics.Stopwatch]::StartNew()
-        $to = Invoke-OpenCodeTask -Prompt "x" -TimeoutSeconds 4
+        $to = Invoke-AgentTask -Prompt "x" -TimeoutSeconds 4
         $sw.Stop()
-        $ok = Assert-True ($to.ExitCode -ne 0 -and $to.FinishReason -eq "timeout" -and -not (Test-OpenCodeResultOk -ExitCode $to.ExitCode -FinishReason $to.FinishReason -HasError $to.HasError)) "timeout: wynik = porażka (reason=timeout)" ("exit=" + $to.ExitCode + " reason=" + $to.FinishReason)
+        $ok = Assert-True ($to.ExitCode -ne 0 -and $to.Subtype -eq "timeout" -and -not (Test-AgentResultOk -ExitCode $to.ExitCode -Subtype $to.Subtype -IsError $to.IsError -SessionId $to.SessionId)) "timeout: wynik = porażka (subtype=timeout)" ("exit=" + $to.ExitCode + " subtype=" + $to.Subtype)
         $allOk = $allOk -and $ok
         Start-Sleep -Seconds 8
         $ok = Assert-True (-not (Test-Path -LiteralPath $lateFlag)) "timeout: proces agenta nie dokończył pracy po zabiciu" ""
         $allOk = $allOk -and $ok
-        $Script:OpenCodeExecutable = $savedExe
+        $Script:AgentExecutable = $savedExe
 
         Write-Host "11) L9: wieloliniowy prompt dociera do agenta w całości (shim .cmd)"
         $echoCmd = Join-Path $tmp "echo-agent.cmd"
         $argsFile = Join-Path $tmp "args.txt"
-        [IO.File]::WriteAllLines($echoCmd, @('@echo off', 'echo %*> "%~dp0args.txt"', 'echo {"type":"step_finish","sessionID":"s","part":{"type":"step-finish","reason":"stop"}}', 'exit /b 0'), (New-Object Text.UTF8Encoding $false))
-        $Script:OpenCodeExecutable = $echoCmd
-        $mr = Invoke-OpenCodeTask -Prompt ("LINIA_PIERWSZA`r`nLINIA_DRUGA_MARK") -TimeoutSeconds 60
-        $Script:OpenCodeExecutable = $savedExe
+        [IO.File]::WriteAllLines($echoCmd, @('@echo off', 'echo %*> "%~dp0args.txt"', 'echo {"type":"result","subtype":"success","is_error":false,"session_id":"s","result":"ok"}', 'exit /b 0'), (New-Object Text.UTF8Encoding $false))
+        $Script:AgentExecutable = $echoCmd
+        $mr = Invoke-AgentTask -Prompt ("LINIA_PIERWSZA`r`nLINIA_DRUGA_MARK") -TimeoutSeconds 60
+        $Script:AgentExecutable = $savedExe
         $received = if (Test-Path -LiteralPath $argsFile) { [IO.File]::ReadAllText($argsFile) } else { "" }
         $ok = Assert-True ($received -match "LINIA_PIERWSZA" -and $received -match "LINIA_DRUGA_MARK") "prompt: druga linia nie jest obcinana przez shim .cmd" ("odebrano: [" + $received.Trim() + "] exit=" + $mr.ExitCode)
         $allOk = $allOk -and $ok
@@ -1292,7 +1280,7 @@ function Invoke-SelfTest {
         $npm1 = if (Test-Path (Join-Path $s1.Dir "npm.log")) { Get-Content (Join-Path $s1.Dir "npm.log") } else { @() }
         $ok = Assert-True ($r1 -ne $null -and -not $r1.Stopped -and $r1.Executed -eq 1) "przebieg OK: typecheck pada, poprawka, wynik: 1 zadanie, bez zatrzymania" ("stopped=" + $r1.Stopped + " reason=" + $r1.Reason + " executed=" + $r1.Executed)
         $allOk = $allOk -and $ok
-        $ok = Assert-True (($calls1 -match "SESSION=ses_main").Count -ge 1) "przebieg: poprawka kontynuuje sesję agenta (--session ses_main)" ($calls1 -join " | ")
+        $ok = Assert-True (($calls1 -match "--resume ses_main").Count -ge 1) "przebieg: poprawka kontynuuje sesję agenta (--resume ses_main)" ($calls1 -join " | ")
         $allOk = $allOk -and $ok
         $ok = Assert-True (($npm1 -match "run typecheck").Count -eq 2 -and ($npm1 -match "run build").Count -eq 1) "przebieg: typecheck x2 (porażka+poprawka), build x1" ($npm1 -join " | ")
         $allOk = $allOk -and $ok
@@ -1336,7 +1324,7 @@ function Invoke-SelfTest {
         $allOk = $false
     }
     finally {
-        $Script:OpenCodeExecutable = $savedExe
+        $Script:AgentExecutable = $savedExe
         Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
     }
 
@@ -1367,7 +1355,7 @@ try {
             Write-Host "  zapoznaj się najpierw z ryzykami (sekcja 'Zabezpieczenia' w raporcie etapu 3A) i uruchom z -Execute." -ForegroundColor Yellow
             exit 3
         }
-        Write-Host "[UWAGA] Tryb wykonawczy. Skrypt będzie uruchamiał agenta opencode i bramki." -ForegroundColor Cyan
+        Write-Host "[UWAGA] Tryb wykonawczy. Skrypt będzie uruchamiał agenta Claude Code (claude -p) i bramki." -ForegroundColor Cyan
         $execResult = @(Invoke-ExecutionMode) | Select-Object -Last 1
         if ($execResult -eq $null -or -not $execResult.PSObject.Properties['Stopped']) {
             throw "Invoke-ExecutionMode nie zwrocil wyniku"
