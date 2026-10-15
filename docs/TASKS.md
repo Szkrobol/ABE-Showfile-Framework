@@ -113,7 +113,7 @@
 - **Status:** WAITING-MA3
 - **Cel:** potwierdzić faktyczną komunikację `grandma3-mcp.js` z grandMA3 (obecność i działanie pluginu
   towarzyszącego po stronie MA3, wymiana przez pliki IPC `mcp_command.txt`/`mcp_response.txt`);
-  wynik zapisać w `docs/GRANDMA3_REFERENCE.md`. Decyzja o podpięciu MCP do konfiguracji opencode
+  wynik zapisać w `docs/GRANDMA3_REFERENCE.md`. Decyzja o podpięciu MCP do konfiguracji Claude Code
   to osobny temat — poza tym zadaniem.
 - **Kryteria akceptacji:** udokumentowany wynik testu na konsoli (status + jedna komenda read-only
   za zgodą użytkownika); notatka w `docs/GRANDMA3_REFERENCE.md`.
@@ -177,8 +177,12 @@
 - **Uwaga:** weryfikacja grup, makra pozycji i wyglądów Color jest uproszczona (istnienie / brak kontroli).
 
 ### ABE-T11 — GUI wielopoziomowe na sekcjach
-- **Status:** WAITING-MA3 (poziom 1 zaimplementowany i uruchamia się bez błędów; wygląd i kliknięcia do potwierdzenia
-  na konsoli)
+- **Status:** WAITING-MA3 (poziom 1 zaimplementowany i uruchamia się bez błędów; poziom 2 (UX) zaimplementowany
+  2026-10-15 i wdrożony; wygląd i kliknięcia do potwierdzenia na konsoli)
+- **Poziom 2 (2026-10-15) [FAKT]:** podgląd planu na stronie sekcji (PLAN), ostatni wynik przy każdej sekcji (RUN/VERIFY),
+  zapis parametrów przy każdej akcji, walidacja `int` (niepoprawna liczba blokuje RUN). Regresja po wdrożeniu:
+  `VERIFY: PASS passed=432 failed=0`. Sonda `UI probe: Timer=function coroutine=object` w logu MA3.
+  `[TEST]` nieblokujące wykonanie przebiegów (brak potwierdzenia API) — poza zakresem, bez zmian.
 - **Zrobione (2026-10-12) [FAKT]:** `UI/Shell.ts` — strona główna (Build everything / Verify everything / Sections /
   Zones & groups / Close), lista sekcji (RUN / VERIFY / DETAILS), strona sekcji (parametry bool/tekst + PLAN / RUN /
   VERIFY, status). Domyślne wejście pluginu (ABE_Debug puste lub „0”). Uruchomienie `Plugin` z linii komend: brak błędów
@@ -196,3 +200,14 @@
 - **O1 (`docs/REQUIREMENTS.md`):** przeznaczenie nieużywanego poolu presetów 4.x.
 - **O2 (`docs/REQUIREMENTS.md`):** schemat nazw presetów a typ fixture (`GetFixtureLabel` używa nazwy strefy).
 - **ABE_Debug 19–31:** strefy/fixtury zakodowane na stałe w funkcjach testowych — parametryzacja do rozważenia.
+### ABE-T12 — Szerokości kolumn w oknie SECTIONS (backlog, nie pilne)
+- **Status:** WAITING-MA3 (wybrano wariant 1: zagnieżdżony grid na wiersz; do sprawdzenia na MA3)
+- **Cel:** kolumny (wynik, RUN, VERIFY, DETAILS) dopasowane do treści; nazwa sekcji zajmuje resztę szerokości.
+- **Stan (2026-10-15) [FAKT]:** teraz wszystkie kolumny mają równą szerokość (działa). Próby ustawienia `SizePolicy` na
+  komórkach gridu (`grid[c][r]`) dwa razy zostawiły okno SECTIONS czarne (bez błędu w logu); po cofnięciu działa.
+  Sonda: `grid[c][r]` zwraca komórki tylko dla kolumny 1 (14 wierszy) i kolumny 2 (wiersze 1–5); kolumny 3–5 nie są
+  dostępne przez `grid[c][r]`, mimo że przyciski są widoczne. Zapis `SizePolicy` na istniejącej komórce czyta się
+  poprawnie (`Stretch`), ale całe okno się wtedy nie renderuje.
+- **Wariant 1 (do zrobienia):** RUN/VERIFY/DETAILS w jednej komórce zewnętrznego gridu jako osobny, zagnieżdżony grid
+  na wiersz; jego kolumny ustawiane `SizePolicy`. Najpierw sonda read-only zagnieżdżonego gridu na MA3.
+- **Bramka:** zgoda na każdy deploy; test przez okno SECTIONS (potwierdza użytkownik).

@@ -8,12 +8,25 @@ import { GetParamValue, SetParamValue } from "../Sections/Params";
 import { ABEParamDef, ABESectionResult, ABESectionRunRecord } from "../Sections/Types";
 
 /*
- * ABE GUI shell (level 1): a stack-less page switcher built on the same overlay pattern as Groups/ConfigUI.ts.
+ * ABE GUI shell (level 2, UX only): a stack-less page switcher built on the same overlay pattern as Groups/ConfigUI.ts.
  *   main      - Build everything / Verify everything / Sections / Zones & groups / Close
- *   sections  - one row per registered section: RUN | VERIFY | DETAILS
- *   section   - parameters of one section + PLAN | RUN | VERIFY
+ *   sections  - one row per registered section: last result | RUN | VERIFY | DETAILS
+ *   section   - parameters of one section + PLAN (preview shown on the page) | RUN | VERIFY
  * Everything it can do is a registered section (Sections/Registry.ts), so new engines show up here without UI code.
+ * Parameters are saved on every action (int parameters are validated); the window does not repaint while a run is
+ * in progress, so results are shown after the run returns.
  */
+
+interface ShellTextInput {
+    key: string;
+    kind: string;
+    input: ABEUIObject;
+}
+
+interface ShellPlanPreview {
+    sectionId: string;
+    lines: string[];
+}
 
 interface ShellContext {
     parent: ABEUIObject;
@@ -23,18 +36,23 @@ interface ShellContext {
     statusLabel: ABEUIObject | null;
     status: string;
     openGroups: () => void;
-    textInputs: { key: string; input: ABEUIObject }[];
+    textInputs: ShellTextInput[];
     currentSection: string | null;
+    planPreview: ShellPlanPreview | null;
 }
 
 let shell: ShellContext | null = null;
 let signalTable: any = null;
 let pluginComponent: any = null;
 
+/* Last result per section id, e.g. "RUN executed=43 failed=0" or "PASS executed=43 failed=0". Lives with the module. */
+const lastResults: { [id: string]: string } = {};
+
 const WIDTH = 1100;
 const HEIGHT = 800;
 const TITLE_HEIGHT = 70;
 const OVERLAY_NAME = "ABE_SHELL";
+const MAX_PREVIEW_LINES = 25;
 
 const PLUGIN_NAME = "abe-showfile-framework";
 
@@ -76,6 +94,36 @@ function SummaryText(records: ABESectionRunRecord[]): string {
     }
     return "sections=" + String(records.length) + " executed=" + String(executed) +
         " failed=" + String(failed) + (skipped > 0 ? " skipped=" + String(skipped) : "");
+}
+
+function ResultFor(id: string): string {
+    const value = lastResults[id];
+    return value === undefined ? "-" : value;
+}
+
+function RecordRecords(records: ABESectionRunRecord[], verify: boolean): void {
+    for (let i = 0; i < records.length; i++) {
+        const record = records[i];
+        if (record.skipped) {
+            lastResults[record.id] = "SKIPPED";
+            continue;
+        }
+        const failed = record.result.failed > 0;
+        lastResults[record.id] = (verify ? (failed ? "FAIL " : "PASS ") : "RUN ") + ResultText(record.result);
+    }
+}
+
+function CurrentDiscovery(): ABEDiscoveredPatch {
+    return shell !== null ? shell.discovery : ({ zones: [], totalSubfixtures: 0 } as any);
+}
+
+function IsDigits(value: string): boolean {
+    if (value.length === 0) return false;
+    for (let i = 0; i < value.length; i++) {
+        const ch = value.charAt(i);
+        if (ch < "0" || ch > "9") return false;
+    }
+    return true;
 }
 
 function ClearPage(): void {
@@ -149,12 +197,14 @@ function ShowMain(): void {
 
     AddButton(grid, 0, 2, "BUILD EVERYTHING", "ABE_UI_BuildAll", () => {
         SetStatus("BUILD ALL running...");
-        const records = RunAll(shell !== null ? shell.discovery : ({ zones: [], totalSubfixtures: 0 } as any));
+        const records = RunAll(CurrentDiscovery());
+        RecordRecords(records, false);
         SetStatus("BUILD ALL done: " + SummaryText(records));
     });
     AddButton(grid, 0, 3, "VERIFY EVERYTHING", "ABE_UI_VerifyAll", () => {
         SetStatus("VERIFY ALL running...");
-        const records = VerifyAll(shell !== null ? shell.discovery : ({ zones: [], totalSubfixtures: 0 } as any));
+        const records = VerifyAll(CurrentDiscovery());
+        RecordRecords(records, true);
         let failed = 0;
         for (let i = 0; i < records.length; i++) failed += records[i].result.failed;
         SetStatus("VERIFY ALL " + (failed === 0 ? "PASS" : "FAIL") + ": " + SummaryText(records));
@@ -177,7 +227,7 @@ function ShowSections(): void {
     if (built === null) return;
     const sections = GetSections();
     const grid = built.grid;
-    grid.Columns = 4;
+    grid.Columns = 5;
     grid.Rows = sections.length + 3;
 
     AddLabel(grid, 0, 0, "SECTIONS");
@@ -188,16 +238,24 @@ function ShowSections(): void {
         const row = i + 2;
 
         AddLabel(grid, 0, row, section.category + "  -  " + section.title);
-        AddButton(grid, 1, row, "RUN", "ABE_UI_Run_" + section.id, () => {
+        AddLabel(grid, 1, row, ResultFor(section.id));
+        AddButton(grid, 2, row, "RUN", "ABE_UI_Run_" + section.id, () => {
             SetStatus(section.id + " running...");
-            const result = RunSection(section.id, shell !== null ? shell.discovery : ({ zones: [], totalSubfixtures: 0 } as any));
+            const result = RunSection(section.id, CurrentDiscovery());
+            lastResults[section.id] = "RUN " + ResultText(result);
             SetStatus(section.id + " run: " + ResultText(result));
+            ShowSections();
         });
-        AddButton(grid, 2, row, "VERIFY", "ABE_UI_Verify_" + section.id, () => {
-            const result = VerifySection(section.id, shell !== null ? shell.discovery : ({ zones: [], totalSubfixtures: 0 } as any));
+        AddButton(grid, 3, row, "VERIFY", "ABE_UI_Verify_" + section.id, () => {
+            const result = VerifySection(section.id, CurrentDiscovery());
+            lastResults[section.id] = (result.failed === 0 ? "PASS " : "FAIL ") + ResultText(result);
             SetStatus(section.id + " verify: " + (result.failed === 0 ? "PASS " : "FAIL ") + ResultText(result));
+            ShowSections();
         });
-        AddButton(grid, 3, row, "DETAILS >", "ABE_UI_Open_" + section.id, () => { ShowSection(section.id); });
+        AddButton(grid, 4, row, "DETAILS >", "ABE_UI_Open_" + section.id, () => {
+            if (shell !== null) shell.planPreview = null;
+            ShowSection(section.id);
+        });
     }
 
     AddButton(grid, 0, sections.length + 2, "< BACK", "ABE_UI_BackMain", () => { ShowMain(); });
@@ -205,12 +263,22 @@ function ShowSections(): void {
     shell.page = built.frame;
 }
 
-function SaveTextParams(sectionId: string): void {
-    if (shell === null) return;
+/* Saves every text/int parameter on the page. Returns false if an int parameter is invalid (it is not saved). */
+function SaveTextParams(sectionId: string): boolean {
+    if (shell === null) return true;
+    let ok = true;
     for (let i = 0; i < shell.textInputs.length; i++) {
-        const value = shell.textInputs[i].input.Content;
-        if (typeof value === "string") SetParamValue(sectionId, shell.textInputs[i].key, value);
+        const item = shell.textInputs[i];
+        const value = item.input.Content;
+        if (typeof value !== "string") continue;
+        if (item.kind === "int" && !IsDigits(value)) {
+            SetStatus("param " + item.key + ": niepoprawna liczba (" + value + ")");
+            ok = false;
+            continue;
+        }
+        SetParamValue(sectionId, item.key, value);
     }
+    return ok;
 }
 
 function ShowSection(id: string): void {
@@ -224,12 +292,20 @@ function ShowSection(id: string): void {
     const built = BuildFrame();
     if (built === null) return;
     const grid = built.grid;
+
+    const preview: string[] = shell.planPreview !== null && shell.planPreview.sectionId === id
+        ? shell.planPreview.lines
+        : [];
+    const previewShown = preview.length > MAX_PREVIEW_LINES ? MAX_PREVIEW_LINES : preview.length;
+    const previewRows = preview.length > 0 ? previewShown + (preview.length > MAX_PREVIEW_LINES ? 2 : 1) : 0;
+
     grid.Columns = 3;
-    grid.Rows = section.params.length + 6;
+    grid.Rows = section.params.length + 6 + previewRows;
 
     AddLabel(grid, 0, 0, section.category + "  -  " + section.title);
     shell.statusLabel = AddLabel(grid, 0, 1, shell.status);
-    AddLabel(grid, 0, 2, "depends on: " + (section.dependsOn.length > 0 ? section.dependsOn.join(", ") : "-"));
+    AddLabel(grid, 0, 2, "depends on: " + (section.dependsOn.length > 0 ? section.dependsOn.join(", ") : "-") +
+        "   last: " + ResultFor(section.id));
 
     let row = 3;
     for (let p = 0; p < section.params.length; p++) {
@@ -249,29 +325,50 @@ function ShowSection(id: string): void {
             const input = Append(grid, "LineEdit");
             input.Anchors = "1," + String(row);
             input.Content = current;
-            shell.textInputs.push({ key: definition.key, input });
+            shell.textInputs.push({ key: definition.key, kind: definition.kind, input });
         }
         row++;
     }
 
     AddButton(grid, 0, row, "PLAN", "ABE_UI_Plan_" + section.id, () => {
-        const lines = PlanSection(section.id, shell !== null ? shell.discovery : ({ zones: [], totalSubfixtures: 0 } as any));
+        SaveTextParams(section.id);
+        const lines = PlanSection(section.id, CurrentDiscovery());
         for (let i = 0; i < lines.length; i++) Echo("[ABE] PLAN " + section.id + ": " + lines[i]);
-        SetStatus(section.id + " plan: " + (lines.length > 0 ? lines[0] : "(empty)"));
+        if (shell !== null) shell.planPreview = { sectionId: section.id, lines };
+        SetStatus(section.id + " plan: " + (lines.length > 0 ? String(lines.length) + " steps" : "(empty)"));
+        ShowSection(section.id);
     });
     AddButton(grid, 1, row, "RUN", "ABE_UI_Run_" + section.id, () => {
-        SaveTextParams(section.id);
+        if (!SaveTextParams(section.id)) return;
         SetStatus(section.id + " running...");
-        const result = RunSection(section.id, shell !== null ? shell.discovery : ({ zones: [], totalSubfixtures: 0 } as any));
+        const result = RunSection(section.id, CurrentDiscovery());
+        lastResults[section.id] = "RUN " + ResultText(result);
         SetStatus(section.id + " run: " + ResultText(result));
+        ShowSection(section.id);
     });
     AddButton(grid, 2, row, "VERIFY", "ABE_UI_Verify_" + section.id, () => {
-        const result = VerifySection(section.id, shell !== null ? shell.discovery : ({ zones: [], totalSubfixtures: 0 } as any));
+        SaveTextParams(section.id);
+        const result = VerifySection(section.id, CurrentDiscovery());
+        lastResults[section.id] = (result.failed === 0 ? "PASS " : "FAIL ") + ResultText(result);
         SetStatus(section.id + " verify: " + (result.failed === 0 ? "PASS " : "FAIL ") + ResultText(result));
+        ShowSection(section.id);
     });
     row++;
 
-    AddButton(grid, 0, row, "< BACK", "ABE_UI_BackSections", () => { ShowSections(); });
+    AddButton(grid, 0, row, "< BACK", "ABE_UI_BackSections", () => {
+        SaveTextParams(section.id);
+        ShowSections();
+    });
+    row++;
+
+    /* Plan preview: one label per line (a multi-line Text is not verified in MA3 yet). */
+    for (let i = 0; i < previewShown; i++) {
+        AddLabel(grid, 0, row, preview[i]);
+        row++;
+    }
+    if (preview.length > MAX_PREVIEW_LINES) {
+        AddLabel(grid, 0, row, "... (+" + String(preview.length - MAX_PREVIEW_LINES) + " more)");
+    }
 
     shell.page = built.frame;
 }
@@ -298,6 +395,9 @@ export function SetupShellCallbacks(table: any, component: any): void {
      */
     Echo("[ABE] UI -> signalTable=" + (table === null || table === undefined ? "nil" : "present") +
         " pluginComponent=" + (component === null || component === undefined ? "nil" : "present"));
+
+    /* Read-only probe for a non-blocking status update (level 2 planning): reports what the console provides. */
+    Echo("[ABE] UI probe: Timer=" + typeof Timer + " coroutine=" + typeof coroutine);
 }
 
 export function ShowShell(discovery: ABEDiscoveredPatch, openGroups: () => void): void {
@@ -374,6 +474,7 @@ export function ShowShell(discovery: ABEDiscoveredPatch, openGroups: () => void)
         openGroups,
         textInputs: [],
         currentSection: null,
+        planPreview: null,
     };
 
     ShowMain();

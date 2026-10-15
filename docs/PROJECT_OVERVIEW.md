@@ -51,7 +51,7 @@ Core/Registry.ts                             6. rejestr obiektów w GlobalVars (
 | `Core/PoolRead.ts` | Odczyt puli presetów z MA3 (`ReadPresetPool`, `SplitPresetAddress`) |
 | `Core/ProgrammerRead.ts` | Odczyt wartości z programmera (`ReadSelectionAttribute`, np. RGB przy `At Preset 4.n`) |
 | `Core/ConfigUI.ts`, `Core/UI/*` | Callbacki i mini-builder UI; UI stref nie jest wywoływane z `Main` `[FAKT]` |
-| `UI/Shell.ts` | Powłoka GUI (stos stron): Build/Verify everything, lista sekcji (RUN/VERIFY/DETAILS), strona sekcji z parametrami |
+| `UI/Shell.ts` | Powłoka GUI (poziom 2, UX): Build/Verify everything, lista sekcji (ostatni wynik, RUN/VERIFY/DETAILS), strona sekcji z parametrami, podglądem planu i zapisem parametrów przy każdej akcji (walidacja `int`) |
 | `Sections/Types.ts`, `Registry.ts` | Typ `ABESection` (plan/run/verify), rejestracja, `RunSection`, `RunAll`, `VerifyAll` |
 | `Sections/Builtin.ts` | 11 wbudowanych sekcji (patrz §2) |
 | `Sections/Params.ts`, `Checks.ts` | Parametry sekcji w GlobalVars; kontrole weryfikacji |
@@ -144,7 +144,10 @@ Pełna mapa read-only / zapisująca: `docs/BUILD_AND_TEST.md`. Skrót:
 - **Niedokończone:** Strobe `execute` (T03/T04, wymaga specyfikacji); rotacje Gobo/Prism i Iris to placeholdery
   z pustym `valueCommand`; Focus — placeholdery; BACKLIGHT/SPECIAL — puste presety; fallback koloru CMY/koło/makro.
 - **Weryfikacja uproszczona:** grupy, makra pozycji i wygląd Color sprawdzane są przez istnienie, nie wartość.
-- **GUI poziom 2** (edycja parametrów z `ParamDef`, podgląd planu, status w trakcie) — nie zrobione; długie przebiegi
-  blokują UI. `[FAKT]`
+- **GUI poziom 2 (UX)** — zrobione (2026-10-15): podgląd planu na stronie sekcji, ostatni wynik przy każdej sekcji,
+  zapis i walidacja parametrów przy każdej akcji. Nie zrobione: edycja parametrów domenowych (żadna sekcja poza
+  `focus_placeholders` nie ma parametrów; to nowe wymagania). Długie przebiegi nadal blokują UI — `[FAKT]`
+  (sonda `Timer`/`coroutine` w MA3: obie zmienne istnieją, `Timer=function`, `coroutine=object`; czy istnieje
+  nieblokujące wykonanie — `[TEST]`, niezweryfikowane).
 - `[HIPOTEZA]` Limit długości łańcucha GlobalVars dla dużego rejestru — nie zweryfikowany.
 - Szczegóły i kolejka: `docs/CURRENT_STATUS.md`, `docs/TASKS.md`; decyzje: `docs/DECISIONS.md`; wymagania: `docs/REQUIREMENTS.md`.

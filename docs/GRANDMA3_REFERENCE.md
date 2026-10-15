@@ -153,3 +153,12 @@
 6. `[HIPOTEZA]` `FixtureType.Wheels` istnieje dla wszystkich fixture type (w kodzie jest fallback `Get(..., "Wheels")`, a i tak `nil` jest obsługiwany).
 7. `[TEST]` `Set Macro <n>.<linia> Property "Wait" <liczba>` — jednostka czasu (sekundy) wg intencji kodu (`MACRO_WAIT = 0.05`).
 8. `[HIPOTEZA]` GlobalVars mają ograniczenia długości wartości; registry (`ABE_Registry_*`) może je osiągnąć przy dużej liczbie obiektów.
+## 8. Layout okien (ABE UI) — ustalenia z testów na MA3 2.4.2.2 (2026-10-15)
+- `[FAKT]` Indeksowanie gridu jest 1-based: `grid[c]` i `grid[c][r]` zwracają obiekty dla `c ≥ 1, r ≥ 1`; `[c][0]` = nil.
+- `[FAKT]` `grid.Columns = n` ustawia liczbę kolumn (liczba); `grid.Columns[i]` na tym obiekcie kończy się błędem
+  `attempt to index a number value`. Typy z `grandma3-types` (`Columns: Record<number, Item>`) nie zgadzają się z tym.
+- `[FAKT]` `grid[c][r]` zwraca komórki tylko dla części pozycji: w teście kolumna 1 miała wszystkie wiersze, kolumna 2
+  tylko wiersze 1–5, kolumny 3–5 żadnych (mimo widocznych przycisków).
+- `[FAKT]` Ustawienie `SizePolicy` na komórkach (`Stretch`/`Content`) powoduje, że całe okno się nie renderuje
+  (czarny ekran, bez błędu w logu) — dwukrotnie.
+- `[FAKT]` Odczyt `SizePolicy` po zapisie zwraca wartość zapisaną (`Stretch`).
