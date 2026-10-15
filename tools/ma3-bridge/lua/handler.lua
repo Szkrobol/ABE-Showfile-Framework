@@ -185,6 +185,52 @@ local function resolve(path)
     return obj
 end
 
+-- Recipe lines of ABE effects (T14). Only one fixed address shape is accepted: "Sequence N Cue C Part P.L".
+-- Numbers only; properties are an allow-list; values are plain tokens. Not a Lua tool.
+local RECIPE_PROPS = { X = true, Y = true, XBlock = true, YBlock = true, XGroup = true, XWings = true }
+
+local function recipeObject(path)
+    if #path > 80 or not path:match("^Sequence %d+ Cue %d+ Part %d+%.%d+$") then return nil end
+    local list = ObjectList(path)
+    return list ~= nil and list[1] or nil
+end
+
+function ops.obj_dump(req, out)
+    local obj = recipeObject(tostring(req.path or ""))
+    if obj == nil then
+        out[#out + 1] = "exec_error=invalid recipe path"
+        return false
+    end
+    out[#out + 1] = "prop.name=" .. tostring(obj.name)
+    obj:Dump()
+    return true
+end
+
+function ops.recipe_set(req, out)
+    local obj = recipeObject(tostring(req.path or ""))
+    local prop = tostring(req.prop or "")
+    local value = tostring(req.value or "")
+    if obj == nil then
+        out[#out + 1] = "exec_error=invalid recipe path"
+        return false
+    end
+    if not RECIPE_PROPS[prop] then
+        out[#out + 1] = "exec_error=property not allowed: " .. prop
+        return false
+    end
+    if #value == 0 or #value > 40 or value:match("[^%w_%.%-]") then
+        out[#out + 1] = "exec_error=invalid value"
+        return false
+    end
+    local ok, err = pcall(function() obj:Set(prop, value) end)
+    if not ok then
+        out[#out + 1] = "exec_error=set failed: " .. tostring(err)
+        return false
+    end
+    out[#out + 1] = "set=" .. prop .. "=" .. value
+    return true
+end
+
 function ops.children(req, out)
     local path = tostring(req.path or "")
     if #path > 80 or path:match("[^%w_ %.%-]") then

@@ -178,6 +178,40 @@ server.registerTool(
     },
 );
 
+// ABE effects (T14): one recipe line "Sequence N Cue C Part P.L". Path shape and property list are checked in handler.lua.
+server.registerTool(
+    "ma3_obj_dump",
+    {
+        description:
+            "Read-only: Dump() of one recipe line, path 'Sequence N Cue C Part P.L'. Output appears in the System Monitor.",
+        inputSchema: {
+            path: z.string().min(1).max(80),
+        },
+    },
+    async ({ path: objPath }) => {
+        const r = await call("obj_dump", { path: objPath });
+        return text(r, !r.exec?.ok);
+    },
+);
+
+server.registerTool(
+    "ma3_recipe_set",
+    {
+        description:
+            "Set one allow-listed property (X, Y, XBlock, YBlock, XGroup, XWings) on a recipe line 'Sequence N Cue C Part P.L'. " +
+            "Not a Lua tool: the property list and the path shape are fixed in handler.lua.",
+        inputSchema: {
+            path: z.string().min(1).max(80),
+            prop: z.enum(["X", "Y", "XBlock", "YBlock", "XGroup", "XWings"]),
+            value: z.string().min(1).max(40),
+        },
+    },
+    async ({ path: objPath, prop, value }) => {
+        const r = await call("recipe_set", { path: objPath, prop, value });
+        return text(r, !r.exec?.ok);
+    },
+);
+
 server.registerTool(
     "ma3_get_results",
     {
