@@ -129,3 +129,10 @@ LEGACY z D21. Zostają `PRESET_BEAM_EFFECT_START` (używany przez `Presets/Beam.
 - **Potwierdzenie użytkownika:** 2026-10-15 (decyzja T02 i zgoda na usunięcie legacy Dimmera).
 - **Weryfikacja:** `npm run typecheck` przechodzi; grep na usunięte symbole w `src/` nie daje wyników. `npm run build`
   nie uruchamiany (wymaga zgody).
+## D25. Efekty używają ogólnych kształtów biblioteki `FX Generic` (start: generic)
+Efekty w ABE są budowane z ogólnych kształtów relatywnych (`FX Generic`: Dim Sine/Peak/Saw/Snap/Step, Stop, Pan/Tilt Sine)
+plus przesunięcie fazy per fixture, zamiast ręcznie zapisywanych kroków. Na start używany jest zestaw generic; rozszerzanie
+o własne kształty jest możliwe później.
+- **Potwierdzenie użytkownika:** 2026-10-15 (odpowiedź na O6/O7: „generic shapes, later expand”).
+- **Źródło (fakt):** `reference/…` i eksport sekwencji starego show (`RelPreset="'FX Generic'.'…'"`, 9231 phaserów),
+  `docs/EFFECTS_DESIGN.md` §13. Kształty NIE są jeszcze w showfile ABE — wymagają eksportu z oryginału (`[TEST]`).
