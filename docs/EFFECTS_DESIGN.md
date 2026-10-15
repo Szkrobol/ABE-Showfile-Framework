@@ -74,3 +74,111 @@ w efektach, makra MATRICKS.
 - Dla każdej sekcji: `plan` bez zapisu, `run` na jednej grupie, `verify` porównuje wartości kroków z planem,
   nie tylko istnienie obiektów (w odróżnieniu od obecnej weryfikacji grup i wyglądów).
 - Porównanie z oryginałem: wartości z `reference/old-show/` (eksport) jako wzorzec, bez zapisu do oryginału.
+
+---
+
+## 8. Aktualizacja: sekwencje budowane z receptur (recipes) — zamiast zwykłych cue
+
+Kierunek użytkownika: każda sekwencja efektu ma być zbudowana z **receptur**, nie z ręcznie zapisanych cue. Stary show
+już tak działał, a kod użytkownika też `[FAKT]`.
+
+### 8.1 Dowody z kodu i z eksportu
+- **Stary show:** makra `Cook Sequence 1001 Thru 1700 /Overwrite` (oraz 2001–2700, 3001–3700, … 8001–8700) — jedno
+  „gotowanie” bloku sekwencji każdej grupy `[FAKT]` (`reference/old-show/macros/all_macros.xml`).
+- **TSZ FX Setter:** edycja obiektu receptury `recipe:Set(name, value)` (np. faza +30), potem
+  `CmdIndirect("Cook Sequence " .. idx .. " /Overwrite")` — przebudowa sekwencji z receptury `[FAKT]`
+  (`TSZ FX Setter/MA3 1.8/main_fx_setter.lua`, linie ~2700–2740).
+- **TSZ Bump Stack:** zapis linii receptury `Store Sequence N Cue C Part P.<linia> /Overwrite`, potem
+  `Set`/`Assign … At <ścieżka>` dla każdej właściwości; w recepturze m.in. `pool`, `idx`, `relative`, `X/Y`,
+  `XGroup`, `XWings`, `XBlock` `[FAKT]` (`TSZ Bump Stack/MA3 1.8/main_bumpstack.lua`, `storeRecipe`, `setRecipeProperties`).
+- **Eksport starego show:** 1111 `StandardRecipe` i 2 `PhaserRecipe` w sekwencjach; sekwencje grup mają pod spodem
+  cue z `Part` i `Phaser`/`Step` (wynik receptury „cooked”) `[FAKT]`.
+
+### 8.2 Co mówi dokumentacja MA3 (wersja 2.4 — nasza wersja to 2.4.2.2)
+Źródła: [recipes 2.4](https://help.malighting.com/grandMA3/2.4/HTML/recipes.html), [nowości 2.4](https://help.malighting.com/grandMA3/2.4/HTML/rn_features-2-4.html), [edit recipe mode 2.5](https://help.malighting.com/grandMA3/2.5/HTML/edit-recipe-mode.html).
+- Receptura = jedna lub więcej **linii receptury**; „cooking” wpisuje wartości do cue part, presetu lub programmera.
+- **Standard recipe** — linia z jednym krokiem; **phaser recipe** — linia z co najmniej dwoma krokami (od 2.4).
+- Cooking: `Merge` zachowuje istniejące wartości, `Overwrite` je zastępuje i **usuwa** wartości, których receptura nie
+  dotyka. Wartości zapisane w cue part mają wyższy priorytet niż receptura.
+- **Ograniczenie 2.4:** „Currently phaser recipes cannot be created using the edit recipe mode.” Edit recipe mode działa
+  tylko dla standard recipes. Phaser recipes można zapisać do sekwencji/cue part (2.4), ale **nie wiadomo, czy da się je
+  utworzyć komendami** — to jest dokładnie test `[TEST]`.
+- Phaser recipes tracą powiązanie z kształtami, gdy używa się PSR (ograniczenie 2.4).
+
+### 8.3 Wniosek dla ABE: nowa opcja D (receptury) zastępuje B i C
+| Opcja | Stan dowodów | Ocena |
+|---|---|---|
+| **D. Receptury: `Store Sequence N Cue C Part P.<linia> /Overwrite` + `Set` na właściwościach + `Cook Sequence N /Overwrite`** | **zweryfikowane w kodzie użytkownika i w starym show** (standard recipes) | **preferowana** — zgodna z kierunkiem; przebudowa z jednej receptury |
+| D2. Phaser recipes (kroki, wartości referencyjne) | dokumentacja 2.4: możliwe w cue part, ale nie w edit recipe mode; komendy `[TEST]` | najpierw test T14a |
+| A. Import XML | składnia sekwencji nieznana | odłożone, bo recipes dają to samo bez plików |
+| C. Lua object API | odczyt działa, tworzenie nie | tylko jako uzupełnienie `Set` na recepturach |
+
+Opcja D przenosi sterowanie do receptur: zmiana koloru czy fazy to edycja linii i `Cook`, nie przepisywanie cue.
+
+### 8.4 Co to zmienia w propozycji sekcji (§5)
+- `effects_release` → receptura `Specials:Release` jako obiekt (zamiast stałej wartości w każdym kroku).
+- `effects_colors` → obiekty kolorów grupy używane przez referencje w recepturach.
+- Każda sekcja efektów: **plan** = lista linii receptur (bez zapisu), **run** = `Store` linii + `Set` + `Cook`,
+  **verify** = odczyt linii receptury i porównanie z planem (nie tylko istnienie sekwencji).
+- Odtwarzanie „Cook Sequence 1001 Thru 1700” z starego show: ABE musi unikać nadpisywania sekwencji ręcznie
+  zapisanych (`/Overwrite` kasuje wartości, których receptura nie dotyka — trzeba to sprawdzić przed zapisem).
+
+## 9. Porównanie wyborów (dla decyzji O1–O5)
+
+### O1. Wartości kroku: liczby czy referencje
+- **Liczby jawne** — łatwa weryfikacja, brak zależności od innych obiektów, zgodne z R3. Minus: zmiana koloru wymaga
+  przebudowy wszystkich efektów, które go używają.
+- **Referencje** — jedna zmiana w obiekcie koloru aktualizuje wszystkie efekty (siła starego show). Minus: trudniejsza
+  weryfikacja; brakujący obiekt psuje efekt po cichu.
+- **Hybryda** (liczby domyślnie, referencje dla kolorów i `Specials:Release`) — najlepszy kompromis; wymaga reguł.
+
+### O2. Źródło kolorów
+- **Presety Color 4.x** — sprawdzone wartości i Appearance, bez nowych obiektów; wspólna paleta, bez strojenia per grupa.
+- **Osobne obiekty per grupa** — strojenie per grupa jak w starym show; więcej obiektów do zarządzania i weryfikacji.
+- **Oba** (presety jako baza, nadpisania per grupa) — najelastyczniejsze, najwięcej pracy.
+
+### O3. Zakres pierwszej iteracji
+- **Jedna kategoria, jedna grupa** (np. CFX, grupa E) — najmniejszy dowód całego przepływu: plan → Store → Set → Cook → verify.
+- **Wszystkie kategorie, jedna grupa** — pełny projekt na jednej grupie; średnio dużo pracy.
+- **Wszystkie grupy, jedna kategoria** — szybko pokazuje skalę, ale szersza powierzchnia błędu.
+- Zalecenie: najpierw jedna kategoria na jednej grupie (przepływ receptur to największe ryzyko).
+
+### O4. Haze, Blower, Safety, MFX
+- **Wyłączyć** — bezpieczniej: dymy i wentylatory to urządzenia fizyczne z limitami czasowymi; MFX ma nieznane znaczenie.
+- **Włączyć** — pełniejsze odwzorowanie, ale trudne do przetestowania bez sprzętu i ryzykowne przy błędnym kroku.
+- Zalecenie: wyłączyć do potwierdzenia zachowania.
+
+### O5. Zgoda na test T14a (w showfile ABE, nie w oryginale)
+- **Zatwierdzić** — rozstrzyga kluczowe pytanie: czy `Store`/`Set`/`Cook` działają dla linii receptur dla naszej wersji 2.4.2.2
+  i czy da się dodać krok fazowy (phaser). Zapis jest odwracalny (`ma3_snapshot`/`ma3_diff`).
+- **Nie zatwierdzać** — nic nie zostanie zapisane, ale decyzje o architekturze pozostaną niesprawdzone.
+- Ryzyko: `/Overwrite` w `Cook` usuwa wartości — test musi być na pustej sekwencji testowej w showfile ABE.
+
+## 10. Co dalej (propozycja)
+1. Zatwierdzenie O5 → test T14a: jedna sekwencja testowa w showfile ABE; linia standard recipe (`Store`, `Set`, `Cook`),
+   potem próba linii phaser; `ma3_diff` przed/po; sekwencja usunięta.
+2. Decyzje O1–O4 po wyniku testu (wynik zmienia dostępne opcje, np. jeśli phaser recipes nie da się utworzyć komendami,
+   efekty fazowe trzeba zostawić ręcznie lub zrobić przez GUI).
+3. Dopiero potem sekcja `effects_release` jako pierwszy krok implementacji.
+
+## 11. Wynik testu T14a (2026-10-15) — skrót
+Szczegóły: `docs/GRANDMA3_REFERENCE.md` §9.
+- **Potwierdzone:** `Store Sequence … Cue … Part P.L /Overwrite`, `Assign Group N At <linia>`, `Cook Sequence N /Overwrite`,
+  usunięcie sekwencji bez śladu (diff identyczny).
+- **Odrzucone:** `Set … "Phase" 30` (Illegal property), selekcja fixtury jako cel `Assign` (Illegal object).
+- **Nierozstrzygnięte:** tworzenie phaser recipe (kroki fazowe) — `At Phaser 1` nie jest dowodem; edycja właściwości
+  receptury bez Lua; zawartość ugotowanej sekwencji (wymaga odczytu).
+- **Konsekwencja dla decyzji:** pierwszy krok implementacji to receptury standardowe z selekcją grup (bez kroków
+  fazowych), a edycja wartości wymaga znalezienia drogi innej niż `Set` lub Lua. Decyzje O1–O5 pozostają otwarte.
+
+## 12. Aktualizacja po T14b — wartości receptur bez Lua
+- **Droga bez Lua działa:** wartość ustawiona w programmerze → `Store Sequence N Cue C Part P.L /Overwrite /NoConfirm`
+  → `Cook Sequence N /Overwrite /NoConfirm`. Dwie linie z różnymi wartościami (30 i 70) dały poprawne phasery w eksporcie.
+- Zapis linii z programmera tworzy phasery per pozycja siatki — czyli dokładnie strukturę starego show.
+- Rozwiązuje to problem `Set "Phase"` (Illegal property) dla zakresu „wartość na linię”. Kroki fazowe (zmiana w czasie
+  w obrębie jednej linii) nadal wymagają osobnej metody — `Attribute At Phaser` nie zostało potwierdzone.
+- **Proponowana wąska operacja mostu** (`recipe_set`, tylko linie `Sequence N Cue C Part P.L`, allow-lista właściwości,
+  bez ogólnego Lua) NIE została wdrożona: klasyfikator zablokował zmianę pliku `handler.lua` jako „Create RCE Surface”.
+  Nie jest konieczna do dalszej pracy na wartościach (działa droga z programmera).
+- **Rekomendacja na T14:** do implementacji wystarczy droga z programmera; kroki fazowe — osobny test (np. Effect/Phaser
+  w GUI lub `Export` istniejącego phasera z starego show i porównanie komend).

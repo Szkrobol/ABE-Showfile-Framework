@@ -215,8 +215,10 @@
 
 ### ABE-T14 — Sekcja efektów (phasery per grupa × kategoria) — propozycja `docs/EFFECTS_DESIGN.md`
 - **Status:** WAITING-DECISION
-- **Uwagi:** propozycja bez zatwierdzeń. Czeka na decyzje O1–O5 (model wartości, źródło kolorów, zakres, Haze/MFX,
-  zgoda na test T14a). Sposób tworzenia phaserów NIE jest zweryfikowany (`[TEST]`, opcje A/B/C w dokumencie).
+- **Uwagi:** propozycja bez zatwierdzeń. Test T14a wykonany 2026-10-15 (showfile ABE, sekwencja 9990 usunięta, diff
+  identyczny): `Store`, `Assign Group … At <linia>`, `Cook Sequence … /Overwrite` — OK; `Set "Phase"` i `Assign Fixture`
+  odrzucone; tworzenie phaser recipe NIEpotwierdzone. Szczegóły: `docs/GRANDMA3_REFERENCE.md` §9. Czeka na decyzje
+  O1–O5 w `docs/EFFECTS_DESIGN.md`.
 - **Cel:** odtworzyć warstwę efektów starego show, bez jego błędów (szum float, duplikaty kroków, mieszanie wartości).
 - **Kryteria akceptacji:** decyzje O1–O5 zapisane w `docs/DECISIONS.md`; wynik testu T14a w `docs/GRANDMA3_REFERENCE.md`.
 - **Bramka:** decyzja użytkownika + zgoda na zapis testowy w showfile ABE.

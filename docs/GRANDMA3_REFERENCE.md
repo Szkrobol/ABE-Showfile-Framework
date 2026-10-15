@@ -162,3 +162,44 @@
 - `[FAKT]` Ustawienie `SizePolicy` na komórkach (`Stretch`/`Content`) powoduje, że całe okno się nie renderuje
   (czarny ekran, bez błędu w logu) — dwukrotnie.
 - `[FAKT]` Odczyt `SizePolicy` po zapisie zwraca wartość zapisaną (`Stretch`).
+
+## 9. Recepty sekwencji — wynik testu T14a (MA3 2.4.2.2, showfile ABE, 2026-10-15) `[FAKT]`
+Test w showfile ABE (nie w oryginale), sekwencja testowa 9990, usunięta po teście. Sprawdzone w System Monitor.
+
+| Komenda | Wynik w MA3 |
+|---|---|
+| `Store Sequence 9990 Cue 1 Part 1.1 /Overwrite` | **OK** (tworzy sekwencję, cue i linię receptury z programmera) |
+| `Set Sequence 9990 Cue 1 Part 1.1 "Phase" 30` | **Illegal property** (komenda `Set` nie przyjmuje tej właściwości) |
+| `Assign Fixture 1001 At Sequence 9990 Cue 1 Part 1.1` | **Illegal object** (selekcja fixtury nie jest akceptowana jako cel) |
+| `Assign Group 1 At Sequence 9990 Cue 1 Part 1.1` | **OK** (selekcja grupy przypisana do linii receptury) |
+| `Cook Sequence 9990 /Overwrite` | **OK** |
+| `Attribute "Dimmer" At Phaser 1` | **OK** — NIE potwierdzono utworzenia phaser recipe (zob. niżej) |
+| `Delete Sequence 9990 /NoConfirm` | **OK**; `ma3_diff` względem punktu wyjścia: identyczny (333 obiekty) |
+
+**Wnioski i ograniczenia:**
+- Standard recipe (linia z selekcją grupy + wartością z programmera) da się zapisać i „ugotować” komendami. Potwierdza to
+  wzorzec z kodu TSZ Bump Stack / FX Setter.
+- **Edycja właściwości linii receptury komendą `Set` nie działa** dla `"Phase"`. Bump Stack robi to przez Lua
+  (`ObjectList(name)[1]:Set(prop, value)`). Lua jest na liście zakazanych w moście, więc ABE potrzebuje innej drogi
+  (do ustalenia: nazwa właściwości z obiektu receptury, albo zapis przez programmer przed `Store`).
+- **Nie potwierdzono phaser recipe.** `Attribute "Dimmer" At Phaser 1` zostało zaakceptowane, ale to nie jest
+  utworzenie receptury fazowej; nie wiadomo, co zrobiło w programmerze. Test kroków fazowych wymaga innej metody.
+- **Nie sprawdzono zawartości** ugotowanej sekwencji (czy wartość Dimmer 50 trafiła do cue). Odczyt liczbowych ścieżek
+  przez `ma3_inspect` nie działa (zob. §Ograniczenia mostu), a eksport dałby to przy zgodzie na `Export`.
+- Obserwacja: pojemność kontenera `Sequences` zmieniła się z 1000 na 9999 po utworzeniu sekwencji 9990 (nazwy bez zmian).
+
+### 9.1 Dalsze wyniki T14b (2026-10-15, showfile ABE, sekwencja 9991 usunięta, diff identyczny) `[FAKT]`
+- **Wartości receptur bez Lua:** ustawienie wartości w programmerze, potem `Store Sequence N Cue C Part P.L /Overwrite /NoConfirm`
+  zapisuje tę wartość w linii. Test: Part 1 z `Attribute "Dimmer" At 30` → w eksporcie 15 phaserów `Absolute="30"`;
+  Part 2 z `Attribute "Dimmer" At 70` → 15 phaserów `Absolute="70"`. `Cook Sequence N /Overwrite /NoConfirm` poprawny.
+- **Ważne:** `Store` z programmera tworzy **phasery** (jeden na pozycję siatki, `IDType="0"`, `Attribute="Dimmer"`), a nie
+  pojedynczą linię standard recipe. Potwierdza to, że linie w sekwencji starego show są phaserami.
+- **Brak `/NoConfirm`** przy `Store` na istniejącym obiekcie: MA3 otwiera okno potwierdzenia, most nie odpowiada → wpis
+  `User Canceled Command` i brak zapisu. Każda komenda zapisująca musi mieć `/NoConfirm`.
+- **`Group 1` jest odrzucane** (`Illegal object`) w tej showfile; `Group 1000` (ALL, strefa 1) działa. Wcześniejsze
+  `Assign Group 1 At …` zostało zaakceptowane, ale selekcja nie istnieje — nie traktować tego jako dowodu.
+- **Eksport `Export Sequence N "nazwa" /NoConfirm`** działa i zapisuje XML do `gma3_library/datapools/sequences/` — to jest
+  sposób odczytu zawartości sekwencji.
+- Odrzucono w `ma3_send_command` (Lua zablokowane): dodanie operacji mostu `recipe_set` zostało zablokowane przez
+  klasyfikator bezpieczeństwa jako „Create RCE Surface”. Nie obchodzono tego; decyzja o ewentualnym odblokowaniu należy
+  do użytkownika (zob. propozycja wąskiej operacji w `docs/EFFECTS_DESIGN.md` §12).
