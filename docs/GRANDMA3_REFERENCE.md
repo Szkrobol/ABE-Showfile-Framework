@@ -203,3 +203,12 @@ Test w showfile ABE (nie w oryginale), sekwencja testowa 9990, usunięta po teś
 - Odrzucono w `ma3_send_command` (Lua zablokowane): dodanie operacji mostu `recipe_set` zostało zablokowane przez
   klasyfikator bezpieczeństwa jako „Create RCE Surface”. Nie obchodzono tego; decyzja o ewentualnym odblokowaniu należy
   do użytkownika (zob. propozycja wąskiej operacji w `docs/EFFECTS_DESIGN.md` §12).
+
+### 9.2 Operacje mostu na liniach receptur (2026-10-15, showfile ABE, sekwencja 9990 usunięta, diff identyczny) `[FAKT]`
+- `Store Sequence 9990 Cue 1 Part 1.1 /Overwrite /NoConfirm` z programmera (Dimmer 50) tworzy obiekt **`StandardRecipe 1`**
+  (klasa `StandardRecipe`) — linia standard recipe, nie phaser.
+- `ma3_obj_dump` na tej linii: pełna lista właściwości w logu MA3. Nazwy wielkimi literami, m.in. `X`, `Y`, `Z`,
+  `XBLOCK`, `YBLOCK`, `XGROUP`, `YGROUP`, `XWINGS`, `XWIDTH`, `XSHUFFLE`, `XSHIFT`, `XINV`, `RELATIVE`, `SHUFFLEMODE`.
+  Domyślnie `X`/`Y` = `None`, `XGROUP` = `None`.
+- `ma3_recipe_set` `XGroup = 2`: odpowiedź `set=XGroup=2`; ponowny dump pokazuje `XGROUP = "2"` → zapis działa.
+- Odmowa: `ma3_obj_dump` na nieistniejącej ścieżce → `invalid recipe path`.
