@@ -182,3 +182,30 @@ Szczegóły: `docs/GRANDMA3_REFERENCE.md` §9.
   Nie jest konieczna do dalszej pracy na wartościach (działa droga z programmera).
 - **Rekomendacja na T14:** do implementacji wystarczy droga z programmera; kroki fazowe — osobny test (np. Effect/Phaser
   w GUI lub `Export` istniejącego phasera z starego show i porównanie komend).
+
+## 13. Odkrycie z eksportu sekwencji: efekty to KSZTAŁT Z BIBLIOTEKI + PRZESUNIĘCIE FAZY `[FAKT]`
+Źródło: `ABE_TEST_all_sequences.xml` (oryginał), analiza tylko do odczytu.
+- **Phasery nie są rysowane krok po kroku.** 9231 z 42768 phaserów ma `RelPreset="'FX Generic'.'<nazwa>'"` — odwołanie
+  do presetu relatywnego z biblioteki. Najczęstsze: `Stop IFX` (2370), `02 Rel Dim Sine 1/2` (942), a także
+  `Rel Dim Peak 1/16|1/8|1/4`, `Rel Dim Saw 1/4`, `Rel Dim SnapOn/SnapOff`, `Rel Dim Step 1/16|1/8|1/2`, `Pan Sine`, `Tilt Sine`.
+  Nazwa koduje kształt i szybkość.
+- **Kroki (`Step`) to wynik „ugotowania”** i odzwierciedlają kształt presetu; w pliku są już jako wartości
+  (`Relative`, `Accel`, `Decel`, `Trans`, `Width`).
+- **Rozstrzelenie grupy = `Phase`.** Wartości: 0 (2893×), −60, −180, 180, 60, 120, −36, −72, −120, 90, −108, −144 … Są to
+  ułamki 360° (−36 = 360/10, −60 = 360/6, −90 = 360/4, −180 = 360/2) — czyli „fala” przechodzi przez zadaną liczbę
+  fixtur w grupie.
+- **`GridPos`** (`*262144` = 2^18, `*524288` = 2^19 …) — maska/pozycja w siatce; każdy fixture ma osobny phaser z innym `Phase`.
+
+### 13.1 Wniosek: nowa, prostsza opcja E dla ABE
+**E. Receptura = referencja do presetu relatywnego z biblioteki + `Phase` per fixture.** Zamiast tworzyć kroki, ABE
+wybiera (kształt, szybkość, rozstrzelenie) i zapisuje to jako linię receptury. Zalety: mniej danych, łatwa zmiana kształtu
+w jednym miejscu, zgodne ze starym show (ten sam wzorzec), zgodne z kierunkiem „recipes”.
+Ryzyka i pytania (do testu, `[TEST]`):
+1. Czy da się zapisać odwołanie do presetu relatywnego z programmera / komendą (`Preset "FX Generic"."…"` lub `RelPreset`)?
+2. Czy bibliotekę `FX Generic` trzeba najpierw zaimportować do showfile ABE (nie jest tam domyślnie)? Jeśli tak — to osobna
+   decyzja: import biblioteki do ABE vs. własne kształty.
+3. Jak ustawić `Phase` na linii receptury (w T14 `Set "Phase"` odrzucone; działa ustawianie `XGroup`, `X`… przez `recipe_set`).
+
+### 13.2 Zaktualizowane pytania dla użytkownika
+- **O6.** Czy ABE ma używać presetów z biblioteki `FX Generic` (wymaga importu do showfile) czy budować własne kształty?
+- **O7.** Zakres kształtów na start: tylko `Dim Sine` i `Stop`, czy też Peak/Saw/Step?
