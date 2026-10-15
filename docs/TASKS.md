@@ -213,6 +213,15 @@
 - **Bramka:** włączony OSC input na porcie 9000 w załadowanym show (zgoda użytkownika na odczyt na żywo).
 - **Zależności:** brak.
 
+### ABE-T14 — Sekcja efektów (phasery per grupa × kategoria) — propozycja `docs/EFFECTS_DESIGN.md`
+- **Status:** WAITING-DECISION
+- **Uwagi:** propozycja bez zatwierdzeń. Czeka na decyzje O1–O5 (model wartości, źródło kolorów, zakres, Haze/MFX,
+  zgoda na test T14a). Sposób tworzenia phaserów NIE jest zweryfikowany (`[TEST]`, opcje A/B/C w dokumencie).
+- **Cel:** odtworzyć warstwę efektów starego show, bez jego błędów (szum float, duplikaty kroków, mieszanie wartości).
+- **Kryteria akceptacji:** decyzje O1–O5 zapisane w `docs/DECISIONS.md`; wynik testu T14a w `docs/GRANDMA3_REFERENCE.md`.
+- **Bramka:** decyzja użytkownika + zgoda na zapis testowy w showfile ABE.
+- **Zależności:** brak (implementacja po decyzjach).
+
 ## Backlog (wstrzymane — wymagają decyzji użytkownika, nie są wymaganiami)
 
 - **Color:** nie jest zatwierdzonym wymaganiem (brak w R1–R4); do planowania dopiero po decyzji użytkownika.
