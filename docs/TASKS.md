@@ -67,7 +67,8 @@
     nie były uruchamiane. Wykonano przez most `tools/ma3-bridge/` (osobny artefakt, poza kolejką ABE).
 
 ### ABE-T02 — Decyzja: martwe stałe `PRESET_BEAM_*` (100–116)
-- **Status:** DONE (2026-10-15) — decyzja: usunąć (D24). Stałe usunięte, grep czysty, `typecheck` i `build` przechodzą;
+- **Status:** DONE
+- **Uwagi:** 2026-10-15 — decyzja: usunąć (D24). Stałe usunięte, grep czysty, `typecheck` i `build` przechodzą;
   wygenerowany Lua bez usuniętych symboli.
 - **Cel:** rozstrzygnąć los stałych `PRESET_BEAM_ZOOM_NARROW`..`PRESET_BEAM_STROBE_FULL`
   w `Presets/Numbers.ts:58-74` (nieużywane nigdzie poza definicją — fakt z `docs/CURRENT_STATUS.md` pkt 4.1):
@@ -97,7 +98,8 @@
 - **Zależności:** ABE-T03.
 
 ### ABE-T05 — Test runner + testy jednostkowe czystej logiki
-- **Status:** DONE (2026-10-15) — `npm run test` = `tsc -p tsconfig.test.json` + `scripts/run-unit-tests.mjs`
+- **Status:** DONE
+- **Uwagi:** 2026-10-15 — `npm run test` = `tsc -p tsconfig.test.json` + `scripts/run-unit-tests.mjs`
   (`node:test`, bez nowych zależności), 16/16 OK; testy w `tests/unit/` (PositionGeometry/Calibration, Core/Numbers,
   Presets/Numbers). Kompilacja testów idzie do `node_modules/.cache/`; `typecheck` i `build` bez regresji.
 - **Cel:** wybrać narzędzie testowe (decyzja użytkownika; np. vitest lub `node:test` + osobny `tsconfig`
@@ -121,8 +123,9 @@
 - **Zależności:** brak.
 
 ### ABE-T07 — Globalny, uniwersalny Dimmer (1.1 OFF … 1.11 FULL)
-- **Status:** DONE (generowanie, rejestr i odczyt wartości po przywołaniu zweryfikowane na MA3; brak obserwacji
-  wizualnej samego światła, którą zastępuje odczyt programmera)
+- **Status:** DONE
+- **Uwagi:** generowanie, rejestr i odczyt wartości po przywołaniu zweryfikowane na MA3; brak obserwacji
+  wizualnej samego światła, którą zastępuje odczyt programmera.
 - **Weryfikacja wartości (2026-10-12) [FAKT]:** tryb 36, 7 stref, preset 1.1 → 0.0, 1.6 → 49.8 (8-bit; 50.0 na
   16-bit), 1.11 → 99.6 (100.0 na 16-bit).
 - **Cel:** presety Dimmer OFF…FULL co 10% jako globalne, na początku puli (jak Position), scalone ze wszystkich stref.
@@ -134,7 +137,8 @@
 - **Niezweryfikowane:** wyłącznie obserwacja wizualna światła (poza zakresem automatu).
 
 ### ABE-T08 — Color, etap 1 (port z `origin/main`)
-- **Status:** DONE dla etapu 1 (presety, rejestr, odczyt wartości po przywołaniu na 7 strefach); etap 2 poniżej TODO
+- **Status:** DONE
+- **Uwagi:** etap 1 (presety, rejestr, odczyt wartości po przywołaniu na 7 strefach); etap 2 poniżej (DONE, 2026-10-12).
 - **Weryfikacja wartości (2026-10-12) [FAKT]:** tryb 38: `4.3 Red` → R=100, G≈0, B=0 oraz `4.12 Blue` → B=100 na
   Z01–Z07, w tym na instancjach pikseli (Z04 `4001.1`, Z05 `5001.1`, Z06 `6001.1.1`, Z07 `7001.1`).
 - **Cel:** globalne presety Color 4.1–4.18 z gelów MA/Lee scalane `/Merge` ze wszystkich stref z kolorem.
@@ -164,7 +168,8 @@
   Osierocone zmienne `ABE_Registry_*` z wersji 3 pozostają (komenda kasowania zmiennej nieznana `[TEST]`).
 
 ### ABE-T10 — Warstwa sekcji (Build All / Verify All / sekcja pojedyncza)
-- **Status:** DONE (silnik); GUI na tej warstwie = ABE-T11 (TODO)
+- **Status:** DONE
+- **Uwagi:** silnik; GUI na tej warstwie = ABE-T11.
 - **Cel:** wspólny interfejs sekcji (`plan`/`run`/`verify`, parametry w GlobalVars), na którym oprze się wielopoziomowe
   GUI oraz kolejne silniki (efekty, layouty, makra).
 - **Zakres:** `Sections/{Types,Registry,Params,Checks,Builtin,Commands}.ts`, `Presets/Registration.ts`,
@@ -177,8 +182,9 @@
 - **Uwaga:** weryfikacja grup, makra pozycji i wyglądów Color jest uproszczona (istnienie / brak kontroli).
 
 ### ABE-T11 — GUI wielopoziomowe na sekcjach
-- **Status:** WAITING-MA3 (poziom 1 zaimplementowany i uruchamia się bez błędów; poziom 2 (UX) zaimplementowany
-  2026-10-15 i wdrożony; wygląd i kliknięcia do potwierdzenia na konsoli)
+- **Status:** WAITING-MA3
+- **Uwagi:** poziom 1 zaimplementowany i uruchamia się bez błędów; poziom 2 (UX) zaimplementowany 2026-10-15
+  i wdrożony; wygląd i kliknięcia do potwierdzenia na konsoli.
 - **Poziom 2 (2026-10-15) [FAKT]:** podgląd planu na stronie sekcji (PLAN), ostatni wynik przy każdej sekcji (RUN/VERIFY),
   zapis parametrów przy każdej akcji, walidacja `int` (niepoprawna liczba blokuje RUN). Regresja po wdrożeniu:
   `VERIFY: PASS passed=432 failed=0`. Sonda `UI probe: Timer=function coroutine=object` w logu MA3.
@@ -201,7 +207,8 @@
 - **O2 (`docs/REQUIREMENTS.md`):** schemat nazw presetów a typ fixture (`GetFixtureLabel` używa nazwy strefy).
 - **ABE_Debug 19–31:** strefy/fixtury zakodowane na stałe w funkcjach testowych — parametryzacja do rozważenia.
 ### ABE-T12 — Szerokości kolumn w oknie SECTIONS (backlog, nie pilne)
-- **Status:** WAITING-MA3 (wybrano wariant 1: zagnieżdżony grid na wiersz; do sprawdzenia na MA3)
+- **Status:** WAITING-MA3
+- **Uwagi:** wybrano wariant 1 (zagnieżdżony grid na wiersz); do sprawdzenia na MA3.
 - **Cel:** kolumny (wynik, RUN, VERIFY, DETAILS) dopasowane do treści; nazwa sekcji zajmuje resztę szerokości.
 - **Stan (2026-10-15) [FAKT]:** teraz wszystkie kolumny mają równą szerokość (działa). Próby ustawienia `SizePolicy` na
   komórkach gridu (`grid[c][r]`) dwa razy zostawiły okno SECTIONS czarne (bez błędu w logu); po cofnięciu działa.
