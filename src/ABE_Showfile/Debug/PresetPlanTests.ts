@@ -1,24 +1,8 @@
 import { ABEDiscoveredPatch } from "../Fixtures/Discovery";
-import { BuildDimmerCapturePlan } from "../Presets/Dimmer";
 import { BuildBeamCapturePlan, DebugPrismWheelMapping } from "../Presets/Beam";
 import { BuildFocusCapturePlan, ReportFocusCapturePlan } from "../Presets/Focus";
 import { BuildGoboPresetPlan, ReportGoboPresetPlan } from "../Presets/Gobo";
 import { BuildStrobePlan, ReportStrobePlan } from "../Presets/Strobe";
-
-export function TestDimmerPresetBuild(discovery: ABEDiscoveredPatch): void {
-    Echo("[ABE] ================================");
-    Echo("[ABE] DIMMER PRESET BUILD TEST");
-    Echo("[ABE] ================================");
-    for (let z = 0; z < discovery.zones.length; z++) {
-        const fixtures = discovery.zones[z].fixtures;
-        if (fixtures.length === 0) continue;
-        const steps = BuildDimmerCapturePlan(fixtures[0]);
-        for (let i = 0; i < steps.length; i++) {
-            Echo("[ABE] " + discovery.zones[z].zone.key + " -> " + steps[i].name);
-            Echo("[ABE]   STORE: " + steps[i].storeCommand);
-        }
-    }
-}
 
 export function TestPrismWheelMapping(discovery: ABEDiscoveredPatch): void {
     Echo("[ABE] =======================================");

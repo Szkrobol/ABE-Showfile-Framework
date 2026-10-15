@@ -80,45 +80,10 @@ export const PRESET_COLOR_ZIRCON_COOL_BLUE_6 = 18;
  */
 export const APPEARANCE_COLOR_BASE = 100;
 
-/*
- * LEGACY zone-local Dimmer offsets (superseded by the global presets above; kept because
- * the old per-zone plan in Dimmer.ts still references them).
- * Every preset pool has its own zone-local 1000-number block.
- * Therefore the first generated preset of a zone is exactly zone.start.
- */
-export const PRESET_DIMMER_0 = 0;
-export const PRESET_DIMMER_10 = 1;
-export const PRESET_DIMMER_20 = 2;
-export const PRESET_DIMMER_30 = 3;
-export const PRESET_DIMMER_40 = 4;
-export const PRESET_DIMMER_50 = 5;
-export const PRESET_DIMMER_60 = 6;
-export const PRESET_DIMMER_70 = 7;
-export const PRESET_DIMMER_80 = 8;
-export const PRESET_DIMMER_90 = 9;
-export const PRESET_DIMMER_100 = 10;
-
 /* Gobo presets start at the beginning of the zone block. */
 export const PRESET_GOBO_START_OFFSET = 0;
 
 /* Dynamic Beam presets start at the beginning of the zone block. */
-export const PRESET_BEAM_ZOOM_NARROW = 100;
-export const PRESET_BEAM_ZOOM_MID = 101;
-export const PRESET_BEAM_ZOOM_WIDE = 102;
-export const PRESET_BEAM_FROST_OPEN = 103;
-export const PRESET_BEAM_FROST_FULL = 104;
-export const PRESET_BEAM_PRISM_OFF = 105;
-export const PRESET_BEAM_PRISM_ON = 106;
-export const PRESET_BEAM_FOCUS_NEAR = 107;
-export const PRESET_BEAM_FOCUS_MID = 108;
-export const PRESET_BEAM_FOCUS_FAR = 109;
-export const PRESET_BEAM_IRIS_OPEN = 110;
-export const PRESET_BEAM_IRIS_MID = 111;
-export const PRESET_BEAM_IRIS_CLOSED = 112;
-export const PRESET_BEAM_SHUTTER_OPEN = 113;
-export const PRESET_BEAM_SHUTTER_CLOSED = 114;
-export const PRESET_BEAM_STROBE_OPEN = 115;
-export const PRESET_BEAM_STROBE_FULL = 116;
 export const PRESET_BEAM_EFFECT_START = 0;
 
 export const PRESET_POSITION_TEMP_START = 900;

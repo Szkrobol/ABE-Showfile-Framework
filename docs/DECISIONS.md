@@ -119,3 +119,13 @@ Gobo. Focus i Position nie są rejestrowane. Uzupełnia D16.
 - **Potwierdzenie użytkownika:** 2026-10-12.
 - **Źródło:** `Core/Registry.ts`, `Debug/DimmerTests.ts`, `Debug/ColorTests.ts`, `Debug/PresetBuildExecute.ts`.
   Weryfikacja: `docs/TASKS.md` ABE-T09 (zgodność z pulami 100%).
+
+## D24. Usunięcie martwych stałych Beam 100–116 i LEGACY strefowego Dimmera
+Usunięte: `PRESET_BEAM_ZOOM_NARROW`..`PRESET_BEAM_STROBE_FULL` (`Presets/Numbers.ts`, nieużywane), `PRESET_DIMMER_0..100`,
+`GetDimmerDefinitions`, `BuildDimmerCapturePlan`, `ReportDimmerCapturePlan`, `BuildDimmerPresetPlan`,
+`ExecuteDimmerPresetBuild`, `TestDimmerPresetBuild` (żadna z nich nie była wywoływana z `plugin.ts`). Zastępuje
+LEGACY z D21. Zostają `PRESET_BEAM_EFFECT_START` (używany przez `Presets/Beam.ts`) oraz tryb `ABE_Debug=2`
+(`TestGlobalDimmerPlan`, bez zmian).
+- **Potwierdzenie użytkownika:** 2026-10-15 (decyzja T02 i zgoda na usunięcie legacy Dimmera).
+- **Weryfikacja:** `npm run typecheck` przechodzi; grep na usunięte symbole w `src/` nie daje wyników. `npm run build`
+  nie uruchamiany (wymaga zgody).

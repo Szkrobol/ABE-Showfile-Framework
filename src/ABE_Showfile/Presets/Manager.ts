@@ -10,7 +10,7 @@ import {
     PRESET_POSITION_CENTER_MID,
 } from "./Numbers";
 import { ABEPositionCaptureStep, BuildPositionCaptureStep, BuildReferencePositionCaptureStep } from "./Position";
-import { BuildDimmerCapturePlan, BuildGlobalDimmerCapturePlan } from "./Dimmer";
+import { BuildGlobalDimmerCapturePlan } from "./Dimmer";
 import { BuildBeamCapturePlan } from "./Beam";
 import { ABEPresetExecutionResult, ExecutePresetCapturePlan } from "./Builder";
 import { ResolvePositionPreset } from "./PositionResolver";
@@ -97,16 +97,6 @@ export function ExecuteReferencePositionPresetBuild(fixtures: ABEFixture[]): ABE
 export function ExecutePositionPresetBuild(fixture: ABEFixture): ABEPresetExecutionResult {
     const steps = BuildPositionCapturePlan(fixture);
     Echo("[ABE] EXECUTE POSITION PRESETS -> " + fixture.name + " / " + String(steps.length) + " derived steps");
-    return ExecutePresetCapturePlan(steps);
-}
-
-export function BuildDimmerPresetPlan(fixture: ABEFixture): ABEDimmerCaptureStep[] {
-    return BuildDimmerCapturePlan(fixture);
-}
-
-export function ExecuteDimmerPresetBuild(fixture: ABEFixture): ABEPresetExecutionResult {
-    const steps = BuildDimmerPresetPlan(fixture);
-    Echo("[ABE] EXECUTE DIMMER PRESETS -> " + fixture.name + " / " + String(steps.length) + " steps");
     return ExecutePresetCapturePlan(steps);
 }
 

@@ -1,6 +1,6 @@
 # TASKS — kolejka zadań ABE Showfile Framework
 
-> Kolejka zadań dla automatycznej pętli rozwoju. Stan na 2026-10-10, branch `fix/beam-preset-generator`.
+> Kolejka zadań dla automatycznej pętli rozwoju. Stan na 2026-10-15, branch `review/opencode-full-state`.
 > Statusy: `TODO` / `IN_PROGRESS` / `BLOCKED` / `WAITING-DECISION` / `WAITING-MA3` / `DONE`.
 > Bramka obowiązkowa po każdej zmianie kodu: `npm run typecheck` → `npm run build` (patrz `docs/BUILD_AND_TEST.md`).
 
@@ -67,7 +67,8 @@
     nie były uruchamiane. Wykonano przez most `tools/ma3-bridge/` (osobny artefakt, poza kolejką ABE).
 
 ### ABE-T02 — Decyzja: martwe stałe `PRESET_BEAM_*` (100–116)
-- **Status:** WAITING-DECISION
+- **Status:** DONE (2026-10-15) — decyzja: usunąć (D24). Stałe usunięte, grep czysty, `typecheck` i `build` przechodzą;
+  wygenerowany Lua bez usuniętych symboli.
 - **Cel:** rozstrzygnąć los stałych `PRESET_BEAM_ZOOM_NARROW`..`PRESET_BEAM_STROBE_FULL`
   w `Presets/Numbers.ts:58-74` (nieużywane nigdzie poza definicją — fakt z `docs/CURRENT_STATUS.md` pkt 4.1):
   usunięcie albo udokumentowane pozostawienie. Wynik decyzji zapisz w `docs/DECISIONS.md`.
@@ -96,7 +97,9 @@
 - **Zależności:** ABE-T03.
 
 ### ABE-T05 — Test runner + testy jednostkowe czystej logiki
-- **Status:** WAITING-DECISION
+- **Status:** DONE (2026-10-15) — `npm run test` = `tsc -p tsconfig.test.json` + `scripts/run-unit-tests.mjs`
+  (`node:test`, bez nowych zależności), 16/16 OK; testy w `tests/unit/` (PositionGeometry/Calibration, Core/Numbers,
+  Presets/Numbers). Kompilacja testów idzie do `node_modules/.cache/`; `typecheck` i `build` bez regresji.
 - **Cel:** wybrać narzędzie testowe (decyzja użytkownika; np. vitest lub `node:test` + osobny `tsconfig`
   — wymaga zgody na ewentualną nową zależność) i pokryć funkcje niezależne od MA3:
   `AnalyzePositionGeometry` (`Presets/PositionGeometry.ts`), interpolacja `PositionCalibration.ts`,
