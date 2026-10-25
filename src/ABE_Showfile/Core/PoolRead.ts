@@ -12,6 +12,7 @@ export const PRESET_POOL_NAMES: { [index: string]: string } = {
     "4": "Color",
     "5": "Beam",
     "6": "Focus",
+    "21": "FX Generic",
 };
 
 const MAX_POOL_SCAN = 10000;
@@ -32,7 +33,15 @@ export function GetPresetPool(poolIndex: number): any {
     const poolName = PRESET_POOL_NAMES[String(poolIndex)];
     if (poolName === undefined) return null;
     const pools: any = FindChildByName(DataPool(), "PresetPools");
-    return FindChildByName(pools, poolName);
+    const found: any = FindChildByName(pools, poolName);
+    if (found !== null || pools === null || pools === undefined) return found;
+
+    /* the universal pools (21..25) may follow unused indexes (nil), which FindChildByName treats as the end */
+    for (let i = 1; i <= 60; i++) {
+        const child: any = pools[i];
+        if (child !== null && child !== undefined && String(child.name) === poolName) return child;
+    }
+    return null;
 }
 
 /** number (string) -> name for every object that exists in preset pool `poolIndex` (1 = Dimmer ... 6 = Focus). */

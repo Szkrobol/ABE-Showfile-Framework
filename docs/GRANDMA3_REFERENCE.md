@@ -212,3 +212,178 @@ Test w showfile ABE (nie w oryginale), sekwencja testowa 9990, usunięta po teś
   Domyślnie `X`/`Y` = `None`, `XGROUP` = `None`.
 - `ma3_recipe_set` `XGroup = 2`: odpowiedź `set=XGroup=2`; ponowny dump pokazuje `XGROUP = "2"` → zapis działa.
 - Odmowa: `ma3_obj_dump` na nieistniejącej ścieżce → `invalid recipe path`.
+
+## 10. MA3 2.5.1.1 — efekty i zmiany względem 2.4.2.2 (showfile ABE, 2026-10-25)
+Oznaczenia: `[FAKT]` = sprawdzone na konsoli (komunikat w System Monitor, `Dump`/eksport), `[HIPOTEZA]`, `[TEST]`.
+Wszystkie testy w showfile ABE; obiekty testowe usunięte, pliki `ABE_TEST_*` z tej sesji usunięte.
+
+### 10.1 Środowisko 2.5
+- `[FAKT]` `ma3.BigVersion` = `2.5.1.1`, **Lua 5.5** (w 2.4.2.2: 5.4). Kod ABE (TSTL, `luaTarget` 5.4) działa bez zmian: Verify All
+  `PASS` na 2.5.1.1.
+- `[FAKT]` `HelpLua` (zapis `gma3_library/grandMA3_lua_functions.txt`), różnice 2.4.2.2 → 2.5.1.1: nowa
+  `GeneratePhasersForChannels`, `Aquire` → `Acquire`, `CompareHandle` ma 2 argumenty. Nic z tego nie jest używane w ABE
+  (poza ewentualnie `GeneratePhasersForChannels`, zob. 10.4).
+- `[FAKT]` Komunikaty zmieniły brzmienie: `Illegal object` → `Object not found`; `OK:ReloadUI` → `OK: ReloadUI "All"`
+  (spacja i cudzysłowy); źródło wpisu `LUA :` → `MainTask :`. Wzorce w moście: `tools/ma3-bridge/server/tools.mjs`
+  (odmowy) i `reload.mjs` (reload) zostały dostosowane.
+- `[FAKT]` `app_terminal` 2.5 przy zapisie do pliku/potoku buforuje wyjście blokami (live System Monitor nie dociera);
+  pod konsolą (ConPTY) działa. `sysmon <ip>` przyjmuje adres; bez adresu terminal łączy się z martwym `2.0.x.x`.
+  Rozwiązanie: `tools/ma3-bridge/scripts/sysmon-conpty.ps1` + `sysmon-listener.ps1` (opóźnienie ok. 270 ms).
+
+### 10.2 Pule i import/eksport
+- `[FAKT]` Pule uniwersalne 21–25 istnieją (nazwy domyślne `All 1`..`All 5`, 1000 slotów, **tryb Selective**). Pule 10–20
+  nie istnieją (`Cannot Create Object` przy `Import`/`Store`/`Insert`).
+- `[FAKT]` `Set Preset 21 "PresetMode" "Universal"` przestawia pulę na Universal (`List Preset 21` pokazuje `Universal`,
+  eksport ma `PresetMode="Universal"`). `Label Preset 21 "FX Generic"` nazywa pulę.
+- `[FAKT]` `Import Preset <pula>.<nr> "plik"` importuje plik z elementami `<Preset>` w korzeniu `<GMA3>` (pliki puli mają
+  rozszerzenie `.presets.xml`, eksport jednego presetu `.xml`). Import nieistniejącego pliku tworzy **pusty obiekt**
+  (`4.99 "Preset 99"`) — nie testować tak na pulach ABE.
+- `[FAKT]` `Delete Preset 21.1 Thru 65 /NoConfirm` usuwa zakres; `Export Preset 21 "x" /NoConfirm` eksportuje całą pulę.
+- `[FAKT]` Biblioteka `FX Generic` ze starego show to kopie **per fixtura** (`IDType=0`, `ID` fixtur starego show);
+  import do ABE zachował 114 z 1441 phaserów (pasujące ID) — nie nadaje się do importu.
+- `[FAKT]` `List Preset 21.1 Thru 21.70` nie wypisuje dzieci; weryfikować eksportem (`Export Preset 21`).
+
+### 10.3 Phasery w programmerze (API Lua)
+- `[FAKT]` `GetUIChannelIndex(selected, GetAttributeIndex("Dimmer"))` zwraca indeks kanału; kolejność selekcji = `gridpos`
+  0..n−1. `GetProgPhaser(ui,false)` zwraca tabelę: pola (`rel_preset`, `abs_preset`, `phase`, `speed`, `gridpos`, maski)
+  i kroki pod indeksami 1..n (`relative`, `accel`, `decel`, `trans`, `width`, `absolute`).
+- `[FAKT]` `SetProgPhaser(ui, {[1]={relative,accel,decel,trans,width}, [2]=...})` tworzy phaser z krokami; `Store Preset 21.n
+  /Overwrite /NoConfirm` zapisuje go. Preset w trybie Universal przechowuje **jednego reprezentanta** (phaser fixtury
+  źródłowej); `At Preset 21.n` na dowolnych fixturach daje te same kroki i `rel_preset = Preset 21.n`.
+- `[FAKT]` `width` kroku jest ograniczone do 100 (150 zapisuje się jako 100). Szerokości biblioteki sumują się do 200,
+  więc ABE skaluje je tak, by największa wynosiła 100 (proporcje cyklu bez zmian). `[HIPOTEZA]` konsola gra szerokości
+  jako proporcje; brak obserwacji wizualnej.
+- `[FAKT]` Sekwencja efektu: `Group <ALL strefy>`, `At Preset 1.11` (baza), `At Preset 21.n` (kształt) **komendami**, potem
+  `SetProgPhaser(ui, { phase = x })` z samym polem `phase` na każdym kanale, `Store Sequence N Cue 1 /Overwrite /NoConfirm`.
+  Eksport: na fixturę `AbsPreset="uDimmer.FULL" RelPreset="u'FX Generic'.'Dim Sine'" Phase="-24" GridPos=i`.
+  Warianty gorsze: `SetProgPhaser` z całą tabelą (gubi referencje, wpisuje kroki), z jawnymi uchwytami presetów
+  (`AbsPreset="Dimmer.FULL"` bez `u`), `SetProgPhaser` z `rel_preset` bez przywołania komendą (zapis do cue gubi
+  `rel_preset` i `phase`).
+- `[FAKT]` Eksport sekwencji dołącza zależności (`DependencyExport > Dependency > Preset > PresetData`) — ich phasery
+  (`Selective="Universal"`) nie należą do cue; przy liczeniu phaserów pomijać `DependencyExport`.
+- `[TEST]` `GeneratePhasersForChannels(ui, {rel_preset|abs_preset|kroki, speed, phase})` wywołane w trzech wariantach
+  (kroki + faza; `rel_preset`; `abs_preset` + `rel_preset`) nie zmieniło phaserów w programmerze (bez błędu). Znaczenie
+  parametru `ui_channel_index` i warunki działania pozostają nieustalone; ABE go nie używa.
+- `[TEST]` Receptury 2.5 (Edit Recipe Mode dla phaser recipes, „Turn into Phaser Recipe”): według dokumentacji MA to UI;
+  odpowiedników komend/Lua nie sprawdzano.
+
+### 10.6 Receptury (standard recipe) tworzone komendami — działa (2.5.1.1, showfile ABE, 2026-10-25) `[FAKT]`
+Test na sekwencji 9990 (usunięta, `ma3_diff` identyczny), wyniki z eksportu XML (`Export Sequence N "x" /NoConfirm`).
+```
+Store Sequence N Cue 1 Part 1.1 /Overwrite /NoConfirm       -> pusta linia StandardRecipe (programmer pusty)
+Assign Group 1000 At Sequence N Cue 1 Part 1.1               -> Selection="Default.Groups.Viper ALL"
+Assign Preset 21.2 At Sequence N Cue 1 Part 1.1              -> Preset="…PresetPools.FX Generic.Dim Sine"
+Set Sequence N Cue 1 Part 1.1 Property "PhaseFromX" "0"      -> przyjęte (też "PhaseToX")
+Store Sequence N Cue 1 Part 1.2 …  (druga linia receptury: Assign Group + Assign Preset 1.11 = baza FULL)
+Cook Sequence N /Overwrite /NoConfirm
+```
+- Po `Cook`: 15 phaserów (fixtury grupy) z `AbsPreset=uDimmer.FULL`, `RelPreset=u'FX Generic'.'Dim Sine'`, fazami
+  `0, -24 … -336` — identycznie jak w sekwencjach z `fx_dimmer`. `EditRecipe` NIE jest potrzebne do tworzenia linii.
+- **Edycja** istniejącej receptury działa: `Assign Preset 21.17 At … Part 1.1` + `Set … "PhaseToX" "-180"` + `Cook /Overwrite`
+  zmieniły `RelPreset` na `Dim Saw` i fazy na `0 … -180`; baza `uDimmer.FULL` została.
+- Rozstaw faz: `PhaseToX = -360` daje krok 360/n (koniec zakresu nie wchodzi, 0 … -336 dla n=15), a `-180` daje 180/(n-1)
+  (koniec wchodzi, 0 … -180). MA3 traktuje ±360 jako pełny obrót.
+- `Store` z **niepustego programmera** na `Part 1.1` tworzy `StandardRecipe` o nazwie `[Int. Preset 1]` (wewnętrzny preset z
+  15 phaserami, bez `Selection`/`Preset`) — to nie jest receptura z odwołaniem; w trybie `EditRecipe` + `Group` + `At Preset`
+  linia wychodzi pusta (bez Selection/Preset).
+- `EditRecipe` (słowo kluczowe) odpowiada `OK: EditRecipe Programmer` za każdym razem (przełącznik; stanu z logu nie widać).
+- **Phaser recipe komendami — działa** (2.5.1.1, 2026-10-25). Komendy odczytane z System Monitor po ręcznym zrobieniu
+  receptury w GUI (GUI loguje wykonywane komendy) i odtworzone z `ma3_send_command`; wynik identyczny z GUI (eksport XML):
+  ```
+  Store Type 'PhaserRecipe' Programmer 0.1 /Merge /PhaserData='No'   (tworzy PhaserRecipe w programmerze)
+  Assign Group 1000 At Programmer 0.1 /Embed                         (GUI: "At PhaserRecipe 1" — poza oknem edycji -> Illegal object)
+  Assign Shape 1 At Programmer 0.1 /Embed                            (Shape 1 'Sine' z puli Shapes; powstają 2 kroki)
+  Store Sequence N Cue 1 /Overwrite /NoConfirm                       (zapis; linia = "Sequence N Cue 1 Part 0.1")
+  Assign Preset 1.1  At Sequence N Cue 1 Part 0.1.1.1.1 /Embed       (krok 1, Value Source 1 = Dimmer OFF)
+  Assign Preset 1.11 At Sequence N Cue 1 Part 0.1.1.2.1 /Embed       (krok 2 = Dimmer FULL)
+  Set Sequence N Cue 1 Part 0.1 Property "PhaseFromX" "0"  /  "PhaseToX" "-360"
+  Cook Sequence N /Overwrite /NoConfirm
+  ```
+  Adres kroków: `Part 0.<linia>.<PhaserRecipeSteps=1>.<krok>.<Value Source>`. Efekt: `PhaserRecipe` (`Selection=Viper ALL`,
+  `Shape=Shapes.Sine`, kroki `Preset=Dimmer.OFF` / `Dimmer.FULL`), po `Cook` 15 phaserów z `Phase` 0, −24 … −336.
+  Phaser recipe używa puli **Shapes** (wbudowane kształty), a nie naszych presetów z puli 21 `FX Generic`.
+- `EditRecipe` przełącza tryb, ale do powyższych komend nie jest potrzebny (adres `Programmer 0.1` zastępuje kontekst okna).
+
+- **Odczyt linii receptury z Lua** (używane przez `CheckEffectRecipes`): `ObjectList("Sequence N Cue 1 Part 0.1")[1]`, potem
+  `handle.Get(handle, "SELECTION" | "SHAPE" | "SPEEDFROMX" | "PHASETOX")`. `Get` zwraca **adresy obiektów**: `SELECTION` = `"Group 1000"`,
+  `SHAPE` = `"Shape 1"` (nie nazwy); `SPEEDFROMX` = `"60.00 BPM"`, `PHASETOX` = `"-360.00"`.
+- **Kierunek wachlarza Pan zależy od strefy** (2026-10-25): komenda `Attribute "Pan" At <max> Thru <min>` z tymi samymi liczbami
+  daje w Z01/Z05 pierwszą fixturę na `max`, a w Z02–Z04 na `min` (użytkownik ustawił tam referencje lustrzanie: max=−63, min=+63).
+  Weryfikacja sprawdza więc końce wachlarza i odwrócenie FAN OUT względem FAN IN, a kierunek względem kolejności selekcji
+  tylko zgłasza (`INFO`). Przyczyna odwrócenia w Z02–Z04 niezbadana `[TEST]`.
+- Nazwy sekwencji są unikalne w puli: przy kolizji MA dopisuje `#2` do nazwy (po skasowaniu duplikatu `Label` nadaje nazwę bez sufiksu).
+
+#### Porównanie standard recipe (A) vs phaser recipe (B) na Z01, 2.5.1.1, 2026-10-25 `[FAKT]` (sekwencje 9993–9996)
+- Oba cook'ują się do **dwukrokowych phaserów Dimmer na każdej fixturze** z tą samą fazą (0, −24 … −336) i amplitudą 0 → 99,6.
+  A: `AbsPreset=uDimmer.FULL` + `RelPreset='FX Generic'.'Dim Sine'` (kroki `Absolute 99.6/Relative −100` i `Relative 0`).
+  B: kroki `Integrated="Dimmer.OFF"` → `Dimmer.FULL`, `Accel/Decel −100 Proportional`, bez `RelPreset`.
+- **Prędkość:** `Set … Property "SpeedFromX" "120"` + `Cook` działa w obu (`Speed="33554432"` w phaserze) — identycznie.
+- **Zmiana kształtu** na istniejącej recepturze: A `Assign Preset 21.17 At … Part 1.1`, B `Assign Shape 3 At Sequence N Cue 1 Part 0.1 /Embed`;
+  w B kroki (presety) zostają, zmienia się tylko kształt (`Ramp Up`: drugi krok `Trans 0`).
+- Pula **Shapes** (22 wbudowane): 1 Sine, 2 Linear, 3 Ramp Up, 4 Ramp Down, 5 Snap, 6 Trapeze, 7 Chase, 8 Sine 1/2, 9 Linear 1/2,
+  10 Ramp Up 1/2, 11 Ramp Down 1/2, 12 Snap 1/2, 13 Strobe, 14 Circle, 15 Circle Inverted, 16 Eight, 17 Eight Inverted,
+  18 Relative Sine, 19 Flyout, 20 Flyout Inverted, 21 Wipe In, 22 Wipe Out.
+- **Dodanie kroku:** `Insert Sequence N Cue 1 Part 0.1.1.3` dodaje 3. krok; `Assign Preset 1.6 At … Part 0.1.1.3.1 /Embed` ustawia jego wartość.
+  Test 3 kroków (`Dimmer.OFF`, `FULL`, `50%`) + `Assign Shape 7` (Chase): ugotowane 3 kroki na fixturze, `Width` 6,67 / 93,3 / 93,3.
+- **Pan jako kroki (B):** `Assign Preset 2.23/2.24 …Part 0.1.1.<krok>.1` przyjęte, 15 phaserów Pan, kroki `Integrated="Position.'PAN MAX REF'"`
+  → `'PAN MIN REF'` z wartościami `+63°` / `−63°`. **To nie anomalia:** w trakcie sesji użytkownik sam ustawił `2.23` na +63° (w prawo)
+  i `2.24` na −63° (w lewo); poprzednio miałem tam testowe 100°/0°. Kroki zgadzają się więc z aktualną zawartością presetów.
+  ABE nie zakłada symetrii: `2.23` = jeden koniec zakresu, `2.24` = drugi (dowolne wartości).
+
+### 10.5 Jednostki Pan, `Thru` między presetami, zakres z funkcji kanału (2.5.1.1, 2026-10-25) `[FAKT]`
+- `Attribute "Pan" At <n>` bierze **stopnie fizyczne** (0 = środek). Dla Mac Viper `PHYSICALFROM = 270`, `PHYSICALTO = -270`;
+  `GetProgPhaser(ui,false)[1].absolute` to procent zakresu (UI): `0 → 50 %`, `100° → 68.5185 %`, wzór
+  `stopnie = PHYSICALTO + procent/100·(PHYSICALFROM − PHYSICALTO)`. Odczyt: `GetChannelFunction(ui, attrIndex)` i
+  `cf.Get(cf, "PHYSICALFROM")`. `(Max Pan)` ze starego kodu odpowiadało ChannelSetowi „max” tej funkcji.
+- `Attribute "Pan" At Preset 2.23 Thru Preset 2.24` **nie** rozkłada wartości po selekcji (wszystkie fixtury dostały wartość
+  drugiego presetu): `Thru` między presetami przeznacza numery presetów, nie wartości.
+- `At Absolute 100` zapisane w referencji dało ten sam odczyt co `At 100` (obie formy = stopnie).
+- Rozwiązanie w ABE: odczyt referencji 2.23/2.24 z programmera w stopniach i `At <max> Thru <min>` (zob. ABE-T15).
+- Przy okazji: `Dump()` obiektu zwraca tekst (`cf.Dump(cf)`), kilkuliniowe `Echo` bywa obcinane w przechwyceniu `run_test` do ostatniej linii; pełny tekst jest w System Monitor.
+- Odmowy komend w 2.5 mają inną treść niż w 2.4: `Object not found: …` zamiast `Illegal object`.
+
+### 10.4 Regresja 2.5: `position_derived` zawiesza Build All (naprawione, zob. ABE-T15 i 10.5)
+- `[FAKT]` Komenda `Attribute "Pan" At Absolute Physical (Max Pan) Thru (Min Pan)` (używana w FAN IN/OUT i X_ w
+  `Presets/Position.ts`) na 2.5.1.1 **nie kończy się**: w System Monitor jest `begin`, brak `OK:`/błędu, korutyna
+  wtyczki/handlera czeka bez końca (kolejne polecenia OSC działają). Skutek: Build All (tryb 40) i „Build everything” w
+  GUI zatrzymują się na `PRESET BUILD -> FAN IN LOW`; sekcje po `position_derived` nie są wykonywane. Na 2.4.2.2
+  przechodziło. Nie naprawiono (poza zakresem T14). Sekcje uruchamiane pojedynczo (tryb 43) działają.
+- `[FAKT]` (obserwacja użytkownika, 2026-10-25) W trakcie zawieszenia MA3 wyświetla okno z prośbą o podanie wartości „max pan”.
+  `[HIPOTEZA]` 2.5 traktuje `(Max Pan)` / `(Min Pan)` w nawiasach jako nierozpoznaną zmienną i pyta o jej wartość zamiast
+  użyć fizycznego zakresu atrybutu; Lua czeka na odpowiedź w oknie. Kierunek naprawy do sprawdzenia (`[TEST]`, z kimś przy
+  MA3): jawne liczby fizyczne Pan (z danych fixtury) zamiast `(Max Pan)`/`(Min Pan)`, albo wyliczenie wartości w kodzie.
+
+### 10.7 Color picker: presety Color per strefa i makra klikania (2.5.1.1, showfile ABE, 2026-10-25) `[FAKT]`
+- Pula Color ma pojemność **1000** (`ma3_snapshot`), więc presety stref są `4.<id strefy * 100 + slot>` (slot 1 = wybrany, 2 = fx;
+  3/4 zarezerwowane na bump/flash), dla stref 1–9. Makra: `100*id + kolor` (COLOR), `+20` (FX), „wszystkie strefy” `50/70 + kolor`.
+- `Copy Preset 4.<n> At Preset 4.<cel> /Overwrite /NoConfirm` tworzy/nadpisuje preset docelowy (bez odmowy, pula 18 -> 19).
+- Makro tworzone składnią z `PositionMacro.ts` (`Store Macro N /Overwrite`, `Store Macro N.k`, `Set Macro N.k Property "Command" '...'`)
+  + `Assign Appearance <101+n> At Macro N`: 288 makr, zero odmów w System Monitor. `Go Macro 112` (Z01 Blue) przenosi zawartość:
+  `Preset 4.101` czyta się potem jako RGB 0/0/100 (`CheckColorPicker` wykrył niezgodność po podstawieniu złego appearance).
+- Niezmiennik weryfikacji: appearance presetu strefy wskazuje kolor `n` (`APPEARANCE` -> numer), RGB presetu = RGB globalnego `4.n`.
+- `Get(…, "APPEARANCE")` zwraca tekst z numerem (parsowany pierwszą liczbą).
+- **Projekt wzorowany na starym TSZ Color Picker (2026-10-25):** kolor wybrany per strefa = **sekwencja** `zone.start+400+kolor` (recepta standard: GRID + globalny kolor; cue command kopiuje kolor do presetu strefy; `PreferCueAppearance` + wygląd „nieaktywny” `200+n` na sekwencji i pełny `100+n` na cue; kolejny kolor wyłącza poprzedni). „Wszystkie strefy” = makro `50+n` (`Go Sequence a + b + …`, bez stanu). FX Color globalny = makro `70+n`: kopiuje do presetów FX wszystkich stref, zmienia appearance własny i całego zakresu makr FX (`Assign Appearance 201 Thru 218 At Macro 71 Thru 88`, potem własny pełny). Makra per strefa z pierwszej wersji usunięte (`Delete Macro N /NoConfirm`).
+- `[FAKT]` na 2.5.1.1 (eksport XML sekwencji): `Set Sequence N Property "PreferCueAppearance" "Yes"`, `"Priority" "Lowest"` oraz `Assign Appearance A At Sequence N` / `… Cue 1` są zapisywane; `Set Sequence N Cue 1 Property "Command" '…'` ląduje jako `Command` części cue; `Set … Cue 1 Property "CueFade" "2"` -> `CueInFade="2.000"`. `OffWhenOverridden` jest przyjęte, ale eksport go nie pokazuje (działanie potwierdzone zachowaniem, niżej).
+- `[FAKT]` `Go Sequence 1403`: cue command rozdzielony `;` wykonuje wszystkie trzy komendy (`Copy`, `Label`, `Assign Appearance`), wpisy `(Sequence 1403 'Z01 COL Red'.Cue 1.Part 0)OK: …` w System Monitor. Start `Go Sequence 1412` powoduje `OSC Output: /14.14.1.7.1403 … Off` w tej samej chwili: poprzedni kolor wyłącza się sam, więc przycisk wraca do wyglądu nieaktywnego (to, co robiło `OffWhenOverridden` w starym pluginie).
+- `[FAKT]` `Copy Preset A At Preset B /Overwrite` zmienia nazwę celu na unikalną (`White#2`), jeśli nazwa jest zajęta: po kopii zawsze `Label` (jest w liście komend kliknięcia).
+- `[FAKT]` `Store Macro N /Overwrite` nie czyści linii powyżej nowych: linie istniejącego makra czyścimy komendą `Delete Macro N.1 Thru /NoConfirm` (przyjęta) i zapisujemy je od nowa. **Nie kasować samego makra**: `Delete Macro N` usuwa też jego kafelek z każdego layoutu (po takim przebiegu z layoutu 10 zniknęło 36 przycisków makr, sekwencje zostały, bo były tylko nadpisywane przez `Store … /Overwrite`). Naprawa: parametr sekcji `color_layout` `ABE_Cfg_color_layout_repair = 1` dokłada brakujące przyciski makr (po udanym przebiegu wraca do 0).
+- **Layout koloru (sekcja `color_layout`, layout 10 „COLOR PICKER”, 2026-10-25) `[FAKT]`:** 171 elementów (rząd ALL = makra `50+n`, rząd na strefę = sekwencje `zone.start+400+n`, rząd FX = makra `70+n`, etykiety), kafelki 50x50, kolumna etykiet 150, wiersze w dół (`posy` -50 na wiersz). Składnia z 1.8 działa: `Assign Sequence|Macro N At Layout L` dodaje element na końcu, potem `Set Layout L.k posx|posy|positionw|positionh|visibilitybar|visibilityindicatorbar|visibilityborder|visibilityicon|visibilityobjectname <wartość>` i `'Action' 'Go+'`; eksport XML: 162 x `Go+` + 9 etykiet, obiekty 36 makr + 126 sekwencji.
+- `[FAKT]` Pusty element (etykieta, `Store Layout L.k`) odrzuca `visibilitybar`, `visibilityindicatorbar` i `'Action'` („Illegal property”); przyjmuje `posx/posy/positionw/positionh`, `visibilityborder/icon/objectname`, `bordersize`, `'CustomTextText'`, `'CustomTextSize'`. Te same ustawienia kafelka z obiektem są przyjmowane.
+- Sekcja buduje layout tylko gdy jest pusty (<= 1 element); ręcznie ułożony layout zostaje, przebudowa wymaga parametru `ABE_Cfg_color_layout_rebuild = 1` (po udanej przebudowie wraca do 0). Przy błędzie w trakcie budowy layout jest czyszczony, żeby następny przebieg zbudował go od nowa.
+- **Obrazy w appearance przycisków koloru (2026-10-25) `[FAKT]`:** grafiki ze starego pickera są w bibliotece MA3 (`gma3_library/media/images/tsz_*.png` + `.png.xml`) i są białymi maskami tintowanymi przez `ImageR/G/B`. Import do puli Images (pula 3): `UpdateContent Image 'Images'`, `Import Image "Images".<n> /File "<nazwa>.png.xml" /Path "<biblioteka>" /nc` (OK), potem `Assign Image 3.<n> At Appearance <a>` (OK; eksport appearance pokazuje zależność `ShowData.MediaPools.Images.<nazwa>` i `MediaFileName="CUSTOM/<nazwa>.png"`). `Set Appearance 'ImageMode' 'Image'` -> „Illegal value”, działa `'Bar'` (jak w starym pluginie). ABE używa 4 obrazów pod 3.901–3.904: `tsz_col_single_inactive` (okrąg), `tsz_col_single_active` (okrąg z gwiazdką), `tsz_col_fx_active` (okrąg „FX”), `tsz_col_all_active` (strzałka). Appearance: `200+n` okrąg (sekwencja nieaktywna), `300+n` gwiazdka (cue = wybrany), `400+n` FX, `500+n` strzałka (ALL); presety nadal mają paski `100+n`. Przycisk wybrany/niewybrany to appearance sekwencji vs cue, tint = RGB koloru.
+- `[FAKT]` Niedostępne w bibliotece: wariant „błyskawica” `col_fx_active_a` (jest tylko w `Desktop/images/tsz__color_picker__v2_2_2_dev.zip`). Pliki obrazów NIE są osadzone w ABE (korzysta z biblioteki MA3 na tym komputerze); na innym komputerze brak plików = appearance zostaje paskiem koloru, z notatką w wyniku sekcji.
+- `[TEST]` do potwierdzenia okiem na konsoli: wygląd przycisków (aktywny/nieaktywny) na layoucie, płynność przejścia kolorów (CueFade 1 s).
+
+#### Efekty koloru (sekcja `fx_color`, 2.5.1.1, 2026-10-25) `[FAKT]`
+- Receptura phasera na grupie GRID strefy, kroki = `Preset 4.<id*100+1>` i `4.<id*100+2>`; sekwencja `zone.start + 300 + nr kształtu`, kolor bazowy `zone.start + 300` (standard recipe: GRID + `4.<id*100+1>`).
+- Eksport XML (`Export Sequence N "x" /NoConfirm` -> `gma3_library/datapools/sequences/x.xml`): `PhaserRecipeValueSource Preset="…PresetPools.Color.Viper Color"` i `…Viper FX Color`, czyli krok **wskazuje obiekt presetu** (referencja), nie kopię wartości. Podmiana zawartości presetu makrem powinna więc zmieniać efekt; sam wygląd na świetle `[TEST]`.
+- Strefa z grupami DOMAIN (Z06): jedna sekwencja, kilka linii receptury (`Store Type 'PhaserRecipe' Programmer 0.2 …`, ścieżki `Part 0.2…`); eksport pokazuje dwa `PhaserRecipe` z tymi samymi krokami, `CheckEffectRecipePlan` potwierdza grupy 6011 i 6014.
+- Standard recipe z kilkoma liniami: `Store Sequence N Cue 1 Part 1.2 /Overwrite /NoConfirm` + `Assign Group` + `Assign Preset` (Z06: grupy 6011 + 6014).
+- Walidator `ma3_obj_dump` przyjmuje tylko linię receptury (`Part 0.k`), nie krok (`Part 0.1.1.1.1` -> `invalid recipe path`); kroki sprawdzać eksportem XML.
+- Efekty Dimmer (`fx_dimmer`) też na grupie GRID strefy (Z06: 6011 + 6014): run `42/0`, verify `324/0`.
+- **Przełączanie linii receptury GRID <-> LINEAR `[FAKT]` (2.5.1.1, 2026-10-25):** `Assign Group <linear> At Sequence N Cue 1 Part 0.k`
+  (np. `Assign Group 1002 At Sequence 1301 Cue 1 Part 0.1`) jest przyjęte; linia dostaje nazwę `[1002 'Viper LINEAR'/1 'Sine']`, kroki
+  (`Viper Color`/`Viper FX Color`) zostają, eksport pokazuje zależność od `Viper LINEAR`. Powrót tą samą komendą z numerem GRID. Stary FX Setter
+  robił to przez `recipe.selection = FromAddr("Groups.<n+1>", DataPool())` + `Cook Sequence N /Overwrite` (LINEAR = GRID + 1);
+  `Cook` nie był tu potrzebny. Weryfikacja sekcji akceptuje GRID albo LINEAR na linii. Ponowne uruchomienie sekcji przywraca GRID.
+- Wyjście `ma3_run_test` bywa obcięte przed końcem sekcji: wynik sekcji brać z System Monitor (`SECTION … run -> executed=… failed=…`).

@@ -2,6 +2,8 @@ import { ABEDiscoveredPatch } from "../Fixtures/Discovery";
 import { BuildGroups } from "../Groups/Manager";
 import { GetPositionDefinitions } from "../Presets/Definitions";
 import { BuildReferencePositionCaptureStep } from "../Presets/Position";
+import { PositionKeyNeedsPan } from "../Presets/PanFan";
+import { PAN_REFERENCE_MISSING_NOTE, ReadZonePanReference } from "../Presets/PanReference";
 import { GetGlobalPositionPresetNumber } from "../Presets/Numbers";
 import { ExecutePresetCapturePlan } from "../Presets/Builder";
 import { BuildAndCreatePositionMacro } from "../Presets/PositionMacro";
@@ -22,11 +24,14 @@ import {
 } from "../Presets/Registration";
 import { ABESection, ABESectionContext, ABESectionResult } from "./Types";
 import { IsParamTrue } from "./Params";
+import { RegisterColorPickerSections } from "./ColorPicker";
+import { RegisterEffectSections } from "./Effects";
 import { RegisterSection } from "./Registry";
 import {
     CheckColorRecall,
     CheckDimmerRecall,
     CheckObjectExists,
+    CheckPanFan,
     CheckPlanInPool,
     CheckPoolNumbers,
     GetAllFixtures,
@@ -105,18 +110,29 @@ const groupsSection: ABESection = {
 
 /* ---------------------------------------------------------------- position */
 
-function BuildDerivedPositionSteps(discovery: ABEDiscoveredPatch): ABEPresetCaptureStep[] {
+/*
+ * With `notes` (run) the Pan range of each zone is read from the operator's references 2.23/2.24 and the fan presets
+ * of a zone without them are skipped with a note. Without `notes` (plan preview) nothing is sent to MA3.
+ */
+function BuildDerivedPositionSteps(discovery: ABEDiscoveredPatch, notes?: string[]): ABEPresetCaptureStep[] {
     const steps: ABEPresetCaptureStep[] = [];
     for (let z = 0; z < discovery.zones.length; z++) {
         const fixtures = discovery.zones[z].fixtures;
         if (fixtures.length === 0) continue;
+        const resolve = notes !== undefined;
+        const pan = resolve ? ReadZonePanReference(fixtures[0].zone) : null;
+        let skipped = 0;
         const definitions = GetPositionDefinitions(fixtures[0]);
         for (let d = 0; d < definitions.length; d++) {
             const definition = definitions[d];
             if (!definition.enabled) continue;
             const presetNumber = GetGlobalPositionPresetNumber(definition.offset);
             if (IsCalibration(presetNumber)) continue;
-            steps.push(BuildReferencePositionCaptureStep(fixtures, definition, presetNumber) as any);
+            if (resolve && pan === null && PositionKeyNeedsPan(definition.key)) { skipped++; continue; }
+            steps.push(BuildReferencePositionCaptureStep(fixtures, definition, presetNumber, undefined, pan) as any);
+        }
+        if (notes !== undefined && skipped > 0) {
+            notes.push("UWAGA: " + PAN_REFERENCE_MISSING_NOTE + fixtures[0].zone.key + " — pominięto " + String(skipped) + " presetów (wachlarze, X, 3 FAN)");
         }
     }
     return steps;
@@ -139,15 +155,16 @@ const positionDerivedSection: ABESection = {
         if (calibrationCheck.failed > 0) {
             notes.push("UWAGA: brak kalibracji pozycji 1/2/3/11 — pochodne zostaną zbudowane z pustych danych");
         }
-        const result = RunSteps(BuildDerivedPositionSteps(context.discovery));
+        const result = RunSteps(BuildDerivedPositionSteps(context.discovery, notes));
         result.notes = notes;
         return result;
     },
-    verify(): ABESectionResult {
+    verify(context: ABESectionContext): ABESectionResult {
         const check = NewCheck();
         const numbers: number[] = [];
         for (let n = 1; n <= 22; n++) numbers.push(n);
         CheckPoolNumbers(check, 2, numbers);
+        CheckPanFan(check, context.discovery);
         return FromCheck(check);
     },
 };
@@ -244,6 +261,7 @@ const colorAppearanceSection: ABESection = {
         const result = ExecuteColorAppearanceBuild(GetAllFixtures(context.discovery));
         const notes: string[] = [];
         if (result.unavailable > 0) notes.push("kolory bez odczytu RGB: " + String(result.unavailable));
+        for (let n = 0; n < result.notes.length; n++) notes.push(result.notes[n]);
         return Result(result.applied, result.unavailable, notes);
     },
     verify(): ABESectionResult {
@@ -408,4 +426,6 @@ export function RegisterBuiltinSections(): void {
     RegisterSection(beamSection);
     RegisterSection(zoomSection);
     RegisterSection(focusSection);
+    RegisterColorPickerSections();
+    RegisterEffectSections();
 }

@@ -1,5 +1,7 @@
 import { ABEDiscoveredPatch, ABEDiscoveredZone } from "../Fixtures/Discovery";
 import { ABEZone } from "../Core/Zones";
+import { ABEPanReference, PanFanInCommand, PanFanOutCommand, PanValueCommand } from "./PanFan";
+import { PAN_REFERENCE_MISSING_NOTE, ReadZonePanReference } from "./PanReference";
 import {
     GROUP_ROLE_MASTER,
     GROUP_ROLE_FIX_ODD,
@@ -107,6 +109,15 @@ function BuildThreeFan(lines: ABEPositionMacroLine[], zone: ABEZone, straightPre
     StorePreset(lines, globalPreset, name);
 }
 
+function BuildThreeFanWings(lines: ABEPositionMacroLine[], zone: ABEZone, straightPreset: number, pan: ABEPanReference, globalPreset: number, name: string): void {
+    SelectPositionMaster(lines, zone);
+    AddLine(lines, "At Preset 2." + String(straightPreset));
+    AddLine(lines, "Set Selection MAtricks \"XWings\" 3");
+    AddLine(lines, PanFanInCommand(pan));
+    AddLine(lines, "Reset Selection MAtricks");
+    StorePreset(lines, globalPreset, name);
+}
+
 function BuildZoneContribution(lines: ABEPositionMacroLine[], discoveredZone: ABEDiscoveredZone): void {
     const zone = discoveredZone.zone;
     if (discoveredZone.fixtures.length === 0) return;
@@ -120,74 +131,63 @@ function BuildZoneContribution(lines: ABEPositionMacroLine[], discoveredZone: AB
     const fixEven = GetZoneGroupNumber(zone, GROUP_ROLE_FIX_EVEN);
     const fixOdd = GetZoneGroupNumber(zone, GROUP_ROLE_FIX_ODD);
 
+    // The Pan range is the operator's (2.23 PAN MAX REF / 2.24 PAN MIN REF), read here and written as numbers.
+    // Without it the Pan-dependent presets of this zone are skipped rather than guessed.
+    const pan = ReadZonePanReference(zone);
+    if (pan === null) Echo("[ABE] MACRO SKIP fans/X/3 FAN -> " + PAN_REFERENCE_MISSING_NOTE + zone.key);
+
     AddLine(lines, "ClearAll");
 
-    SelectPositionMaster(lines, zone);
-    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPanBase");
-    StoreTemporaryPreset(lines, tempLowPan);
+    if (pan !== null) {
+        SelectPositionMaster(lines, zone);
+        AddLine(lines, PanFanInCommand(pan));
+        StoreTemporaryPreset(lines, tempFanInPan);
 
-    SelectPositionMaster(lines, zone);
-    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan Thru $ABE_Pos_MinPan");
-    StoreTemporaryPreset(lines, tempFanInPan);
+        SelectPositionMaster(lines, zone);
+        AddLine(lines, PanFanOutCommand(pan));
+        StoreTemporaryPreset(lines, tempFanOutPan);
 
-    SelectPositionMaster(lines, zone);
-    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan Thru $ABE_Pos_MaxPan");
-    StoreTemporaryPreset(lines, tempFanOutPan);
+        // X: only this operation needs alternating physical fixture heads.
+        // Multi-instance: FIX ODD/FIX EVEN (never pixel ODD/EVEN).
+        if (multiInstance) {
+            AddLine(lines, "Group " + String(fixEven));
+            AddLine(lines, PanValueCommand(pan.max, "max"));
+            AddLine(lines, "Group " + String(fixOdd));
+            AddLine(lines, PanValueCommand(pan.min, "min"));
+        }
+        else {
+            AddLine(lines, "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_EVEN)));
+            AddLine(lines, PanValueCommand(pan.max, "max"));
+            AddLine(lines, "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_ODD)));
+            AddLine(lines, PanValueCommand(pan.min, "min"));
+        }
+        StoreTemporaryPreset(lines, tempXPan);
 
-    // X: only this operation needs alternating physical fixture heads.
-    // Multi-instance: FIX ODD/FIX EVEN (never pixel ODD/EVEN).
-    if (multiInstance) {
-        AddLine(lines, "Group " + String(fixEven));
-        AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan");
-        AddLine(lines, "Group " + String(fixOdd));
-        AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan");
+        BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_LOW, tempFanInPan, PRESET_POSITION_FAN_IN_LOW, "FAN IN LOW");
+        BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_MID, tempFanInPan, PRESET_POSITION_FAN_IN_MID, "FAN IN MID");
+        BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_UP, tempFanInPan, PRESET_POSITION_FAN_IN_HIGH, "FAN IN HIGH");
+        BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_LOW, tempFanOutPan, PRESET_POSITION_FAN_OUT_LOW, "FAN OUT LOW");
+        BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_MID, tempFanOutPan, PRESET_POSITION_FAN_OUT_MID, "FAN OUT MID");
+        BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_UP, tempFanOutPan, PRESET_POSITION_FAN_OUT_HIGH, "FAN OUT HIGH");
     }
-    else {
-        AddLine(lines, "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_EVEN)));
-        AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan");
-        AddLine(lines, "Group " + String(GetZoneGroupNumber(zone, GROUP_ROLE_ODD)));
-        AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MinPan");
-    }
-    StoreTemporaryPreset(lines, tempXPan);
-
-    BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_LOW, tempFanInPan, PRESET_POSITION_FAN_IN_LOW, "FAN IN LOW");
-    BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_MID, tempFanInPan, PRESET_POSITION_FAN_IN_MID, "FAN IN MID");
-    BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_UP, tempFanInPan, PRESET_POSITION_FAN_IN_HIGH, "FAN IN HIGH");
-    BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_LOW, tempFanOutPan, PRESET_POSITION_FAN_OUT_LOW, "FAN OUT LOW");
-    BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_MID, tempFanOutPan, PRESET_POSITION_FAN_OUT_MID, "FAN OUT MID");
-    BuildFan(lines, zone, PRESET_POSITION_STRAIGHT_UP, tempFanOutPan, PRESET_POSITION_FAN_OUT_HIGH, "FAN OUT HIGH");
     BuildCenter(lines, zone, PRESET_POSITION_STRAIGHT_LOW, PRESET_POSITION_CENTER_LOW, "CENTER LOW");
     BuildCenter(lines, zone, PRESET_POSITION_STRAIGHT_UP, PRESET_POSITION_CENTER_HIGH, "CENTER HIGH");
-    BuildX(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_LOW, tempXPan, PRESET_POSITION_X_LOW, "X LOW");
-    BuildX(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_MID, tempXPan, PRESET_POSITION_X_MID, "X MID");
-    BuildX(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_UP, tempXPan, PRESET_POSITION_X_HIGH, "X HIGH");
 
-    // 3 FAN is a real three-wing fan, not a normal fan followed by a grid rotation.
-    // MAtricks Wings splits the selection into independent wings before the Pan
-    // range is applied. Resetting MAtricks afterwards leaves the calculated Pan
-    // values in the programmer while removing the temporary selection transform.
-    SelectPositionMaster(lines, zone);
-    AddLine(lines, "At Preset 2." + String(PRESET_POSITION_STRAIGHT_LOW));
-    AddLine(lines, "Set Selection MAtricks \"XWings\" 3");
-    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan Thru $ABE_Pos_MinPan");
-    AddLine(lines, "Reset Selection MAtricks");
-    StorePreset(lines, PRESET_POSITION_FAN_3_LOW, "3 FAN LOW");
+    if (pan !== null) {
+        BuildX(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_LOW, tempXPan, PRESET_POSITION_X_LOW, "X LOW");
+        BuildX(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_MID, tempXPan, PRESET_POSITION_X_MID, "X MID");
+        BuildX(lines, zone, multiInstance, PRESET_POSITION_STRAIGHT_UP, tempXPan, PRESET_POSITION_X_HIGH, "X HIGH");
 
-    SelectPositionMaster(lines, zone);
-    AddLine(lines, "At Preset 2." + String(PRESET_POSITION_STRAIGHT_MID));
-    AddLine(lines, "Set Selection MAtricks \"XWings\" 3");
-    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan Thru $ABE_Pos_MinPan");
-    AddLine(lines, "Reset Selection MAtricks");
-    StorePreset(lines, PRESET_POSITION_FAN_3_MID, "3 FAN MID");
+        // 3 FAN is a real three-wing fan, not a normal fan followed by a grid rotation.
+        // MAtricks Wings splits the selection into independent wings before the Pan
+        // range is applied. Resetting MAtricks afterwards leaves the calculated Pan
+        // values in the programmer while removing the temporary selection transform.
+        BuildThreeFanWings(lines, zone, PRESET_POSITION_STRAIGHT_LOW, pan, PRESET_POSITION_FAN_3_LOW, "3 FAN LOW");
+        BuildThreeFanWings(lines, zone, PRESET_POSITION_STRAIGHT_MID, pan, PRESET_POSITION_FAN_3_MID, "3 FAN MID");
+        BuildThreeFanWings(lines, zone, PRESET_POSITION_STRAIGHT_UP, pan, PRESET_POSITION_FAN_3_HIGH, "3 FAN HIGH");
 
-    SelectPositionMaster(lines, zone);
-    AddLine(lines, "At Preset 2." + String(PRESET_POSITION_STRAIGHT_UP));
-    AddLine(lines, "Set Selection MAtricks \"XWings\" 3");
-    AddLine(lines, "Attribute \"Pan\" At Absolute Physical $ABE_Pos_MaxPan Thru $ABE_Pos_MinPan");
-    AddLine(lines, "Reset Selection MAtricks");
-    StorePreset(lines, PRESET_POSITION_FAN_3_HIGH, "3 FAN HIGH");
-
-    AddLine(lines, "Delete Preset 2." + String(tempLowPan) + " Thru " + String(tempXPan));
+        AddLine(lines, "Delete Preset 2." + String(tempFanInPan) + " Thru " + String(tempXPan));
+    }
     AddLine(lines, "ClearAll");
 }
 
@@ -196,9 +196,6 @@ function BuildPositionMacroLines(discovery: ABEDiscoveredPatch): ABEPositionMacr
     AddLine(lines, "ClearAll");
     AddLine(lines, "Delete Preset 2.4 Thru 2.10");
     AddLine(lines, "Delete Preset 2.12 Thru 2.22");
-    AddLine(lines, "SetUserVariable ABE_Pos_MinPanBase 0");
-    AddLine(lines, "SetUserVariable ABE_Pos_MaxPan (Max Pan)");
-    AddLine(lines, "SetUserVariable ABE_Pos_MinPan -$ABE_Pos_MaxPan$ABE_Pos_MinPanBase");
     for (let z = 0; z < discovery.zones.length; z++) BuildZoneContribution(lines, discovery.zones[z]);
     StoreEmptyPreset(lines, PRESET_POSITION_BACKLIGHT, "BACKLIGHT");
     StoreEmptyPreset(lines, PRESET_POSITION_BACKLIGHT_2, "BACKLIGHT 2");

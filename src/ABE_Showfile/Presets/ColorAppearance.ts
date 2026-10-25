@@ -3,7 +3,15 @@ import { GROUP_ROLE_ALL, GetZoneGroupNumber } from "../Groups/Numbers";
 import { ReadSelectionAttribute } from "../Core/ProgrammerRead";
 import { GetColorDefinitions } from "./Definitions";
 import { GetColorZoneRepresentatives } from "./Color";
-import { APPEARANCE_COLOR_BASE } from "./Numbers";
+import { ABEColorImageKey, GetColorImage, ImportColorImages } from "./ColorImages";
+import {
+    APPEARANCE_COLOR_ALL_BASE,
+    APPEARANCE_COLOR_BASE,
+    APPEARANCE_COLOR_FX_BASE,
+    APPEARANCE_COLOR_INACTIVE_BASE,
+    APPEARANCE_COLOR_INACTIVE_FACTOR,
+    APPEARANCE_COLOR_SELECTED_BASE,
+} from "./Numbers";
 
 /*
  * Color Appearance (stage 2): gives every global Color preset 4.<n> a swatch of its real colour.
@@ -23,6 +31,7 @@ export interface ABEColorRGB {
 export interface ABEColorAppearanceResult {
     applied: number;
     unavailable: number;
+    notes: string[];
 }
 
 /* Instance paths seen in the raw hierarchy: N.1 (cell), N.1.1 (leaf under a module), N.2.1. */
@@ -85,11 +94,54 @@ function ReadColorForAppearance(zones: ABEFixture[], presetNumber: number): ABEC
     return null;
 }
 
+interface ABEButtonLook {
+    base: number;
+    label: string;
+    image: ABEColorImageKey;
+    factor: number;
+}
+
+/* The appearances of the colour buttons: not selected, selected (star), selected FX, "all zones" (numbers: Presets/Numbers.ts). */
+const BUTTON_LOOKS: ABEButtonLook[] = [
+    { base: APPEARANCE_COLOR_INACTIVE_BASE, label: "off", image: "CIRCLE", factor: APPEARANCE_COLOR_INACTIVE_FACTOR },
+    { base: APPEARANCE_COLOR_SELECTED_BASE, label: "selected", image: "STAR", factor: 1 },
+    { base: APPEARANCE_COLOR_FX_BASE, label: "fx", image: "FX", factor: 1 },
+    { base: APPEARANCE_COLOR_ALL_BASE, label: "all", image: "ARROW", factor: 1 },
+];
+
+function Scaled(value: number, factor: number): number {
+    return Math.floor(value * factor + 0.5);
+}
+
+/* The Images pool object of an image when it was imported (Presets/ColorImages.ts), else the appearance stays a colour bar. */
+function StoreButtonAppearance(
+    number: number,
+    name: string,
+    image: ABEColorImageKey,
+    available: { [key: string]: boolean },
+    r: number,
+    g: number,
+    b: number,
+    factor: number,
+): void {
+    Cmd("Store Appearance " + String(number) + " /Overwrite");
+    Cmd("Label Appearance " + String(number) + " \"" + Quote(name) + "\"");
+    Cmd("Set Appearance " + String(number) + " 'ImageMode' 'Bar'");
+    if (available[image] === true) Cmd("Assign Image 3." + String(GetColorImage(image).number) + " At Appearance " + String(number));
+    Cmd("Set Appearance " + String(number) + " 'ImageR' '" + String(Scaled(r, factor)) + "'");
+    Cmd("Set Appearance " + String(number) + " 'ImageG' '" + String(Scaled(g, factor)) + "'");
+    Cmd("Set Appearance " + String(number) + " 'ImageB' '" + String(Scaled(b, factor)) + "'");
+    Cmd("Set Appearance " + String(number) + " 'ImageAlpha' '255'");
+}
+
 export function ExecuteColorAppearanceBuild(fixtures: ABEFixture[]): ABEColorAppearanceResult {
     const definitions = GetColorDefinitions();
     const zones = GetColorZoneRepresentatives(fixtures);
+    const notes: string[] = [];
     let applied = 0;
     let unavailable = 0;
+
+    const available = ImportColorImages(notes);
 
     for (let d = 0; d < definitions.length; d++) {
         const definition = definitions[d];
@@ -116,11 +168,23 @@ export function ExecuteColorAppearanceBuild(fixtures: ABEFixture[]): ABEColorApp
         Cmd("Set Appearance " + String(appearance) + " 'ImageAlpha' '255'");
         Cmd("Assign Appearance " + String(appearance) + " At Preset 4." + String(definition.offset));
 
+        /* The button looks: the same colour on four images (circle, circle with a star, FX circle, arrow). */
+        for (let v = 0; v < BUTTON_LOOKS.length; v++) {
+            StoreButtonAppearance(
+                BUTTON_LOOKS[v].base + definition.offset,
+                "ABE " + definition.name + " " + BUTTON_LOOKS[v].label,
+                BUTTON_LOOKS[v].image,
+                available,
+                r, g, b,
+                BUTTON_LOOKS[v].factor,
+            );
+        }
+
         Echo("[ABE] COLOR APPEARANCE -> Preset 4." + String(definition.offset) + " " + definition.name +
             " = R:" + String(r) + " G:" + String(g) + " B:" + String(b) + " (Appearance " + String(appearance) + ")");
         applied++;
     }
 
     Cmd("ClearAll");
-    return { applied, unavailable };
+    return { applied, unavailable, notes };
 }

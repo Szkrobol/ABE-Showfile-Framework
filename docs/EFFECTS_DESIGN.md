@@ -209,3 +209,34 @@ Ryzyka i pytania (do testu, `[TEST]`):
 ### 13.2 Zaktualizowane pytania dla użytkownika
 - **O6.** Czy ABE ma używać presetów z biblioteki `FX Generic` (wymaga importu do showfile) czy budować własne kształty?
 - **O7.** Zakres kształtów na start: tylko `Dim Sine` i `Stop`, czy też Peak/Saw/Step?
+
+## 14. Implementacja na MA3 2.5.1.1 (2026-10-25) — phaser recipes — wynik, nie decyzja
+> Status: zaimplementowane i zweryfikowane na konsoli jako **propozycja**; decyzje O1–O7 nadal czekają na akceptację
+> (zob. `docs/TASKS.md` ABE-T14). Fakty i dowody: `docs/GRANDMA3_REFERENCE.md` §10.6. Poprzednie podejście (pula 21 `FX Generic`
+> + sekwencje z phaserami per fixtura) zostało wycofane na polecenie użytkownika po porównaniu na Z01.
+
+**Model:** efekt = **phaser recipe** w sekwencji: grupa `ALL` strefy + **Shape** z wbudowanej puli Shapes + kroki z presetów
+(Dimmer: `1.1` OFF → `1.11` FULL) + `PhaseFromX 0` / `PhaseToX -360` (pełny obrót po fixturach) + `SpeedFromX 60` BPM. Przepis
+komend jest w `Presets/EffectRecipes.ts` (`BuildEffectRecipeCommands`), sekcja `fx_dimmer` (`Sections/Effects.ts`).
+
+| Element | Wartość |
+|---|---|
+| Numeracja sekwencji | `strefa + 200 + nr kształtu w puli Shapes` (np. 1201 = Z01 Sine), nazwa `FX Z01 Dim Sine` |
+| Kształty Dimmer (start) | Sine (1), Ramp Up (3), Ramp Down (4), Snap (5), Chase (7), Sine 1/2 (8) |
+| Kroki | z presetów; więcej kroków = `Insert … Part 0.1.1.<k>` + `Assign Preset` (sprawdzone na 3) |
+| Weryfikacja (`CheckEffectRecipes`) | sekwencja + nazwa, linia `Part 0.1`: `SELECTION=Group G`, `SHAPE=Shape S`, `SPEEDFROMX`, `PHASETOX` |
+
+**Zweryfikowane (2026-10-25):** `fx_dimmer` run 42/0 (7 stref × 6 kształtów), verify 294/0, trzy przebiegi = identyczny snapshot, eksport
+1201: 1 `PhaserRecipe`, kroki `Dimmer.OFF`/`Dimmer.FULL`, `Shape=Shapes.Sine`, 15 phaserów z fazą 0…−336; Build All
+`sections=12 failed=0`; Verify All `PASS passed=751 failed=0`. Testy jednostkowe 37/37.
+
+**Ograniczenia i ryzyka:**
+- Brak oględzin wizualnych (porównanie A/B na Z01 wykazało różnicę w typie krzywej Free vs Proportional — hipoteza).
+- Tylko rodzina Dimmer. Pan (kroki `Position.'PAN MAX REF'` → `'PAN MIN REF'`) i Color to następny krok; kształty z puli Shapes są uniwersalne.
+- Adresy kroków są indeksowe (`Part 0.1.1.<krok>.1`) — jedna funkcja `GetEffectStepPath`.
+- Sekwencje efektów nadpisywane (`/Overwrite`); jeśli użytkownik przypisze je do executorów, ponowny przebieg ich nie usuwa.
+
+**Decyzje do zatwierdzenia (propozycje, nie wpisane do `DECISIONS.md`):**
+1. Efekty = phaser recipes z puli Shapes + kroki z presetów; pula 21 `FX Generic` wycofana (usunięta ze showfile'a, `All 1`/Selective przywrócone).
+2. Numeracja sekwencji efektów `strefa + 200 + nr kształtu` i zestaw 6 kształtów Dimmer na start.
+3. Faza `-360` (pełny obrót) rozłożona na grupę `ALL` strefy; prędkość startowa 60 BPM.

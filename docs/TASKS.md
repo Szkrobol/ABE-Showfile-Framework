@@ -219,10 +219,83 @@
   identyczny): `Store`, `Assign Group … At <linia>`, `Cook Sequence … /Overwrite` — OK; `Set "Phase"` i `Assign Fixture`
   odrzucone; tworzenie phaser recipe NIEpotwierdzone. Szczegóły: `docs/GRANDMA3_REFERENCE.md` §9. Czeka na decyzje
   O1–O5 w `docs/EFFECTS_DESIGN.md`.
+- **Implementacja na MA3 2.5.1.1 (2026-10-25) [FAKT]:** efekty jako **phaser recipes** (grupa + Shape z puli Shapes + kroki
+  z presetów + faza/prędkość). Jedna sekcja `fx_dimmer` (7 stref × 6 kształtów = 42 sekwencje `strefa+200+nr kształtu`).
+  Poprzednie podejście (sekcja `fx_shapes`, pula 21 `FX Generic`, sekwencje z phaserami per fixtura) wycofane: kod usunięty,
+  pula 21 i 42 stare sekwencje skasowane ze showfile'a, pula 21 przywrócona do `All 1`/Selective.
+  Dowody: `fx_dimmer` run 42/0, verify 294/0 (`CheckEffectRecipes`: sekwencja, nazwa, `SELECTION`, `SHAPE`, `SPEEDFROMX`,
+  `PHASETOX`), trzy przebiegi = identyczny snapshot; eksport 1201: 1 `PhaserRecipe`, 15 phaserów z fazą 0…−336; Build All
+  `sections=12 executed=603 failed=0`; Verify All `PASS passed=751 failed=0`; testy jednostkowe 37/37. Pliki:
+  `Presets/EffectRecipes.ts` (nowy), `Sections/Effects.ts`, `Sections/Checks.ts`, `Core/Registry.ts`
+  (`UnregisterObjectsByNumberPrefix`), `tests/unit/effect-recipes.test.ts`. Fakty: `GRANDMA3_REFERENCE.md` §10.6, opis: `EFFECTS_DESIGN.md` §14.
+- **Niezweryfikowane:** wygląd na świetle; rodziny Pan/Color/Pozycja (kroki z `2.23/2.24`, `4.x`); GUI "szybkie efekty" (osobne zadanie).
+  **Niewykonane do DONE:** decyzje O1–O7 (propozycje w `EFFECTS_DESIGN.md` §14), oględziny wizualne efektów, rodziny
+  Pozycja/Zoom/Kolor.
 - **Cel:** odtworzyć warstwę efektów starego show, bez jego błędów (szum float, duplikaty kroków, mieszanie wartości).
 - **Kryteria akceptacji:** decyzje O1–O5 zapisane w `docs/DECISIONS.md`; wynik testu T14a w `docs/GRANDMA3_REFERENCE.md`.
 - **Bramka:** decyzja użytkownika + zgoda na zapis testowy w showfile ABE.
 - **Zależności:** brak (implementacja po decyzjach).
+
+### ABE-T15 — Regresja MA3 2.5: `position_derived` zawiesza Build All
+- **Status:** DONE (silnik); przycisk „Build everything” w GUI i ustawienie referencji 2.23/2.24 dla stref Z02–Z07 czeka na użytkownika
+- **Wynik (2026-10-25) [FAKT]:** zakres Pan do wachlarzy (FAN IN/OUT, X, 3 FAN) pochodzi teraz z dwóch ręcznych presetów
+  referencyjnych `2.23 PAN MAX REF` i `2.24 PAN MIN REF` (operator ustawia je na master grupie strefy, `/Merge`; ABE ich nie
+  zapisuje). ABE przywołuje je, odczytuje Pan z programmera w stopniach (`Presets/PanReference.ts`,
+  `Core/ProgrammerRead.ts` `ReadSelectionPhysical`) i buduje `Attribute "Pan" At <max> Thru <min>`; strefa bez referencji jest
+  pomijana z komunikatem. Bez liczb w kodzie, bez `(Max Pan)`. Build All 2.5.1.1: `sections=13 executed=579 failed=0`;
+  Verify All `PASS passed=666 failed=0` (w tym kontrola `CheckPanFan`: pierwsza fixtura FAN IN = max, ostatnia = min, FAN OUT
+  odwrotnie); drugi Build All = identyczny snapshot. Testy jednostkowe 29/29.
+- **Niezweryfikowane:** referencje ustawione tylko dla Z01 (testowo 100°/0° na 1001–1003 — do nadpisania wartościami eventu);
+  X i 3 FAN zbudowane, ale bez odczytu wartości po przywołaniu; GUI nieklikane po zmianie.
+- **Uwagi:** odkryte 2026-10-25 na MA3 2.5.1.1. Komenda `Attribute "Pan" At Absolute Physical (Max Pan) Thru (Min Pan)`
+  (FAN IN/OUT, `X_*` w `Presets/Position.ts`) nie kończy się; Build All (tryb 40) i „Build everything” w GUI stają na
+  `PRESET BUILD -> FAN IN LOW`, sekcje po `position_derived` nie są wykonywane (wcześniejszy „Build All = pusty diff”
+  nie dowodził pełnego przebiegu). Szczegóły: `docs/GRANDMA3_REFERENCE.md` §10.4.
+- **Cel:** znaleźć składnię 2.5 dającą ten sam zakres Pan (`Max Pan`→`Min Pan` rozłożone po selekcji) albo wyliczać wartości w
+  kodzie; Build All ma przechodzić całość.
+- **Kryteria akceptacji:** Build All (tryb 40) kończy się `sections=13 … failed=0`, Verify All PASS, drugi Build All = pusty
+  `ma3_diff`.
+- **Bramka:** próby komend, które mogą zawiesić konsolę — tylko z kimś przy MA3 (ewentualny dialog do zamknięcia).
+- **Zależności:** brak.
+
+### ABE-T16 — Color picker (presety Color per strefa + makra klikania)
+- **Status:** WAITING-MA3 (silnik gotowy; layout i efekty koloru dalej)
+- **Cel:** dla każdej strefy dedykowane presety Color (`4.<id*100+1>` wybrany, `+2` fx; bump/flash później), do których
+  makra klikania kopiują globalny kolor (`Copy Preset` + Label + Assign Appearance). Efekty koloru mają być relatywne
+  (odwołują się do presetów strefy), nie osobne na każde combo.
+- **Wynik (2026-10-25) [FAKT]:** sekcja `color_picker`: run `executed=295 failed=0` (7 stref + 288 makr), `ma3_diff`: Color 18->32,
+  Macros 8->296; verify `344/0` (istnienie, nazwy, RGB, zgodność RGB z kolorem z appearance); kontrola negatywna (zły appearance)
+  daje FAIL; drugi przebieg = identyczny snapshot; Verify All `PASS passed=1095 failed=0`; testy jednostkowe 44/44.
+  Pliki: `Presets/ColorPicker.ts`, `Sections/ColorPicker.ts`, `Sections/Checks.ts`, `Presets/Numbers.ts`, `tests/unit/color-picker.test.ts`.
+- **Zmiana (2026-10-25, po uwagach użytkownika):** FX Color jest globalny: makra FX tylko „wszystkie strefy” (18); makra koloru
+  wybranego per strefa + wszystkie (144); razem 162 makra, 126 dawnych makr FX per strefa usunięto (`Macros` 296 -> 170).
+- **Przebudowa wg starego TSZ Color Picker (2026-10-25) [FAKT]:** kolor wybrany per strefa to sekwencje `zone.start+400+kolor`
+  (126; stan aktywny/nieaktywny z appearance sekwencji i cue, CueFade 1 s, kolejny kolor wyłącza poprzedni), „wszystkie strefy” =
+  18 makr `Go Sequence`, FX Color = 18 makr globalnych zmieniających własny appearance. Dawne makra per strefa (126) i sekwencje
+  bazowe `zone.start+300` (7) usunięte; `Macros` 44, `Sequences` 215; appearance nieaktywne 201–218 (`color_appearance`).
+  Run `color_picker` `169/0`, verify `776/0`, `fx_color` run `42/0`; Verify All `PASS passed=1881 failed=0`; testy 52/52.
+  Test na żywo: `Go Sequence 1403` wykonał Copy/Label/Assign Appearance, `Go Sequence 1412` wyłączył 1403, makro 73 poprawnie zamieniło appearance.
+- **Efekty koloru, sekcja `fx_color` (2026-10-25) [FAKT]:** grupa GRID strefy (Z06: dwie linie na `DOMAIN 1/2 GRID` 6011 + 6014), kroki
+  `4.<id>01 -> 4.<id>02`, 6 kształtów jak w Dimmer + sekwencja koloru bazowego per strefa (`zone.start+300`): run `executed=49 failed=0`,
+  verify `362/0`, drugi przebieg = pusty `ma3_diff`, Sequences 47 -> 96; eksport XML: kroki wskazują obiekty presetów (referencje).
+  Verify All `PASS passed=1331 failed=0`; testy jednostkowe 50/50. Pliki: `Presets/ColorEffects.ts`, `Groups/GridGroups.ts`,
+  `Presets/EffectRecipes.ts` (wiele linii receptury), `Sections/ColorPicker.ts`, `Sections/Checks.ts`, `tests/unit/color-effects.test.ts`.
+- **Layout koloru (2026-10-25) [FAKT]:** sekcja `color_layout` wypełniła pusty layout 10 „COLOR PICKER”: run `171/0`, brak odmów w System
+  Monitor, eksport XML: 162 x `Go+` + 9 etykiet, 36 makr + 126 sekwencji; verify `2/0`; Verify All `PASS passed=1883 failed=0`; testy 56/56.
+  Parametr `rebuild` chroni ręcznie ułożony layout przed nadpisaniem (domyślnie 0). Pliki: `Presets/ColorLayout.ts`, `Sections/ColorPicker.ts`,
+  `Sections/Checks.ts`, `tests/unit/color-layout.test.ts`.
+- **Obrazy przycisków (2026-10-25) [FAKT]:** appearance przycisków używają grafik ze starego pickera z biblioteki MA3 (okrąg, okrąg z gwiazdką,
+  okrąg „FX”, strzałka „ALL”), tintowanych kolorem: `200+n`/`300+n`/`400+n`/`500+n`; import do puli Images 3.901–3.904 w `color_appearance`
+  (4 importy OK, 72 `Assign Image` OK); sekwencja 1403 ma wygląd „ABE Red off” i cue „ABE Red selected” (eksport XML). Verify All
+  `PASS passed=1883 failed=0`; testy 58/58. Pliki: `Presets/ColorImages.ts`, `Presets/ColorAppearance.ts`, `Presets/Numbers.ts`.
+- **Niezweryfikowane:** wygląd efektów koloru na świetle po kliknięciu koloru, wygląd i działanie przycisków na layoucie (okiem), Build All (tryb 40) z nowymi
+  sekcjami, bump/flash.
+- **Dimmer też na GRID (2026-10-25) [FAKT]:** `fx_dimmer` run `42/0`, verify `324/0`; Verify All `PASS passed=1361 failed=0`; testy 51/51.
+  Przełączanie linii GRID <-> LINEAR komendą `Assign Group <linear> At Sequence N Cue 1 Part 0.k` sprawdzone (kroki zostają, verify
+  akceptuje oba warianty, `GRANDMA3_REFERENCE.md` §10.7).
+- **Później (zgłoszone przez użytkownika):** nakładka edycji MAtricks efektów z przyciskiem przełączającym selekcję GRID <-> LINEAR
+  (bez zajmowania miejsca w colorpickerze i efektach). Mechanizm przełączania jest gotowy do użycia w tej nakładce.
+- **Bramka:** layouty (osobne zadanie) i zgoda na kolejne zapisy w showfile.
 
 ## Backlog (wstrzymane — wymagają decyzji użytkownika, nie są wymaganiami)
 
