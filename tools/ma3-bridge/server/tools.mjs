@@ -50,7 +50,7 @@ server.registerTool(
         if (id && !r.error && sysmonSize() !== null) {
             await new Promise((res) => setTimeout(res, 300));
             const m = readSysmon({ lines: 50, afterId: id });
-            const refused = m?.lines?.filter((l) => /Not allowed|Illegal|Unknown command|Cannot Create Object|Cannot |Error/i.test(l)) ?? [];
+            const refused = m?.lines?.filter((l) => /Not allowed|Illegal|Unknown command|Cannot Create Object|Cannot |Object not found|Error/i.test(l)) ?? [];
             r.ma3_refused = refused;
             if (refused.length) return text(r, true);
         }

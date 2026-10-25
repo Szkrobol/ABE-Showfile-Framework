@@ -25,8 +25,8 @@ export async function reloadPlugins({ timeoutMs = 10000 } = {}) {
     while (Date.now() - started < timeoutMs && !accepted && !rejected) {
         await sleep(400);
         lines = readSysmonFrom(offset);
-        accepted = lines.some((l) => /OK:ReloadUI/.test(l));
-        rejected = lines.some((l) => /Not allowed:ReloadUI/.test(l));
+        accepted = lines.some((l) => /OK:\s*ReloadUI/.test(l));
+        rejected = lines.some((l) => /Not allowed:\s*ReloadUI/.test(l));
     }
     return {
         sent,

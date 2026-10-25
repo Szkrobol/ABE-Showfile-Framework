@@ -1,6 +1,6 @@
 {
-    "grandMa3.apiVersion": "2.4",
+    "grandMa3.apiVersion": "2.5",
     "Lua.workspace.library": [
-        "${userHome}\\.vscode\\extensions\\carrot-industries.ma3-lua-api-1.7.1\\resources\\2.4"
+        "${userHome}\\.vscode\\extensions\\carrot-industries.ma3-lua-api-1.7.3\\resources\\2.5"
     ]
 }

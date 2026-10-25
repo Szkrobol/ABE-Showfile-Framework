@@ -16,9 +16,10 @@
 param(
     [Parameter(Mandatory = $true)][ValidateSet('Start', 'Stop', 'Status')][string]$Action,
     [string]$IpcDir = 'C:\ProgramData\ABE_MA3_Bridge',
-    [string]$Terminal = 'C:\Program Files\MALightingTechnology\gma3_2.4.2\bin\app_terminal.exe',
+    [string]$Terminal = 'C:\Program Files\MALightingTechnology\gma3_2.5.1\bin\app_terminal.exe',
     [int]$MaxLogMB = 20,
-    [int]$LifetimeSeconds = 86400
+    [int]$LifetimeSeconds = 86400,
+    [string]$SessionIp = '127.0.0.1'   # 2.5: bare "sysmon" auto-discovers a dead virtual address (2.0.x.x)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -29,7 +30,7 @@ function Get-Listener {
     if (-not (Test-Path $pidFile)) { return $null }
     $info = Get-Content $pidFile -Raw | ConvertFrom-Json
     $proc = Get-Process -Id $info.cmdPid -ErrorAction SilentlyContinue
-    if ($proc -and $proc.ProcessName -eq 'cmd') { return $info }
+    if ($proc -and $proc.ProcessName -eq 'powershell') { return $info }
     return $null
 }
 
@@ -49,8 +50,11 @@ switch ($Action) {
         if ((Test-Path $log) -and ((Get-Item $log).Length -gt ($MaxLogMB * 1MB))) {
             Move-Item $log "$log.1" -Force   # simple one-generation rotation
         }
-        $inner = "(ping -n 3 127.0.0.1 >nul & echo sysmon & ping -n $LifetimeSeconds 127.0.0.1 >nul) | `"$Terminal`" >> `"$log`" 2>&1"
-        $p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $inner -WindowStyle Hidden -PassThru
+        # 2.5 app_terminal block-buffers stdout unless it has a console, so it runs under a pseudo-console.
+        $helper = Join-Path $PSScriptRoot 'sysmon-conpty.ps1'
+        $helperArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$helper`"", '-Terminal', "`"$Terminal`"",
+            '-Log', "`"$log`"", '-SessionIp', $SessionIp, '-LifetimeSeconds', $LifetimeSeconds)
+        $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $helperArgs -WindowStyle Hidden -PassThru
         @{ cmdPid = $p.Id; started = (Get-Date).ToString('o'); log = $log } | ConvertTo-Json | Set-Content $pidFile -Encoding UTF8
         Start-Sleep -Seconds 5
         & $PSCommandPath -Action Status -IpcDir $IpcDir
@@ -58,7 +62,7 @@ switch ($Action) {
     'Stop' {
         $l = Get-Listener
         if (-not $l) { 'Not running.'; if (Test-Path $pidFile) { Remove-Item $pidFile }; return }
-        # /T kills only the tree under our cmd.exe (ping + our app_terminal), not other terminals.
+        # /T kills only the tree under our helper powershell.exe (+ its app_terminal), not other terminals.
         & taskkill.exe /T /F /PID $l.cmdPid | Out-Null
         Remove-Item $pidFile -ErrorAction SilentlyContinue
         'Stopped.'

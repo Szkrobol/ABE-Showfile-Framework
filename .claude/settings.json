@@ -13,10 +13,12 @@
       "PowerShell(git log *)",
       "PowerShell(git show *)",
       "PowerShell(git branch --show-current)",
+      "mcp__abe-ma3-bridge__ma3_obj_dump",
       "Bash(powershell -ExecutionPolicy Bypass -File scripts/abe-loop.ps1 -SelfTest)",
       "PowerShell(powershell -ExecutionPolicy Bypass -File scripts\\abe-loop.ps1 -SelfTest)"
     ],
     "ask": [
+      "mcp__abe-ma3-bridge__ma3_recipe_set",
       "Bash(npm run build*)",
       "Bash(npm run package*)",
       "Bash(npm run dev*)",
@@ -68,7 +70,9 @@
       "Edit(/dist/**)",
       "Edit(/plugins/**)",
       "Edit(/copilot-instructions.md)",
-      "Edit(/scripts/**)"
+      "Edit(/scripts/**)",
+      "Edit(/tools/ma3-bridge/lua/handler.lua)",
+      "Edit(/tools/ma3-bridge/server/tools.mjs)"
     ],
     "deny": [
       "Read(.env)",
