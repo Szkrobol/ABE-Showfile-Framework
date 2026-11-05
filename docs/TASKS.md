@@ -175,15 +175,27 @@ Zakończone zadania (7) przeniesione do [TASKS-archive.md](TASKS-archive.md).
 - **Bramka:** layouty (osobne zadanie) i zgoda na kolejne zapisy w showfile.
 
 ### ABE-T17 — Profil show, krok 1: konfigurowalna paleta kolorów (silnik)
-- **Status:** WAITING-MA3 (wdrożone, nie zbudowane na żywo dla palety >20)
+- **Status:** DONE na żywo (weryfikacja 2026-11-05; błąd numeracji makr naprawiony w ABE-T18)
 - **Cel:** paleta 1–36 kolorów zamiast sztywnych 18 (D22), ochrona ręcznego dostrojenia (`color` param `overwrite`, domyślnie 0).
 - **Wynik (2026-11-05) [FAKT]:** deploy OK; Verify All `PASS passed=1883 failed=0` (identycznie jak przed zmianą); plan `color` z paletą
   3 kolorów = `Store Preset 4.1..4.3`, `overwrite=0` -> 0 kroków dla istniejących, `overwrite=1` -> 21 kroków; po powrocie do domyślnej
   `4.1..4.18`, 0 kroków. `npm run test` i `npm run typecheck` bez błędów. Pliki: `Presets/Palette.ts`, `Presets/Definitions.ts`,
   `Presets/Numbers.ts`, `Presets/Color.ts`, `Presets/ColorPicker.ts`, `Sections/Builtin.ts`, `Sections/Checks.ts`, `tests/unit/palette.test.ts`.
-- **Niezweryfikowane:** build na żywo palety >20 kolorów (makra FX 100+n, naprawa layoutu), ręczne dostrojenie + `Store /Merge`,
-  sprzątanie presetów/sekwencji po zmniejszeniu palety (sprzątane tylko makra), limit długości user var [TEST].
-- **Dalej (osobne zadania):** GUI edytora palety; profile wydarzeń + wyłączanie rodzin/stref per lampa w layoutach; zwarta sekcja Color FX.
+- **Weryfikacja na żywo (2026-11-05) [FAKT]:** paleta 24: `color` 42/0, `color_picker` 223/0, Verify All 2135/0. Po zmniejszeniu palety sprzątane
+  są makra i sekwencje pickera (`RemoveStalePickerSequences`, po nazwie `<strefa> COL `); presety Color i Appearance zostają celowo.
+- **Znany błąd (naprawiony w T18):** przejście palety przez 20 kolorów przenosiło makra FX 70+n <-> 100+n, kasowało je i kafelki layoutu 10.
+- **Niezweryfikowane:** ręczne dostrojenie + `Store /Merge`, limit długości user var [TEST]; `repair` layoutu dopisuje wszystkie 36 przycisków.
+- **Dalej (osobne zadania):** profile wydarzeń + wyłączanie rodzin/stref per lampa w layoutach; zwarta sekcja Color FX.
+
+### ABE-T18 — Profil show, krok 2: edytor palety w GUI + stałe numery makr koloru
+- **Status:** WAITING-USER (kod wdrożony i zweryfikowany przez most; GUI czeka na oględziny użytkownika w MA3)
+- **Cel:** (1) numer makra zależy tylko od koloru, nie od rozmiaru palety; (2) strona `COLOUR PALETTE >` w `UI/Shell.ts`.
+- **Numeracja [FAKT]:** ALL COLOR `50+n` (n<=20), `150+n` (n 21..36); FX zawsze `70+n`. Istniejące makra (paleta 18) się nie ruszają.
+- **Wynik (2026-11-05) [FAKT]:** `npm run typecheck` czysty, testy 70/70. Na żywo: paleta 18 -> `color_picker` executed=169/0, makra 44 i sekwencje 215
+  bez zmian; 18->21 (przejście przez 20): dodano 27 obiektów (makra 69,70,89,90,91,171 + 21 sekwencji), usunięto 0; 21->18: usunięto dokładnie te 27;
+  Verify All `PASS passed=1886 failed=0`. Pliki: `Presets/Numbers.ts`, `Presets/ColorPicker.ts`, `Presets/Palette.ts`, `UI/Shell.ts`, `tests/unit/palette.test.ts`.
+- **Niezweryfikowane [TEST]:** wygląd i działanie strony GUI (SAVE, SAVE & BUILD, APPLY COUNT, RESET), `SetGlobalVar "X" ""` jako reset; layout 10
+  nie rośnie dla kolorów 19+ bez `rebuild` (kasuje ręczne poprawki; tylko za zgodą).
 
 ## Backlog (wstrzymane — wymagają decyzji użytkownika, nie są wymaganiami)
 
@@ -191,8 +203,13 @@ Zakończone zadania (7) przeniesione do [TASKS-archive.md](TASKS-archive.md).
 - **O1 (`docs/REQUIREMENTS.md`):** przeznaczenie nieużywanego poolu presetów 4.x.
 - **O2 (`docs/REQUIREMENTS.md`):** schemat nazw presetów a typ fixture (`GetFixtureLabel` używa nazwy strefy).
 - **ABE_Debug 19–31:** strefy/fixtury zakodowane na stałe w funkcjach testowych — parametryzacja do rozważenia.
-### ABE-T12 — Szerokości kolumn w oknie SECTIONS (backlog, nie pilne)
-- **Status:** WAITING-MA3
+### ABE-T19 — GUI: szybkie otwieranie, rozmiar okna, szerokości kolumn (WAITING-USER: niezacommitowane)
+- **Zrobione i potwierdzone przez użytkownika na MA3:** patch czytany leniwie (okno otwiera się bez `DiscoverPatch`, odczyt przy pierwszej akcji);
+  przyciski SIZE -/+ (zmienne `ABE_UI_Width/Height`, 600..1900 x 400..1000); szerokości kolumn SECTIONS/paleta/szczegóły przez `grid[2][kolumna]`
+  (`SetColumnWidths`, wyłącznik `ABE_UI_ColumnSizes=0`); układ strony palety (nagłówki kolumn, etykiety na kilka kolumn).
+- **Do zrobienia:** rozmiar okna grup (`Groups/ConfigUI.ts`, stałe 1200x900); przy niepoprawnym patchu akcje kończą się `executed=0` zamiast przerwania.
+### ABE-T12 — Szerokości kolumn w oknie SECTIONS (ROZWIĄZANE w T19 przez `grid[2][kolumna]`)
+- **Status:** DONE (zob. T19)
 - **Uwagi:** wybrano wariant 1 (zagnieżdżony grid na wiersz); do sprawdzenia na MA3.
 - **Cel:** kolumny (wynik, RUN, VERIFY, DETAILS) dopasowane do treści; nazwa sekcji zajmuje resztę szerokości.
 - **Stan (2026-10-15) [FAKT]:** teraz wszystkie kolumny mają równą szerokość (działa). Próby ustawienia `SizePolicy` na

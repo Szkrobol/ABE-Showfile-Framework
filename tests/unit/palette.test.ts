@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
     BuildPaletteFromStored,
+    BuildPaletteResetCommands,
+    BuildPaletteStoreCommands,
+    ValidatePaletteInput,
     GetActivePalette,
     GetDefaultPalette,
     GetPaletteEntryVarName,
@@ -12,7 +15,6 @@ import {
     ValidatePalette,
 } from "../../src/ABE_Showfile/Presets/Palette";
 import { GetColorDefinitions } from "../../src/ABE_Showfile/Presets/Definitions";
-import { GetColorPickerFxMacroBase } from "../../src/ABE_Showfile/Presets/Numbers";
 import { BuildColorLayoutPlan } from "../../src/ABE_Showfile/Presets/ColorLayout";
 import {
     BuildColorPickerMacros,
@@ -101,6 +103,23 @@ test("an active palette override drives the colour definitions, the layout and t
     }
 });
 
+test("store commands: count, entries, emptied tail; reset empties the count; forbidden characters are rejected", () => {
+    const commands = BuildPaletteStoreCommands([{ name: "Red", swatch: "MA", gel: "Red" }, { name: "Blue", swatch: "MA", gel: "Blue" }], 4);
+    assert.deepEqual(commands, [
+        "SetGlobalVar \"ABE_Palette_Count\" \"2\"",
+        "SetGlobalVar \"ABE_Palette_01\" \"MA|Red|Red\"",
+        "SetGlobalVar \"ABE_Palette_02\" \"MA|Blue|Blue\"",
+        "SetGlobalVar \"ABE_Palette_03\" \"\"",
+        "SetGlobalVar \"ABE_Palette_04\" \"\"",
+    ]);
+    assert.deepEqual(BuildPaletteStoreCommands([], 4), []);
+    assert.equal(BuildPaletteStoreCommands(Palette(3), 99).length, 1 + 3 + (36 - 3));
+    assert.deepEqual(BuildPaletteResetCommands(), ["SetGlobalVar \"ABE_Palette_Count\" \"\""]);
+    assert.notEqual(ValidatePaletteInput([{ name: "A|B", swatch: "MA", gel: "Red" }]), null);
+    assert.notEqual(ValidatePaletteInput([{ name: "A\"B", swatch: "MA", gel: "Red" }]), null);
+    assert.equal(ValidatePaletteInput(Palette(3)), null);
+});
+
 test("the default colours are clamped to a short palette", () => {
     try {
         SetPaletteOverride(Palette(5));
@@ -112,11 +131,32 @@ test("the default colours are clamped to a short palette", () => {
     assert.equal(GetColorPickerDefaultColor("FX"), 12);
 });
 
-test("FX macros keep 70 up to 20 colours (existing show unchanged) and move to 100 above", () => {
-    assert.equal(GetColorPickerFxMacroBase(18), 70);
-    assert.equal(GetColorPickerFxMacroBase(20), 70);
-    assert.equal(GetColorPickerFxMacroBase(21), 100);
-    assert.equal(GetColorPickerFxMacroBase(36), 100);
+test("macro numbers depend only on the colour, never on the palette size (nothing moves when it grows or shrinks)", () => {
+    const before: { [key: string]: number } = {};
+    for (const size of [18, 20, 21, 36, 5]) {
+        try {
+            SetPaletteOverride(Palette(size));
+            for (let n = 1; n <= 36; n++) {
+                for (const slot of ["COLOR", "FX"] as const) {
+                    const key = slot + n;
+                    const number = GetColorPickerMacroNumber(null, slot, n);
+                    if (before[key] === undefined) before[key] = number;
+                    assert.equal(number, before[key], key + " moved with " + size + " colours");
+                }
+            }
+        } finally {
+            SetPaletteOverride(null);
+        }
+    }
+    /* existing show (18 colours) unchanged: ALL 50 + n, FX 70 + n */
+    assert.equal(GetColorPickerMacroNumber(null, "COLOR", 18), 68);
+    assert.equal(GetColorPickerMacroNumber(null, "FX", 1), 71);
+    assert.equal(GetColorPickerMacroNumber(null, "FX", 18), 88);
+    /* the colours above 20 go to a separate range for ALL, FX stays 70 + n */
+    assert.equal(GetColorPickerMacroNumber(null, "COLOR", 20), 70);
+    assert.equal(GetColorPickerMacroNumber(null, "COLOR", 21), 171);
+    assert.equal(GetColorPickerMacroNumber(null, "COLOR", 36), 186);
+    assert.equal(GetColorPickerMacroNumber(null, "FX", 36), 106);
 });
 
 test("ALL and FX macro numbers never collide for any palette size 1..36", () => {

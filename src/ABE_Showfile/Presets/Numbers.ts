@@ -121,18 +121,19 @@ export const COLOR_PICKER_SEQUENCE_OFFSET = 400;
 export const COLOR_PICKER_FADE_SECONDS = 1;
 export const COLOR_PICKER_MACRO_ALL_COLOR = 50;
 export const COLOR_PICKER_MACRO_ALL_FX = 70;
-export const COLOR_PICKER_MACRO_ALL_FX_LARGE = 100;
+export const COLOR_PICKER_MACRO_ALL_COLOR_HIGH = 150;
+export const COLOR_PICKER_MACRO_ALL_COLOR_LOW_MAX = 20;
 export const COLOR_PICKER_MACRO_FX_OFFSET = 20;
 
 /*
- * The "all zones" macros are 50 + n and the global FX macros 70 + n, which is free up to 20 colours. A larger palette would
- * run the first range (51..50+N) into the second, so FX moves to 100 + n (101..136 for 36 colours). The default palette (18)
- * keeps 70, so an existing show does not change.
+ * A macro number depends only on the slot and the colour, never on the palette size (a number that moved with the size
+ * deleted the macro and its layout tile). ALL colours 1..20 sit at 50 + n (51..70), the colours above 20 at 150 + n
+ * (171..186); the global FX macros are always 70 + n (71..106).
  */
-export function GetColorPickerFxMacroBase(colorCount: number): number {
-    return colorCount > COLOR_PICKER_MACRO_ALL_FX - COLOR_PICKER_MACRO_ALL_COLOR
-        ? COLOR_PICKER_MACRO_ALL_FX_LARGE
-        : COLOR_PICKER_MACRO_ALL_FX;
+export function GetColorPickerAllColorMacroNumber(colorOffset: number): number {
+    return colorOffset <= COLOR_PICKER_MACRO_ALL_COLOR_LOW_MAX
+        ? COLOR_PICKER_MACRO_ALL_COLOR + colorOffset
+        : COLOR_PICKER_MACRO_ALL_COLOR_HIGH + colorOffset;
 }
 
 /* Gobo presets start at the beginning of the zone block. */

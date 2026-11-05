@@ -14,13 +14,14 @@ import {
     COLOR_PICKER_DEFAULT_FX_COLOR,
     COLOR_PICKER_FADE_SECONDS,
     COLOR_PICKER_MACRO_ALL_COLOR,
-    COLOR_PICKER_MACRO_ALL_FX_LARGE,
+    COLOR_PICKER_MACRO_ALL_COLOR_HIGH,
+    COLOR_PICKER_MACRO_ALL_FX,
     COLOR_PICKER_MACRO_FX_OFFSET,
     COLOR_PICKER_MAX_ZONE_ID,
     COLOR_PICKER_SEQUENCE_OFFSET,
     COLOR_PICKER_SLOT_COLOR,
     COLOR_PICKER_SLOT_FX,
-    GetColorPickerFxMacroBase,
+    GetColorPickerAllColorMacroNumber,
 } from "./Numbers";
 import { MAX_PALETTE_COLORS } from "./Palette";
 
@@ -96,13 +97,13 @@ export function GetColorPickerPresetName(zone: ABEZone, slot: ABEColorPickerSlot
 }
 
 /*
- * Macro numbers. `zone` null = every zone at once (the only per-colour macros now: all-zones colour 50 + n, global FX 70 + n;
- * with a palette above 20 colours the FX base is 100, see GetColorPickerFxMacroBase).
+ * Macro numbers. `zone` null = every zone at once (the only per-colour macros now: all-zones colour 50 + n (150 + n above 20
+ * colours), global FX 70 + n). They never depend on the palette size, see GetColorPickerAllColorMacroNumber.
  * The per-zone numbers (100 * id + n, +20 for FX) belong to the first version and are only used to remove its macros.
  */
 export function GetColorPickerMacroNumber(zone: ABEZone | null, slot: ABEColorPickerSlot, colorOffset: number): number {
     if (zone === null) {
-        return (slot === "COLOR" ? COLOR_PICKER_MACRO_ALL_COLOR : GetColorPickerFxMacroBase(GetColorDefinitions().length)) + colorOffset;
+        return slot === "COLOR" ? GetColorPickerAllColorMacroNumber(colorOffset) : COLOR_PICKER_MACRO_ALL_FX + colorOffset;
     }
     return zone.id * 100 + (slot === "COLOR" ? 0 : COLOR_PICKER_MACRO_FX_OFFSET) + colorOffset;
 }
@@ -315,8 +316,8 @@ function RemoveLegacyZoneMacros(zones: ABEZone[]): number {
 }
 
 /*
- * Macros left over from a different palette: colours removed from it, or the FX macros moved (70 + n <-> 100 + n when the
- * palette crosses 20 colours). Only ABE's own names ("ALL COL ...", "ALL FX ...") in the picker's number range are removed.
+ * Macros of colours that left the palette (it got smaller). Numbers are fixed per colour, so nothing moves when the size
+ * changes. Only ABE's own names ("ALL COL ...", "ALL FX ...") in the picker's number ranges are removed.
  */
 function RemoveStalePickerMacros(current: ABEColorPickerMacro[]): number {
     const pool: any = FindChildByName(DataPool(), "Macros");
@@ -325,7 +326,7 @@ function RemoveStalePickerMacros(current: ABEColorPickerMacro[]): number {
     for (let i = 0; i < current.length; i++) wanted[String(current[i].number)] = true;
 
     let removed = 0;
-    const last = COLOR_PICKER_MACRO_ALL_FX_LARGE + MAX_PALETTE_COLORS;
+    const last = COLOR_PICKER_MACRO_ALL_COLOR_HIGH + MAX_PALETTE_COLORS;
     for (let number = COLOR_PICKER_MACRO_ALL_COLOR + 1; number <= last; number++) {
         if (wanted[String(number)] === true) continue;
         const item: any = pool[number];
@@ -334,6 +335,32 @@ function RemoveStalePickerMacros(current: ABEColorPickerMacro[]): number {
         if (name.indexOf("ALL COL ") !== 0 && name.indexOf("ALL FX ") !== 0) continue;
         Cmd("Delete Macro " + String(number) + " /NoConfirm");
         removed++;
+    }
+    return removed;
+}
+
+/* Sequence numbers of the colours above the current palette size (36 at most), per zone: candidates for removal. */
+export function GetStalePickerSequenceNumbers(zone: ABEZone, paletteSize: number): number[] {
+    const result: number[] = [];
+    for (let offset = paletteSize + 1; offset <= MAX_PALETTE_COLORS; offset++) result.push(GetColorSequenceNumber(zone, offset));
+    return result;
+}
+
+/* Colour sequences left over from a larger palette. Only ABE's own names ("<zone key> COL ...") are removed. */
+function RemoveStalePickerSequences(zones: ABEZone[]): number {
+    const pool: any = FindChildByName(DataPool(), "Sequences");
+    if (pool === null || pool === undefined) return 0;
+
+    let removed = 0;
+    for (let z = 0; z < zones.length; z++) {
+        const numbers = GetStalePickerSequenceNumbers(zones[z], GetColorDefinitions().length);
+        for (let i = 0; i < numbers.length; i++) {
+            const item: any = pool[numbers[i]];
+            if (item === null || item === undefined) continue;
+            if (String(item.name).indexOf(zones[z].key + " COL ") !== 0) continue;
+            Cmd("Delete Sequence " + String(numbers[i]) + " /NoConfirm");
+            removed++;
+        }
     }
     return removed;
 }
@@ -391,6 +418,9 @@ export function ExecuteColorPickerBuild(fixtures: ABEFixture[]): { executed: num
 
     const stale = RemoveStalePickerMacros(macros);
     if (stale > 0) notes.push("usunięto " + String(stale) + " makr po innym rozmiarze palety");
+
+    const staleSequences = RemoveStalePickerSequences(zones);
+    if (staleSequences > 0) notes.push("usunięto " + String(staleSequences) + " sekwencji po innym rozmiarze palety");
 
     /* The default FX colour is what the zones' FX presets hold now, so its button starts lit. */
     const defaultFx = GetColorPickerDefaultColor("FX");

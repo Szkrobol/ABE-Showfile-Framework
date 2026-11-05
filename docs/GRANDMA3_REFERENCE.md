@@ -162,6 +162,11 @@
 - `[FAKT]` Ustawienie `SizePolicy` na komórkach (`Stretch`/`Content`) powoduje, że całe okno się nie renderuje
   (czarny ekran, bez błędu w logu) — dwukrotnie.
 - `[FAKT]` Odczyt `SizePolicy` po zapisie zwraca wartość zapisaną (`Stretch`).
+- `[FAKT]` (MA3 2.5.1.1, 2026-11-05, potwierdził użytkownik) Szerokości kolumn działają przez `grid[2][kolumna]` (`[1]` = kolekcja wierszy, `[2]` = kolumn):
+  `SizePolicy = "Fixed"` + `Size = "<px>"`, `Stretch` dla reszty. Wcześniejsze `grid[c][r]` indeksowało źle (stąd czarne okno i „brakujące" komórki).
+  Jedna kolumna `Stretch` działa (SECTIONS); dwie kolumny `Stretch` obok siebie zwinęły się (paleta: gel/nazwa niewidoczne) — dawać stałe szerokości.
+- `[FAKT]` Etykieta na kilka kolumn: `Anchors = { left: c1, right: c2, top: r, bottom: r }` (długi tekst nie jest ściskany w wąskiej kolumnie).
+- `[FAKT]` Rozmiar okna: `BaseInput.W/H` ustawiane przy tworzeniu; zmiana rozmiaru = zamknięcie i ponowne otwarcie okna (przyciski SIZE -/+, `ABE_UI_Width/Height`).
 
 ## 9. Recepty sekwencji — wynik testu T14a (MA3 2.4.2.2, showfile ABE, 2026-10-15) `[FAKT]`
 Test w showfile ABE (nie w oryginale), sekwencja testowa 9990, usunięta po teście. Sprawdzone w System Monitor.

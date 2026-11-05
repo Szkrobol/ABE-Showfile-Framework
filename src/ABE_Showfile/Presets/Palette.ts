@@ -99,6 +99,44 @@ export function BuildPaletteFromStored(count: string, entries: string[]): ABEPal
     return ValidatePalette(palette) === null ? palette : null;
 }
 
+/* Characters that would break the stored "swatch|gel|name" text or the SetGlobalVar quoting. */
+export function HasForbiddenPaletteChars(text: string): boolean {
+    return text.indexOf(FIELD_SEPARATOR) >= 0 || text.indexOf("\"") >= 0 || text.indexOf("\\") >= 0;
+}
+
+/* Why the editor input cannot be saved (null = fine): ValidatePalette plus the characters the storage cannot hold. */
+export function ValidatePaletteInput(palette: ABEPaletteEntry[]): string | null {
+    for (let i = 0; i < palette.length; i++) {
+        const entry = palette[i];
+        if (HasForbiddenPaletteChars(entry.name) || HasForbiddenPaletteChars(entry.swatch) || HasForbiddenPaletteChars(entry.gel)) {
+            return "kolor " + String(i + 1) + ": niedozwolony znak (| \" \\)";
+        }
+    }
+    return ValidatePalette(palette);
+}
+
+/*
+ * Commands that store the palette: the count, entries 1..N, and an emptied tail (entries N+1..36) so a smaller palette leaves
+ * no stale variables. Empty palette -> no commands. `previousCount` limits the clearing to entries that could exist.
+ */
+export function BuildPaletteStoreCommands(palette: ABEPaletteEntry[], previousCount: number): string[] {
+    const commands: string[] = [];
+    if (palette.length === 0) return commands;
+    commands.push("SetGlobalVar \"" + PALETTE_COUNT_VAR + "\" \"" + String(palette.length) + "\"");
+    for (let i = 0; i < palette.length; i++) {
+        commands.push("SetGlobalVar \"" + GetPaletteEntryVarName(i + 1) + "\" \"" + SerializePaletteEntry(palette[i]) + "\"");
+    }
+    for (let i = palette.length + 1; i <= previousCount && i <= MAX_PALETTE_COLORS; i++) {
+        commands.push("SetGlobalVar \"" + GetPaletteEntryVarName(i) + "\" \"\"");
+    }
+    return commands;
+}
+
+/* Back to the default palette: the count is emptied (anything incomplete falls back to the default 18). */
+export function BuildPaletteResetCommands(): string[] {
+    return ["SetGlobalVar \"" + PALETTE_COUNT_VAR + "\" \"\""];
+}
+
 function ReadStoredVar(name: string): string {
     try {
         const value: any = GetVar(GlobalVars(), name);

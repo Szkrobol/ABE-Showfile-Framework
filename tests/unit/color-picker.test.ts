@@ -10,6 +10,7 @@ import {
     GetColorPickerPresetName,
     GetColorPickerPresetNumber,
     GetColorSequenceNumber,
+    GetStalePickerSequenceNumbers,
     IsColorPickerZone,
 } from "../../src/ABE_Showfile/Presets/ColorPicker";
 
@@ -26,6 +27,14 @@ test("zone presets sit at 4.<id*100+slot>, above the global colours and inside t
     assert.equal(IsColorPickerZone(Zone(9, "Z9")), true);
     assert.equal(IsColorPickerZone(Zone(10, "Z10")), false);
     assert.equal(IsColorPickerZone(Zone(0, "Z0")), false);
+});
+
+test("stale picker sequences are the colours above the palette size, up to 36", () => {
+    const numbers = GetStalePickerSequenceNumbers(ZONES[0], 18);
+    assert.equal(numbers.length, 18);
+    assert.equal(numbers[0], GetColorSequenceNumber(ZONES[0], 19));
+    assert.equal(numbers[17], GetColorSequenceNumber(ZONES[0], 36));
+    assert.equal(GetStalePickerSequenceNumbers(ZONES[0], 36).length, 0);
 });
 
 test("preset names are unique per zone and slot", () => {

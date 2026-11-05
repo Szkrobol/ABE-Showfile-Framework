@@ -42,10 +42,30 @@ function Main(...context: any[]): void {
     SetupConfigCallbacks(signalTable, pluginComponent);
     SetupGroupConfigCallbacks(signalTable, pluginComponent);
     SetupShellCallbacks(signalTable, pluginComponent);
-    const discovery = DiscoverPatch();
-    if (discovery === null) return;
     const dbg: string | undefined = GetVar(GlobalVars(), "ABE_Debug");
     Echo("[ABE] ABE_Debug=" + String(dbg));
+    /* Debug modes are 1..38 and 40..43; anything else (unset, "0", "44", unknown) opens the GUI, as before. */
+    const mode = Number(dbg);
+    const isGui = !(mode === mode && Math.floor(mode) === mode && ((mode >= 1 && mode <= 38) || (mode >= 40 && mode <= 43)));
+    if (isGui) {
+        /* GUI: do not wait for the patch discovery before opening the window; it is read on the first action that needs it. */
+        RegisterBuiltinSections();
+        let cached: ReturnType<typeof DiscoverPatch> | undefined = undefined;
+        const discover = () => {
+            if (cached === undefined) cached = DiscoverPatch();
+            return cached;
+        };
+        ShowShell(() => { cached = undefined; return discover(); }, () => {
+            const patch = discover();
+            if (patch === null) return;
+            ShowGroupConfigUI(patch, (_config, _zoneId) => {
+                BuildGroups(patch);
+            });
+        });
+        return;
+    }
+    const discovery = DiscoverPatch();
+    if (discovery === null) return;
     if (dbg === "1") { Echo("[ABE] DEBUG subfixture probe ON"); DebugSubfixtures(); return; }
     if (dbg === "2") { TestGlobalDimmerPlan(discovery); return; }
     if (dbg === "3") { TestGlobalPositionBuildPlan(discovery); return; }
@@ -92,12 +112,5 @@ function Main(...context: any[]): void {
         else RunSectionCommand(discovery);
         return;
     }
-    /* Default entry (ABE_Debug unset, "0" or "44"): the multi-level GUI shell built on the sections. */
-    RegisterBuiltinSections();
-    ShowShell(discovery, () => {
-        ShowGroupConfigUI(discovery, (_config, _zoneId) => {
-            BuildGroups(discovery);
-        });
-    });
 }
 export = [Main];
