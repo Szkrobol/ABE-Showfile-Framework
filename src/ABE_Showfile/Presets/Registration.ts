@@ -1,5 +1,6 @@
 import { ABEDiscoveredPatch } from "../Fixtures/Discovery";
-import { BuildRegistryId, RegisterObject } from "../Core/Registry";
+import { BuildRegistryId, RegisterObject, UnregisterObjectsByNumbers } from "../Core/Registry";
+import { GetStalePaletteRegistryNumbers } from "./Palette";
 import { BuildBeamCapturePlan } from "./Beam";
 import { BuildGoboPresetPlan, BuildGoboRotationPresetPlan } from "./Gobo";
 import { GetColorDefinitions } from "./Definitions";
@@ -135,4 +136,7 @@ export function RegisterGlobalColorPresets(): void {
             name: definition.name,
         });
     }
+    /* A smaller palette leaves registry entries of the dropped colours (4.N+1..4.36); they would fail Verify All. */
+    const stale = UnregisterObjectsByNumbers(GetStalePaletteRegistryNumbers(definitions.length));
+    if (stale > 0) Echo("[ABE] COLOR registry: usunięto " + String(stale) + " wpisów po większej palecie");
 }

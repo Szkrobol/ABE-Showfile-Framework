@@ -207,7 +207,23 @@ Zakończone zadania (7) przeniesione do [TASKS-archive.md](TASKS-archive.md).
 - **Zrobione i potwierdzone przez użytkownika na MA3:** patch czytany leniwie (okno otwiera się bez `DiscoverPatch`, odczyt przy pierwszej akcji);
   przyciski SIZE -/+ (zmienne `ABE_UI_Width/Height`, 600..1900 x 400..1000); szerokości kolumn SECTIONS/paleta/szczegóły przez `grid[2][kolumna]`
   (`SetColumnWidths`, wyłącznik `ABE_UI_ColumnSizes=0`); układ strony palety (nagłówki kolumn, etykiety na kilka kolumn).
-- **Do zrobienia:** rozmiar okna grup (`Groups/ConfigUI.ts`, stałe 1200x900); przy niepoprawnym patchu akcje kończą się `executed=0` zamiast przerwania.
+- **Kod (2026-11-05, wdrożony `ma3_deploy` OK; Verify All `FAIL 1883/3` — 3 wpisy rejestru Color 4.19-4.21 bez presetów w puli, niezwiązane z GUI):** rozmiar okna grup z `ABE_UI_Width/Height` (nowy `UI/WindowSize.ts`, współdzielony z Shell); `EnsurePatch()` w `UI/Shell.ts`
+  przerywa akcje (BUILD/VERIFY EVERYTHING, RUN/VERIFY/PLAN, budowa palety) przy niepoprawnym patchu. `npm run typecheck` czysty, testy 70/70.
+- **Stały fix rejestru palety (2026-11-05) [FAKT]:** `RegisterGlobalColorPresets` wyrejestrowuje wpisy `4.<N+1>..4.36` (`Core/Registry.ts` `UnregisterObjectsByNumbers`,
+  `Presets/Palette.ts` `GetStalePaletteRegistryNumbers`); presety w puli nietknięte. Na żywo: usunięto 3 wpisy, Verify All `PASS 1883/0`; testy 71/71.
+  Layout 10 nie kurczy się sam przy mniejszej liczbie stref (budowany tylko w pusty layout; przebudowa = `rebuild`, kasuje ręczne zmiany).
+- **Potwierdzone przez użytkownika (2026-11-05):** okno grup ma ten sam rozmiar co Shell. Niezweryfikowane [TEST]: przypadek niepoprawnego patchu (tylko przegląd kodu).
+### ABE-T20 — Synchronizacja layoutów z liczbą stref i kolorów (wspólny mechanizm dla wszystkich layoutów)
+- **Status:** TODO (wymaganie zgłoszone przez użytkownika 2026-11-05; plan i implementacja w osobnej sesji)
+- **Wymaganie:** rozmiar layoutu ma odpowiadać temu, co realnie potrzebne: kolumny = liczba kolorów/kształtów/presetów, wiersze = liczba stref.
+  Ten sam mechanizm dla layoutów COLOR (10), POS, DIM, MOVE FX, DIM FX, COLOR FX, GOBO, ZOOM itd.
+- **Ustalone z użytkownikiem:** gdy znika strefa ze środka listy, wiersze się zasuwają (bez luki). Reszta niżej to propozycja do zatwierdzenia.
+- **Propozycja:** wspólna warstwa „layout sync” zamiast `rebuild`: plan layoutu (wiersze × kolumny) porównywany z zawartością layoutu; dopisuje
+  brakujące kafelki, usuwa kafelki bez obiektu lub poza planem, zasuwa wiersze po usuniętej strefie; nie rusza pozostałych kafelków. Do rozstrzygnięcia:
+  co z ręcznie przesuniętymi kafelkami w zasuwanych wierszach; sprzątanie sekwencji/makr usuniętej strefy; kolejność wprowadzania (najpierw COLOR jako wzór).
+- **Bramka:** zatwierdzenie planu (tryb plan), zgoda na zapisy w showfile.
+- **Zależności:** brak (punkt wyjścia: `Presets/ColorLayout.ts`, `Sections/ColorPicker.ts`).
+
 ### ABE-T12 — Szerokości kolumn w oknie SECTIONS (ROZWIĄZANE w T19 przez `grid[2][kolumna]`)
 - **Status:** DONE (zob. T19)
 - **Uwagi:** wybrano wariant 1 (zagnieżdżony grid na wiersz); do sprawdzenia na MA3.

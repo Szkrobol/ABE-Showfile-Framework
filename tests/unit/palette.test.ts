@@ -8,6 +8,7 @@ import {
     GetActivePalette,
     GetDefaultPalette,
     GetPaletteEntryVarName,
+    GetStalePaletteRegistryNumbers,
     MAX_PALETTE_COLORS,
     ParsePaletteEntry,
     SerializePaletteEntry,
@@ -176,4 +177,11 @@ test("ALL and FX macro numbers never collide for any palette size 1..36", () => 
     } finally {
         SetPaletteOverride(null);
     }
+});
+
+test("GetStalePaletteRegistryNumbers: sloty powyżej rozmiaru palety", () => {
+    assert.deepEqual(GetStalePaletteRegistryNumbers(34), ["4.35", "4.36"]);
+    assert.equal(GetStalePaletteRegistryNumbers(18).length, 18);
+    assert.equal(GetStalePaletteRegistryNumbers(18)[0], "4.19");
+    assert.equal(GetStalePaletteRegistryNumbers(MAX_PALETTE_COLORS).length, 0);
 });

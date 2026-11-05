@@ -132,6 +132,13 @@ export function BuildPaletteStoreCommands(palette: ABEPaletteEntry[], previousCo
     return commands;
 }
 
+/* Preset numbers ("4.n") of the palette slots above the current size: their registry entries are stale and must be dropped. */
+export function GetStalePaletteRegistryNumbers(paletteSize: number): string[] {
+    const result: string[] = [];
+    for (let n = paletteSize + 1; n <= MAX_PALETTE_COLORS; n++) result.push("4." + String(n));
+    return result;
+}
+
 /* Back to the default palette: the count is emptied (anything incomplete falls back to the default 18). */
 export function BuildPaletteResetCommands(): string[] {
     return ["SetGlobalVar \"" + PALETTE_COUNT_VAR + "\" \"\""];

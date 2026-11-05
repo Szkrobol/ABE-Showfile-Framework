@@ -175,6 +175,28 @@ export function UnregisterObjectsByNumberPrefix(prefix: string): number {
     return removed;
 }
 
+/* Drops index entries whose object number is exactly one of `numbers` (e.g. "4.19" after the palette shrank). Returns the number removed. */
+export function UnregisterObjectsByNumbers(numbers: string[]): number {
+    const currentIndex = ReadGlobalVar(ABE_REGISTRY_INDEX_VAR);
+    if (currentIndex.length === 0 || numbers.length === 0) return 0;
+    const ids = currentIndex.split(",");
+    const kept: string[] = [];
+    let removed = 0;
+    for (let i = 0; i < ids.length; i++) {
+        const fields = ReadGlobalVar(ABE_REGISTRY_PREFIX + ids[i]).split("|");
+        let stale = false;
+        if (fields.length >= 3) {
+            for (let k = 0; k < numbers.length; k++) {
+                if (fields[2] === numbers[k]) { stale = true; break; }
+            }
+        }
+        if (stale) removed++;
+        else kept.push(ids[i]);
+    }
+    if (removed > 0) WriteGlobalVar(ABE_REGISTRY_INDEX_VAR, kept.join(","));
+    return removed;
+}
+
 export function ResolveObjectNumber(id: string): string {
     const sanitized = SanitizeIdPart(id);
     const payload = ReadGlobalVar(ABE_REGISTRY_PREFIX + sanitized);

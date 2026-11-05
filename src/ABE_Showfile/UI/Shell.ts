@@ -1,4 +1,7 @@
 import { ABEDiscoveredPatch } from "../Fixtures/Discovery";
+import {
+    ClampNumber, HEIGHT_VAR, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, ReadWindowSize, WIDTH_VAR,
+} from "./WindowSize";
 import { ABEUIObject } from "../Core/UI/Types";
 import { Append } from "../Core/UI/Builder";
 import { DeleteObject } from "../Core/UI/Object";
@@ -57,34 +60,7 @@ let pluginComponent: any = null;
 /* Last result per section id, e.g. "RUN executed=43 failed=0" or "PASS executed=43 failed=0". Lives with the module. */
 const lastResults: { [id: string]: string } = {};
 
-const DEFAULT_WIDTH = 1100;
-const DEFAULT_HEIGHT = 800;
-const MIN_WIDTH = 600;
-const MAX_WIDTH = 1900;
-const MIN_HEIGHT = 400;
-const MAX_HEIGHT = 1000;
 const SIZE_STEP = 1.15;
-const WIDTH_VAR = "ABE_UI_Width";
-const HEIGHT_VAR = "ABE_UI_Height";
-
-function ClampNumber(value: number, min: number, max: number): number {
-    return value < min ? min : (value > max ? max : value);
-}
-
-/* Window size stored in GlobalVars (ABE_UI_Width / ABE_UI_Height), clamped; defaults when unset or not a number. */
-function ReadWindowSize(): { w: number; h: number } {
-    let w = DEFAULT_WIDTH;
-    let h = DEFAULT_HEIGHT;
-    try {
-        const sw: any = GetVar(GlobalVars(), WIDTH_VAR);
-        const sh: any = GetVar(GlobalVars(), HEIGHT_VAR);
-        const nw = Number(sw);
-        const nh = Number(sh);
-        if (sw !== null && sw !== undefined && sw !== "" && nw === nw) w = nw;
-        if (sh !== null && sh !== undefined && sh !== "" && nh === nh) h = nh;
-    } catch (err) {}
-    return { w: ClampNumber(Math.floor(w), MIN_WIDTH, MAX_WIDTH), h: ClampNumber(Math.floor(h), MIN_HEIGHT, MAX_HEIGHT) };
-}
 
 /* Stores a new size and reopens the window at that size (the page is lost - back to the main page). */
 function ResizeShell(factor: number): void {
@@ -175,6 +151,12 @@ function CurrentDiscovery(): ABEDiscoveredPatch {
         if (shell.discovery === null) SetStatus("patch niepoprawny - zob. System Monitor");
     }
     return shell.discovery !== null ? shell.discovery : empty;
+}
+
+/* False when the patch is invalid (CurrentDiscovery already set the status): the action must stop instead of running on an empty patch. */
+function EnsurePatch(): boolean {
+    CurrentDiscovery();
+    return shell !== null && shell.discovery !== null;
 }
 
 function IsDigits(value: string): boolean {
@@ -290,12 +272,14 @@ function ShowMain(): void {
     shell.statusLabel = AddLabel(grid, 0, 1, shell.status);
 
     AddButton(grid, 0, 2, "BUILD EVERYTHING", "ABE_UI_BuildAll", () => {
+        if (!EnsurePatch()) return;
         SetStatus("BUILD ALL running...");
         const records = RunAll(CurrentDiscovery());
         RecordRecords(records, false);
         SetStatus("BUILD ALL done: " + SummaryText(records));
     });
     AddButton(grid, 0, 3, "VERIFY EVERYTHING", "ABE_UI_VerifyAll", () => {
+        if (!EnsurePatch()) return;
         SetStatus("VERIFY ALL running...");
         const records = VerifyAll(CurrentDiscovery());
         RecordRecords(records, true);
@@ -379,6 +363,7 @@ function SavePalette(): boolean {
  * never had. (A rebuild replaces manual changes of layout 10, so it happens only when the size changed.)
  */
 function BuildPaletteSections(rebuildLayout: boolean): void {
+    if (!EnsurePatch()) return;
     SetStatus("budowanie palety...");
     const ids = ["color", "color_appearance", "color_picker", "color_layout"];
     let executed = 0;
@@ -526,6 +511,7 @@ function ShowSections(): void {
         AddLabel(grid, 0, row, section.category + "  -  " + section.title);
         AddLabel(grid, 1, row, ResultFor(section.id));
         AddButton(grid, 2, row, "RUN", "ABE_UI_Run_" + section.id, () => {
+            if (!EnsurePatch()) return;
             SetStatus(section.id + " running...");
             const result = RunSection(section.id, CurrentDiscovery());
             lastResults[section.id] = "RUN " + ResultText(result);
@@ -533,6 +519,7 @@ function ShowSections(): void {
             ShowSections();
         });
         AddButton(grid, 3, row, "VERIFY", "ABE_UI_Verify_" + section.id, () => {
+            if (!EnsurePatch()) return;
             const result = VerifySection(section.id, CurrentDiscovery());
             lastResults[section.id] = (result.failed === 0 ? "PASS " : "FAIL ") + ResultText(result);
             SetStatus(section.id + " verify: " + (result.failed === 0 ? "PASS " : "FAIL ") + ResultText(result));
@@ -619,6 +606,7 @@ function ShowSection(id: string): void {
 
     AddButton(grid, 0, row, "PLAN", "ABE_UI_Plan_" + section.id, () => {
         SaveTextParams(section.id);
+        if (!EnsurePatch()) return;
         const lines = PlanSection(section.id, CurrentDiscovery());
         for (let i = 0; i < lines.length; i++) Echo("[ABE] PLAN " + section.id + ": " + lines[i]);
         if (shell !== null) shell.planPreview = { sectionId: section.id, lines };
@@ -627,6 +615,7 @@ function ShowSection(id: string): void {
     });
     AddButton(grid, 1, row, "RUN", "ABE_UI_Run_" + section.id, () => {
         if (!SaveTextParams(section.id)) return;
+        if (!EnsurePatch()) return;
         SetStatus(section.id + " running...");
         const result = RunSection(section.id, CurrentDiscovery());
         lastResults[section.id] = "RUN " + ResultText(result);
@@ -635,6 +624,7 @@ function ShowSection(id: string): void {
     });
     AddButton(grid, 2, row, "VERIFY", "ABE_UI_Verify_" + section.id, () => {
         SaveTextParams(section.id);
+        if (!EnsurePatch()) return;
         const result = VerifySection(section.id, CurrentDiscovery());
         lastResults[section.id] = (result.failed === 0 ? "PASS " : "FAIL ") + ResultText(result);
         SetStatus(section.id + " verify: " + (result.failed === 0 ? "PASS " : "FAIL ") + ResultText(result));
