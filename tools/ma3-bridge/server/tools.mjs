@@ -13,6 +13,7 @@ import { summarize } from "./runlog.mjs";
 setAuditHook(audit);
 
 const server = new McpServer({ name: "abe-ma3-bridge", version: "0.2.0" });
+const SEND_CAPTURE_LINES = 20;
 
 const text = (obj, isError = false) => ({
     content: [{ type: "text", text: typeof obj === "string" ? obj : JSON.stringify(obj, null, 2) }],
@@ -40,10 +41,17 @@ server.registerTool(
             "Run an MA3 command line command via Cmd(). Any command is allowed except those on the deny-list " +
             "(NewShow, LoadShow, SaveShow, Shutdown, Reboot, Restart, Quit, Lua), which are rejected before they leave " +
             "this process. The result carries ma3_refused when the System Monitor shows MA3 refused the command.",
-        inputSchema: { command: z.string().min(1).max(220) },
+        inputSchema: {
+            command: z.string().min(1).max(220),
+            verbose: z.boolean().default(false).describe("false: capture trimmed to the last 20 lines; true: full reply"),
+        },
     },
-    async ({ command }) => {
+    async ({ command, verbose }) => {
         const r = await sendCommand(command);
+        if (!verbose && r.capture?.length > SEND_CAPTURE_LINES) {
+            r.capture_omitted = r.capture.length - SEND_CAPTURE_LINES;
+            r.capture = r.capture.slice(-SEND_CAPTURE_LINES);
+        }
         // exec.ok only means pcall(Cmd) did not throw. MA3 can still refuse the command ("Not allowed:...");
         // that shows up only in the System Monitor, so look there.
         const id = r.plugin?.id;
@@ -98,13 +106,14 @@ server.registerTool(
             plugin: z.string().min(1).max(60).describe("Name of the ABE plugin in the showfile (see ma3_list_plugins)"),
             max_lines: z.number().int().min(1).max(500).default(80).describe("max captured lines returned inline"),
             filter: z.string().min(1).max(100).optional().describe("return only captured lines containing this (case-insensitive)"),
+            full: z.boolean().default(false).describe("false: only problem lines + last 5 lines; true: head/tail of the whole capture"),
         },
     },
-    async ({ mode, plugin, max_lines, filter }) => {
+    async ({ mode, plugin, max_lines, filter, full }) => {
         const r = await runTest({ mode, plugin });
         if (r.error || r.stage !== "done") return text(r, true);
         // The full capture is written to a file (full_output_file); only a bounded view is returned inline.
-        return text(summarize(r, { maxLines: max_lines, filter }));
+        return text(summarize(r, { maxLines: max_lines, filter, full }));
     },
 );
 
@@ -232,7 +241,7 @@ server.registerTool(
             "filtered by case-insensitive substring `filter`, or starting at the bridge call `after_id` " +
             "('[BRIDGE] id=<id> begin'). If the listener log does not exist, falls back to the Echo/Printf capture buffer.",
         inputSchema: {
-            lines: z.number().int().min(1).max(2000).default(200),
+            lines: z.number().int().min(1).max(2000).default(50),
             filter: z.string().min(1).max(100).optional().describe("case-insensitive substring filter"),
             after_id: z.string().regex(/^[0-9a-f]{6,32}$/).optional().describe("bridge call id to start from"),
         },

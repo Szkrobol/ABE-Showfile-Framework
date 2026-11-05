@@ -7,7 +7,8 @@ const RUNS_DIR = path.join(CONFIG.ipcDir, "runs");
 const KEEP_RUNS = 30;
 const PROBLEM = /\b(error|fail(ed|ure)?|nil value|attempt to|not allowed|illegal|traceback|warn(ing)?)\b/i;
 
-export function summarize(result, { maxLines = 80, headLines = 15, filter } = {}) {
+// full=false (default): only problem lines and the last few lines; full=true: head/tail view as before.
+export function summarize(result, { maxLines = 80, headLines = 15, filter, full = false } = {}) {
     if (result.stage !== "done") return result;
     const all = (result.capture ?? []).map((c) => c.text ?? String(c));
     fs.mkdirSync(RUNS_DIR, { recursive: true });
@@ -25,6 +26,12 @@ export function summarize(result, { maxLines = 80, headLines = 15, filter } = {}
         const m = all.filter((l) => l.toLowerCase().includes(f));
         shown = m.slice(0, maxLines);
         view = { filter, matched: m.length, lines: shown };
+    } else if (!full) {
+        view = {
+            view: "problems+tail (pass full=true for head/tail of the whole capture)",
+            problems: problems.slice(0, maxLines),
+            last_lines: all.slice(-5),
+        };
     } else if (all.length <= maxLines) {
         view = { lines: all };
     } else {
@@ -43,7 +50,7 @@ export function summarize(result, { maxLines = 80, headLines = 15, filter } = {}
         captured_lines: all.length,
         full_output_file: file,
         problem_lines: problems.length,
-        problem_samples: problems.slice(0, 10),
+        ...(full || filter ? { problem_samples: problems.slice(0, 10) } : {}),
         start: result.start,
         stop: result.stop,
         ...view,
