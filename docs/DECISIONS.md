@@ -108,6 +108,11 @@ pozostaje w kodzie jako LEGACY i nie jest używany.
 stref z kolorem (w tym z instancji pikseli); brak numerów strefowych. Wykonanie synchroniczne przez
 `ExecutePresetCapturePlan` (bez makr strefowych `zone+50` z `origin/main`). Każdy preset dostaje Appearance
 `100 + numer` (101–118) z kolorem odczytanym z programmera (tryb 34; 1–15 to wbudowane wyglądy systemowe).
+- **Zmiana (2026-11-05, zatwierdzona przez użytkownika):** paleta jest konfigurowalna, 1–36 kolorów (definicja nadal żel
+  `swatch`+`gel`, nazwy logiczne). Zapis w user vars `ABE_Palette_Count` i `ABE_Palette_01..36` (`swatch|gel|nazwa`); brak
+  zmiennych = domyślne 18 kolorów (bez zmian dla istniejących show). Ręczne dostrojenie = nadpisanie presetu z programmera;
+  sekcja `color` ma param `overwrite` (domyślnie 0 = istniejące presety zostają). Makra FX: `70+n` do 20 kolorów, `100+n` powyżej.
+  Źródło: `Presets/Palette.ts`, `tests/unit/palette.test.ts`.
 - **Potwierdzenie użytkownika:** 2026-10-12 (selektywny port z `origin/main`, etap 1 = presety + plan/execute).
 - **Źródło:** `Presets/Color.ts`, `Presets/Definitions.ts` (`GetColorDefinitions`), `Fixtures/Discovery.ts`
   (kolor z instancji), tryby `ABE_Debug=32/33`. Weryfikacja: `docs/TASKS.md` ABE-T08.

@@ -27,25 +27,8 @@ import {
     PRESET_POSITION_BACKLIGHT_2,
     PRESET_POSITION_SPECIAL_1,
     PRESET_POSITION_SPECIAL_2,
-    PRESET_COLOR_WHITE,
-    PRESET_COLOR_SCARLET,
-    PRESET_COLOR_RED,
-    PRESET_COLOR_SURPRISE_PEACH,
-    PRESET_COLOR_ORANGE,
-    PRESET_COLOR_LIGHT_AMBER,
-    PRESET_COLOR_YELLOW,
-    PRESET_COLOR_LIME_GREEN,
-    PRESET_COLOR_GREEN,
-    PRESET_COLOR_SOFT_GREEN,
-    PRESET_COLOR_SUMMER_BLUE,
-    PRESET_COLOR_BLUE,
-    PRESET_COLOR_PALE_VIOLET,
-    PRESET_COLOR_VIOLET,
-    PRESET_COLOR_ROSE_PINK,
-    PRESET_COLOR_PINK,
-    PRESET_COLOR_ZIRCON_WARM_AMBER_2,
-    PRESET_COLOR_ZIRCON_COOL_BLUE_6,
 } from "./Numbers";
+import { GetActivePalette } from "./Palette";
 
 export interface ABEColorDefinition extends ABEPresetDefinition {
     category: "COLOR";
@@ -59,31 +42,29 @@ function CreateColorDefinition(key: string, name: string, swatch: string, gel: s
 
 /*
  * Color presets are GLOBAL semantic presets, just like Position presets. `offset` is the absolute
- * preset number in pool 4. The colour is expressed as a gel from the MA3 gel library
+ * preset number in pool 4 (= the position in the palette, 1..N). The colour is expressed as a gel from the MA3 gel library
  * (`At Gel "<swatch>"."<gel>"`), so MA3 converts it per fixture type (RGB / CMY / wheel).
- * Ported from origin/main (Presets/Definitions.ts).
+ * The colours come from the show's palette (Presets/Palette.ts; default = the 18 original colours, up to 36 are possible).
  */
 export function GetColorDefinitions(): ABEColorDefinition[] {
-    return [
-        CreateColorDefinition("WHITE", "White", "MA", "White", PRESET_COLOR_WHITE),
-        CreateColorDefinition("SCARLET", "Scarlet", "Lee", "Scarlet", PRESET_COLOR_SCARLET),
-        CreateColorDefinition("RED", "Red", "MA", "Red", PRESET_COLOR_RED),
-        CreateColorDefinition("SURPRISE_PEACH", "Surprise Peach", "Lee", "Surprise Peach", PRESET_COLOR_SURPRISE_PEACH),
-        CreateColorDefinition("ORANGE", "Orange", "MA", "Orange", PRESET_COLOR_ORANGE),
-        CreateColorDefinition("LIGHT_AMBER", "Light Amber", "Lee", "Light Amber", PRESET_COLOR_LIGHT_AMBER),
-        CreateColorDefinition("YELLOW", "Yellow", "MA", "Yellow", PRESET_COLOR_YELLOW),
-        CreateColorDefinition("LIME_GREEN", "Lime Green", "Lee", "Lime Green", PRESET_COLOR_LIME_GREEN),
-        CreateColorDefinition("GREEN", "Green", "MA", "Green", PRESET_COLOR_GREEN),
-        CreateColorDefinition("SOFT_GREEN", "Soft Green", "Lee", "Soft Green", PRESET_COLOR_SOFT_GREEN),
-        CreateColorDefinition("SUMMER_BLUE", "Summer Blue", "Lee", "Summer Blue", PRESET_COLOR_SUMMER_BLUE),
-        CreateColorDefinition("BLUE", "Blue", "MA", "Blue", PRESET_COLOR_BLUE),
-        CreateColorDefinition("PALE_VIOLET", "Pale Violet", "Lee", "Pale Violet", PRESET_COLOR_PALE_VIOLET),
-        CreateColorDefinition("VIOLET", "Violet", "MA", "Violet", PRESET_COLOR_VIOLET),
-        CreateColorDefinition("ROSE_PINK", "Rose Pink", "Lee", "Rose Pink", PRESET_COLOR_ROSE_PINK),
-        CreateColorDefinition("PINK", "Pink", "MA", "Pink", PRESET_COLOR_PINK),
-        CreateColorDefinition("ZIRCON_WARM_AMBER_2", "Zircon Warm Amber 2", "Lee", "Zircon Warm Amber 2", PRESET_COLOR_ZIRCON_WARM_AMBER_2),
-        CreateColorDefinition("ZIRCON_COOL_BLUE_6", "Zircon Cool Blue 6", "Lee", "Zircon Cool Blue 6", PRESET_COLOR_ZIRCON_COOL_BLUE_6),
-    ];
+    const palette = GetActivePalette();
+    const result: ABEColorDefinition[] = [];
+    for (let i = 0; i < palette.length; i++) {
+        result.push(CreateColorDefinition(MakeColorKey(palette[i].name), palette[i].name, palette[i].swatch, palette[i].gel, i + 1));
+    }
+    return result;
+}
+
+/* "Lime Green" -> "LIME_GREEN" (a step key; letters and digits stay, anything else becomes '_'). */
+function MakeColorKey(name: string): string {
+    const upper = name.toUpperCase();
+    let key = "";
+    for (let i = 0; i < upper.length; i++) {
+        const c = upper.charAt(i);
+        const isAlnum = (c >= "A" && c <= "Z") || (c >= "0" && c <= "9");
+        key += isAlnum ? c : "_";
+    }
+    return key;
 }
 
 function CreatePositionDefinition(key: string, name: string, offset: number): ABEPresetDefinition {

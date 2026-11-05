@@ -1,4 +1,5 @@
 import { ABEFixture } from "../Fixtures/Types";
+import { ReadPresetPool } from "../Core/PoolRead";
 import { GROUP_ROLE_ALL, GetZoneGroupNumber } from "../Groups/Numbers";
 import { ABEColorDefinition, GetColorDefinitions } from "./Definitions";
 import { ABEPresetExecutionResult, ExecutePresetCapturePlan } from "./Builder";
@@ -68,13 +69,19 @@ function BuildColorStep(
     };
 }
 
-export function BuildColorCapturePlan(fixtures: ABEFixture[]): ABEColorCaptureStep[] {
+/*
+ * `overwrite` false keeps the colours that already exist in the pool untouched (the operator may have tuned them by hand:
+ * programmer -> Store /Merge), so only missing ones are created. true (the default) rebuilds every colour from the palette.
+ */
+export function BuildColorCapturePlan(fixtures: ABEFixture[], overwrite: boolean = true): ABEColorCaptureStep[] {
     const definitions = GetColorDefinitions();
     const zones = GetColorZoneRepresentatives(fixtures);
     const result: ABEColorCaptureStep[] = [];
+    const existing: { [no: string]: string } = overwrite ? {} : ReadPresetPool(4);
 
     for (let d = 0; d < definitions.length; d++) {
         if (!definitions[d].enabled) continue;
+        if (existing[String(definitions[d].offset)] !== undefined) continue;
         for (let z = 0; z < zones.length; z++) {
             result.push(BuildColorStep(definitions[d], zones[z], z === 0));
         }
@@ -83,9 +90,9 @@ export function BuildColorCapturePlan(fixtures: ABEFixture[]): ABEColorCaptureSt
     return result;
 }
 
-export function ExecuteColorPresetBuild(fixtures: ABEFixture[]): ABEPresetExecutionResult {
-    const steps = BuildColorCapturePlan(fixtures);
-    Echo("[ABE] EXECUTE GLOBAL COLOR PRESETS -> " + String(steps.length) + " steps");
+export function ExecuteColorPresetBuild(fixtures: ABEFixture[], overwrite: boolean = true): ABEPresetExecutionResult {
+    const steps = BuildColorCapturePlan(fixtures, overwrite);
+    Echo("[ABE] EXECUTE GLOBAL COLOR PRESETS -> " + String(steps.length) + " steps" + (overwrite ? "" : " (existing colours kept)"));
     return ExecutePresetCapturePlan(steps);
 }
 

@@ -14,13 +14,15 @@ import {
     COLOR_PICKER_DEFAULT_FX_COLOR,
     COLOR_PICKER_FADE_SECONDS,
     COLOR_PICKER_MACRO_ALL_COLOR,
-    COLOR_PICKER_MACRO_ALL_FX,
+    COLOR_PICKER_MACRO_ALL_FX_LARGE,
     COLOR_PICKER_MACRO_FX_OFFSET,
     COLOR_PICKER_MAX_ZONE_ID,
     COLOR_PICKER_SEQUENCE_OFFSET,
     COLOR_PICKER_SLOT_COLOR,
     COLOR_PICKER_SLOT_FX,
+    GetColorPickerFxMacroBase,
 } from "./Numbers";
+import { MAX_PALETTE_COLORS } from "./Palette";
 
 /*
  * Color picker, after the old TSZ Color Picker. Every zone has two Color presets: the "selected" colour and the FX colour
@@ -94,12 +96,13 @@ export function GetColorPickerPresetName(zone: ABEZone, slot: ABEColorPickerSlot
 }
 
 /*
- * Macro numbers. `zone` null = every zone at once (the only per-colour macros now: all-zones colour 50 + n, global FX 70 + n).
+ * Macro numbers. `zone` null = every zone at once (the only per-colour macros now: all-zones colour 50 + n, global FX 70 + n;
+ * with a palette above 20 colours the FX base is 100, see GetColorPickerFxMacroBase).
  * The per-zone numbers (100 * id + n, +20 for FX) belong to the first version and are only used to remove its macros.
  */
 export function GetColorPickerMacroNumber(zone: ABEZone | null, slot: ABEColorPickerSlot, colorOffset: number): number {
     if (zone === null) {
-        return (slot === "COLOR" ? COLOR_PICKER_MACRO_ALL_COLOR : COLOR_PICKER_MACRO_ALL_FX) + colorOffset;
+        return (slot === "COLOR" ? COLOR_PICKER_MACRO_ALL_COLOR : GetColorPickerFxMacroBase(GetColorDefinitions().length)) + colorOffset;
     }
     return zone.id * 100 + (slot === "COLOR" ? 0 : COLOR_PICKER_MACRO_FX_OFFSET) + colorOffset;
 }
@@ -128,8 +131,11 @@ export function BuildColorPickerClickCommands(zone: ABEZone, slot: ABEColorPicke
     ];
 }
 
+/* The colour a zone starts with; a short palette clamps it to its last colour. */
 export function GetColorPickerDefaultColor(slot: ABEColorPickerSlot): number {
-    return slot === "COLOR" ? COLOR_PICKER_DEFAULT_COLOR : COLOR_PICKER_DEFAULT_FX_COLOR;
+    const wanted = slot === "COLOR" ? COLOR_PICKER_DEFAULT_COLOR : COLOR_PICKER_DEFAULT_FX_COLOR;
+    const count = GetColorDefinitions().length;
+    return wanted > count ? count : wanted;
 }
 
 function QuoteSingle(command: string): string {
@@ -308,6 +314,30 @@ function RemoveLegacyZoneMacros(zones: ABEZone[]): number {
     return removed;
 }
 
+/*
+ * Macros left over from a different palette: colours removed from it, or the FX macros moved (70 + n <-> 100 + n when the
+ * palette crosses 20 colours). Only ABE's own names ("ALL COL ...", "ALL FX ...") in the picker's number range are removed.
+ */
+function RemoveStalePickerMacros(current: ABEColorPickerMacro[]): number {
+    const pool: any = FindChildByName(DataPool(), "Macros");
+    if (pool === null || pool === undefined) return 0;
+    const wanted: { [number: string]: boolean } = {};
+    for (let i = 0; i < current.length; i++) wanted[String(current[i].number)] = true;
+
+    let removed = 0;
+    const last = COLOR_PICKER_MACRO_ALL_FX_LARGE + MAX_PALETTE_COLORS;
+    for (let number = COLOR_PICKER_MACRO_ALL_COLOR + 1; number <= last; number++) {
+        if (wanted[String(number)] === true) continue;
+        const item: any = pool[number];
+        if (item === null || item === undefined) continue;
+        const name = String(item.name);
+        if (name.indexOf("ALL COL ") !== 0 && name.indexOf("ALL FX ") !== 0) continue;
+        Cmd("Delete Macro " + String(number) + " /NoConfirm");
+        removed++;
+    }
+    return removed;
+}
+
 function IsOk(result: any): boolean {
     return result !== null && result !== undefined && String(result) === "OK";
 }
@@ -358,6 +388,9 @@ export function ExecuteColorPickerBuild(fixtures: ABEFixture[]): { executed: num
         if (RunAll(BuildColorPickerMacroCreationCommands(macros[m]), "makro " + String(macros[m].number) + " " + macros[m].name, notes)) executed++;
         else failed++;
     }
+
+    const stale = RemoveStalePickerMacros(macros);
+    if (stale > 0) notes.push("usunięto " + String(stale) + " makr po innym rozmiarze palety");
 
     /* The default FX colour is what the zones' FX presets hold now, so its button starts lit. */
     const defaultFx = GetColorPickerDefaultColor("FX");

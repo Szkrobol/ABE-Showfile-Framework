@@ -61,26 +61,11 @@ export const PRESET_DIMMER_GLOBAL_FULL = 11;
 
 /*
  * Color presets are GLOBAL and merged from every compatible zone into the SAME Preset 4.x
- * objects (no zone-local Color numbers). Ported from origin/main (Color subsystem).
+ * objects (no zone-local Color numbers). Preset 4.n = colour n of the palette (Presets/Palette.ts, 1..36 colours;
+ * the default palette is the original 18: 1 White, 2 Scarlet, 3 Red ... 12 Blue ... 18 Zircon Cool Blue 6).
  */
 export const PRESET_COLOR_WHITE = 1;
-export const PRESET_COLOR_SCARLET = 2;
-export const PRESET_COLOR_RED = 3;
-export const PRESET_COLOR_SURPRISE_PEACH = 4;
-export const PRESET_COLOR_ORANGE = 5;
-export const PRESET_COLOR_LIGHT_AMBER = 6;
-export const PRESET_COLOR_YELLOW = 7;
-export const PRESET_COLOR_LIME_GREEN = 8;
-export const PRESET_COLOR_GREEN = 9;
-export const PRESET_COLOR_SOFT_GREEN = 10;
-export const PRESET_COLOR_SUMMER_BLUE = 11;
 export const PRESET_COLOR_BLUE = 12;
-export const PRESET_COLOR_PALE_VIOLET = 13;
-export const PRESET_COLOR_VIOLET = 14;
-export const PRESET_COLOR_ROSE_PINK = 15;
-export const PRESET_COLOR_PINK = 16;
-export const PRESET_COLOR_ZIRCON_WARM_AMBER_2 = 17;
-export const PRESET_COLOR_ZIRCON_COOL_BLUE_6 = 18;
 
 /*
  * Color Appearance objects: one per colour, number = base + preset number (101..118). The built-in
@@ -136,7 +121,19 @@ export const COLOR_PICKER_SEQUENCE_OFFSET = 400;
 export const COLOR_PICKER_FADE_SECONDS = 1;
 export const COLOR_PICKER_MACRO_ALL_COLOR = 50;
 export const COLOR_PICKER_MACRO_ALL_FX = 70;
+export const COLOR_PICKER_MACRO_ALL_FX_LARGE = 100;
 export const COLOR_PICKER_MACRO_FX_OFFSET = 20;
+
+/*
+ * The "all zones" macros are 50 + n and the global FX macros 70 + n, which is free up to 20 colours. A larger palette would
+ * run the first range (51..50+N) into the second, so FX moves to 100 + n (101..136 for 36 colours). The default palette (18)
+ * keeps 70, so an existing show does not change.
+ */
+export function GetColorPickerFxMacroBase(colorCount: number): number {
+    return colorCount > COLOR_PICKER_MACRO_ALL_FX - COLOR_PICKER_MACRO_ALL_COLOR
+        ? COLOR_PICKER_MACRO_ALL_FX_LARGE
+        : COLOR_PICKER_MACRO_ALL_FX;
+}
 
 /* Gobo presets start at the beginning of the zone block. */
 export const PRESET_GOBO_START_OFFSET = 0;

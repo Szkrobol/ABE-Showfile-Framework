@@ -9,6 +9,7 @@ import { APPEARANCE_COLOR_BASE, COLOR_PICKER_LAYOUT_NUMBER, PRESET_POSITION_FAN_
 import { ABEEffectRecipePlan, BuildEffectRecipePlan, GetEffectGroups, GetEffectRecipeLinePath, LeadingNumber } from "../Presets/EffectRecipes";
 import { GetRegistryIds, GetRegistryPayload } from "../Core/Registry";
 import { GetColorZoneRepresentatives } from "../Presets/Color";
+import { GetColorDefinitions } from "../Presets/Definitions";
 import { ReadPresetColorRGB } from "../Presets/ColorAppearance";
 import {
     ABEColorPickerSlot,
@@ -196,22 +197,40 @@ export function CheckDimmerRecall(check: ABECheck, discovery: ABEDiscoveredPatch
     Cmd("ClearAll");
 }
 
-/* Recalls Preset 4.3 (Red) and 4.12 (Blue) per zone and reads ColorRGB (pixel fixtures on their first instance). */
+/* Preset number of the palette colour with this key ("RED"), or 0 when the palette has none. */
+function FindColorPresetNumber(key: string): number {
+    const definitions = GetColorDefinitions();
+    for (let d = 0; d < definitions.length; d++) {
+        if (definitions[d].key === key) return definitions[d].offset;
+    }
+    return 0;
+}
+
+/*
+ * Recalls the palette's Red and Blue per zone and reads ColorRGB (pixel fixtures on their first instance). Skipped for a
+ * colour the palette does not have. The other channels may be up to 20 so a slightly hand-tuned Red/Blue still passes.
+ */
 export function CheckColorRecall(check: ABECheck, discovery: ABEDiscoveredPatch): void {
     const zones = GetColorZoneRepresentatives(GetAllFixtures(discovery));
+    const redNumber = FindColorPresetNumber("RED");
+    const blueNumber = FindColorPresetNumber("BLUE");
 
     for (let z = 0; z < zones.length; z++) {
-        const red = ReadPresetColorRGB(zones[z], 3);
-        Expect(check,
-            red.r !== null && red.g !== null && red.b !== null &&
-            Number(red.r) >= 99 && Number(red.g) <= 1 && Number(red.b) <= 1,
-            zones[z].zone.key + " Preset 4.3 Red gave R=" + String(red.r) + " G=" + String(red.g) + " B=" + String(red.b));
+        if (redNumber > 0) {
+            const red = ReadPresetColorRGB(zones[z], redNumber);
+            Expect(check,
+                red.r !== null && red.g !== null && red.b !== null &&
+                Number(red.r) >= 99 && Number(red.g) <= 20 && Number(red.b) <= 20,
+                zones[z].zone.key + " Preset 4." + String(redNumber) + " Red gave R=" + String(red.r) + " G=" + String(red.g) + " B=" + String(red.b));
+        }
 
-        const blue = ReadPresetColorRGB(zones[z], 12);
-        Expect(check,
-            blue.r !== null && blue.g !== null && blue.b !== null &&
-            Number(blue.b) >= 99 && Number(blue.r) <= 1 && Number(blue.g) <= 1,
-            zones[z].zone.key + " Preset 4.12 Blue gave R=" + String(blue.r) + " G=" + String(blue.g) + " B=" + String(blue.b));
+        if (blueNumber > 0) {
+            const blue = ReadPresetColorRGB(zones[z], blueNumber);
+            Expect(check,
+                blue.r !== null && blue.g !== null && blue.b !== null &&
+                Number(blue.b) >= 99 && Number(blue.r) <= 20 && Number(blue.g) <= 20,
+                zones[z].zone.key + " Preset 4." + String(blueNumber) + " Blue gave R=" + String(blue.r) + " G=" + String(blue.g) + " B=" + String(blue.b));
+        }
     }
 }
 

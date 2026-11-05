@@ -49,9 +49,9 @@ build kompiluje TypeScript do Lua. Oba kroki muszą przejść przed dalszymi dzi
 ## 4. Testowanie
 
 ### 4.1 Testy zautomatyzowane
-**Nie istnieją testy jednostkowe.** Brak skryptu `test` w `package.json`, brak plików `*.spec.ts`/`*.test.ts` w repo.
-Dostępny jest gate kontroli typów: `npm run typecheck` (`tsc --noEmit`) — nie jest to test behawioralny.
-Jedyną formą testów behawioralnych jest uruchamianie pluginu na konsoli MA3 z ustawionym `ABE_Debug`.
+Testy jednostkowe czystej logiki: `npm run test` (`node:test`, `tests/unit/*.test.ts`, stuby MA3 w `tests/unit/ma3-globals.d.ts`).
+Gate kontroli typów: `npm run typecheck` (`tsc --noEmit`). Zachowanie na konsoli MA3 testuje się uruchamiając plugin
+z ustawionym `ABE_Debug` lub przez most (`ma3_run_test`).
 
 ### 4.2 Tryby `ABE_Debug` (pełna mapa; dispatch w `Main` — `src/ABE_Showfile/plugin.ts:24-54`, funkcje w `src/ABE_Showfile/Debug/`)
 

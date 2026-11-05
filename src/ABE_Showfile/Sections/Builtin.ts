@@ -1,6 +1,6 @@
 import { ABEDiscoveredPatch } from "../Fixtures/Discovery";
 import { BuildGroups } from "../Groups/Manager";
-import { GetPositionDefinitions } from "../Presets/Definitions";
+import { GetColorDefinitions, GetPositionDefinitions } from "../Presets/Definitions";
 import { BuildReferencePositionCaptureStep } from "../Presets/Position";
 import { PositionKeyNeedsPan } from "../Presets/PanFan";
 import { PAN_REFERENCE_MISSING_NOTE, ReadZonePanReference } from "../Presets/PanReference";
@@ -223,17 +223,22 @@ const dimmerSection: ABESection = {
 
 const colorSection: ABESection = {
     id: "color",
-    title: "Color globalny (4.1–4.18)",
+    title: "Color globalny (paleta 4.1–4.N)",
     category: "Color",
     dependsOn: ["groups"],
-    params: [],
+    params: [
+        { key: "overwrite", label: "Przebuduj istniejące kolory z palety (0 = zostaw ręcznie dostrojone)", kind: "bool", defaultValue: "0" },
+    ],
     plan(context: ABESectionContext): string[] {
-        return ["Store Preset 4.1..4.18 z żeli MA/Lee; kroków: " +
-            String(BuildColorCapturePlan(GetAllFixtures(context.discovery)).length)];
+        const overwrite = IsParamTrue(context.params, "overwrite");
+        return ["Store Preset 4.1..4." + String(GetColorDefinitions().length) + " z żeli palety; kroków: " +
+            String(BuildColorCapturePlan(GetAllFixtures(context.discovery), overwrite).length) +
+            (overwrite ? "" : " (istniejące kolory zostają)")];
     },
     run(context: ABESectionContext): ABESectionResult {
+        const overwrite = IsParamTrue(context.params, "overwrite");
         Cmd("ClearAll");
-        const result = ExecuteColorPresetBuild(GetAllFixtures(context.discovery));
+        const result = ExecuteColorPresetBuild(GetAllFixtures(context.discovery), overwrite);
         RegisterGlobalColorPresets();
         Cmd("ClearAll");
         return Result(result.executed, result.failed, []);
@@ -241,7 +246,7 @@ const colorSection: ABESection = {
     verify(context: ABESectionContext): ABESectionResult {
         const check = NewCheck();
         const numbers: number[] = [];
-        for (let n = 1; n <= 18; n++) numbers.push(n);
+        for (let n = 1; n <= GetColorDefinitions().length; n++) numbers.push(n);
         CheckPoolNumbers(check, 4, numbers);
         CheckColorRecall(check, context.discovery);
         return FromCheck(check);
@@ -250,12 +255,13 @@ const colorSection: ABESection = {
 
 const colorAppearanceSection: ABESection = {
     id: "color_appearance",
-    title: "Wygląd presetów Color (Appearance 101–118)",
+    title: "Wygląd presetów Color (Appearance 101–100+N)",
     category: "Color",
     dependsOn: ["color"],
     params: [],
     plan(): string[] {
-        return ["Odczyt RGB z programmera dla 4.1..4.18, Store/Label/Set/Assign Appearance 101..118"];
+        const n = GetColorDefinitions().length;
+        return ["Odczyt RGB z programmera dla 4.1..4." + String(n) + ", Store/Label/Set/Assign Appearance 101.." + String(100 + n)];
     },
     run(context: ABESectionContext): ABESectionResult {
         const result = ExecuteColorAppearanceBuild(GetAllFixtures(context.discovery));
