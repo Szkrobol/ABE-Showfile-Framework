@@ -165,3 +165,102 @@ export function GetGoboPresetStart(
 ): number {
     return GetZonePresetNumber(zone, PRESET_GOBO_START_OFFSET);
 }
+
+/*
+ * Further layouts (T22..): 11 DIM FX, 12 COL FX, 13 POS, 14 POS FX, 15 BEAM/OPT (10 = COLOR PICKER). Row layout of the FX
+ * layouts: label, BULB (zone dimmer FULL), the shapes, STOP (Off of the zone's effect sequences). Their macros sit at
+ * 300 + zoneId * 10 + kind (1 bulb, 2 stop dimmer effects, 3 stop colour effects); 301 / 302 stop every zone of that family.
+ */
+export const LAYOUT_DIM_FX_NUMBER = 11;
+export const LAYOUT_DIM_FX_NAME = "DIM FX";
+export const LAYOUT_COL_FX_NUMBER = 12;
+export const LAYOUT_COL_FX_NAME = "COL FX";
+export const LAYOUT_POS_NUMBER = 13;
+export const LAYOUT_POS_NAME = "POS";
+/* POS sequences: zone.start + 500 + slot (1..10, Presets/PosLayout.ts); free next to 190 / 200+ / 300+ / 400+ */
+export const POS_SEQUENCE_OFFSET = 500;
+export const FX_MACRO_BASE = 300;
+/* FX EDIT: ONE macro per layout (command-line trick -> plugin window). Numbers clear of the per-effect EDIT macros of the first try. */
+export const FX_EDIT_MACRO_DIM = 3390;
+export const FX_EDIT_MACRO_COL = 3590;
+/* first try (removed from the layouts on the next build): base + zoneId * 10 + slot */
+export const FX_EDIT_LEGACY_BASE_DIM = 3400;
+export const FX_EDIT_LEGACY_BASE_COL = 3600;
+export const FX_MACRO_KIND_BULB = 1;
+export const FX_MACRO_KIND_STOP_DIM = 2;
+export const FX_MACRO_KIND_STOP_COL = 3;
+export const FX_MACRO_STOP_ALL_DIM = 301;
+export const FX_MACRO_STOP_ALL_COL = 302;
+
+export function GetFxMacroNumber(zoneId: number, kind: number): number {
+    return FX_MACRO_BASE + zoneId * 10 + kind;
+}
+
+/*
+ * Icons of the FX layouts (Presets/FxIcons.ts): library images imported into the Images pool at 3.920+, one tinted appearance
+ * per icon for "off" (600+) and "on" (650+). The images are the operator's own tsz_*.png masks.
+ */
+/* Speed masters (Master 3.<n>), one per effect family; each effect sequence of the family is assigned to it. */
+export const SPEED_MASTER_DIM = 1;
+export const SPEED_MASTER_COL = 2;
+export const SPEED_MASTER_DIM_NAME = "DIM FX";
+export const SPEED_MASTER_COL_NAME = "COL FX";
+
+export const FX_IMAGE_BASE = 920;
+export const FX_APPEARANCE_OFF_BASE = 600;
+export const FX_APPEARANCE_ON_BASE = 650;
+
+/* Layout 13 POS icons (FxIcons.ts): image per kind at 3.941..3.950; appearances 700+ clear of FX (600..664) and colour (100..536): off look = 700 + slot, cue look = 720 + (slot - 1) * 3 + height (1..3). */
+export const POS_IMAGE_BASE = 940;
+export const POS_APPEARANCE_OFF_BASE = 700;
+export const POS_APPEARANCE_CUE_BASE = 720;
+
+/*
+ * Layout 15 BEAM/OPT (T24, Presets/BeamLayout*.ts): one single-cue sequence per zone and optics preset, zone.start + 600 + slot
+ * (slot 1..99; free next to 190 / 200+ / 300+ / 400+ / 500+). Icons: images 3.961+ (clear of FX 921-934 and POS 941-950),
+ * appearances off 800 + n / on 850 + n (clear of colour 101-536, FX 601-664 and POS 701-738).
+ */
+export const LAYOUT_OPT_NUMBER = 15;
+export const LAYOUT_OPT_NAME = "BEAM OPT";
+export const OPT_SEQUENCE_OFFSET = 600;
+export const OPT_MAX_SLOTS = 99;
+export const OPT_IMAGE_BASE = 960;
+export const OPT_APPEARANCE_OFF_BASE = 800;
+export const OPT_APPEARANCE_ON_BASE = 850;
+
+/*
+ * Layout 14 POS FX = MOVE FX (T25): Pan/Tilt effects as phaser recipes on the zone's GRID group (Presets/MoveFx.ts).
+ * Sequences zone.start + 700 + slot (1..9): free next to 190 / 200+ / 300+ / 400+ / 500+ / 600+ (BEAM/OPT); was +600 until T27c; macros 300 + zoneId * 10 + 4 (stop), 303 (stop all);
+ * Master 3.3 = speed of the family.
+ */
+export const LAYOUT_MOVE_FX_NUMBER = 14;
+export const LAYOUT_MOVE_FX_NAME = "POS FX";
+export const MOVE_FX_SEQUENCE_OFFSET = 700;
+export const FX_MACRO_KIND_STOP_MOVE = 4;
+export const FX_MACRO_STOP_ALL_MOVE = 303;
+export const SPEED_MASTER_MOVE = 3;
+export const SPEED_MASTER_MOVE_NAME = "MOVE FX";
+
+/*
+ * ABE-T26c ALL-RIG effects (Presets/RigFx.ts): layout 16 "RIG FX", sequences 9001..9099 (clear of zone.start + offsets, zones 0..7000 + 999),
+ * macro 8001 = STOP RIG (clear of 1000..7000 position macros, 300.., 3390.., 5000-6999). Speed = Master 3.3 (the MOVE FX master).
+ */
+export const RIG_FX_LAYOUT_NUMBER = 16;
+export const RIG_FX_LAYOUT_NAME = "RIG FX";
+export const RIG_FX_SEQUENCE_BASE = 9000;
+export const RIG_FX_MACRO_STOP = 8001;
+
+/*
+ * ABE-T26b PRESELECT: mirror layouts 110..115 (= source layout + 100) with macro tiles that only store a pick (no output), and the control
+ * layout 116. Macros 5000 + (source layout - 10) * 300 + tile (the control macros 6900+); appearances 980 (off, dark red) / 981 (picked, red).
+ * Numbering check: docs/NUMBERING_CHECK.md.
+ */
+export const PRESEL_LAYOUT_OFFSET = 100;
+export const PRESEL_LAYOUT_CONTROL = 116;
+export const PRESEL_FIRST_SOURCE_LAYOUT = 10;
+export const PRESEL_LAST_SOURCE_LAYOUT = 15;
+export const PRESEL_MACRO_BASE = 5000;
+export const PRESEL_MACRO_PER_LAYOUT = 300;
+export const PRESEL_MACRO_CONTROL_BASE = 6900;
+export const PRESEL_APPEARANCE_OFF = 980;
+export const PRESEL_APPEARANCE_ON = 981;

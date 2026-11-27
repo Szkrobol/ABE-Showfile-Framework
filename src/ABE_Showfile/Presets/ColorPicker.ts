@@ -1,5 +1,7 @@
 import { FindChildByName } from "../Core/PoolRead";
 import { ABEZone } from "../Core/Zones";
+import { ReadFadeVar } from "../Core/FadeState";
+import { ResolveCueFade } from "./FadeSettings";
 import { ABEFixture } from "../Fixtures/Types";
 import { GetZoneGridGroups, GetZoneLinearGroups } from "../Groups/GridGroups";
 import { GetColorZoneRepresentatives } from "./Color";
@@ -13,6 +15,7 @@ import {
     COLOR_PICKER_DEFAULT_COLOR,
     COLOR_PICKER_DEFAULT_FX_COLOR,
     COLOR_PICKER_FADE_SECONDS,
+    COLOR_PICKER_LAYOUT_NUMBER,
     COLOR_PICKER_MACRO_ALL_COLOR,
     COLOR_PICKER_MACRO_ALL_COLOR_HIGH,
     COLOR_PICKER_MACRO_ALL_FX,
@@ -182,7 +185,8 @@ export function GetColorSequenceLinePath(sequence: number, line: number): string
     return "Sequence " + String(sequence) + " Cue 1 Part 1." + String(line);
 }
 
-export function BuildColorSequenceCommands(plan: ABEColorSequencePlan): string[] {
+/* cueFade: seconds for cue 1 (T26: layout fade / colour-wheel zone = 0); default keeps the historical 1 s */
+export function BuildColorSequenceCommands(plan: ABEColorSequencePlan, cueFade: number | null = COLOR_PICKER_FADE_SECONDS): string[] {
     const sequence = "Sequence " + String(plan.sequence);
     const commands: string[] = ["ClearAll"];
 
@@ -200,7 +204,7 @@ export function BuildColorSequenceCommands(plan: ABEColorSequencePlan): string[]
     commands.push("Assign Appearance " + String(plan.inactiveAppearance) + " At " + sequence);
     commands.push("Assign Appearance " + String(plan.activeAppearance) + " At " + sequence + " Cue 1");
     commands.push("Set " + sequence + " Cue 1 Property \"Command\" " + QuoteSingle(plan.command));
-    commands.push("Set " + sequence + " Cue 1 Property \"CueFade\" \"" + String(COLOR_PICKER_FADE_SECONDS) + "\"");
+    if (cueFade !== null) commands.push("Set " + sequence + " Cue 1 Property \"CueFade\" \"" + String(cueFade) + "\"");
     commands.push("Label " + sequence + " \"" + Quote(plan.name) + "\"");
     commands.push("Cook " + sequence + " /Overwrite /NoConfirm");
     commands.push("ClearAll");
@@ -396,7 +400,9 @@ export function ExecuteColorPickerBuild(fixtures: ABEFixture[]): { executed: num
 
     const sequences = BuildColorSequencePlans(fixtures);
     for (let s = 0; s < sequences.length; s++) {
-        if (RunAll(BuildColorSequenceCommands(sequences[s]), "sekwencja " + String(sequences[s].sequence) + " " + sequences[s].name, notes)) executed++;
+        const zoneId = Number(sequences[s].zoneKey.substring(1));
+        const cueFade = ResolveCueFade(COLOR_PICKER_LAYOUT_NUMBER, zoneId, true, ReadFadeVar, COLOR_PICKER_FADE_SECONDS);
+        if (RunAll(BuildColorSequenceCommands(sequences[s], cueFade), "sekwencja " + String(sequences[s].sequence) + " " + sequences[s].name, notes)) executed++;
         else failed++;
     }
 

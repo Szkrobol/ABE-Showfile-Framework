@@ -9,8 +9,8 @@ import {
     EFFECT_PHASE_TO,
     EFFECT_SPEED_BPM,
     ExecuteEffectRecipePlan,
-    GetDimmerEffectShapes,
 } from "./EffectRecipes";
+import { SPEED_MASTER_COL } from "./Numbers";
 
 /*
  * Colour effects are RELATIVE: a phaser recipe on the zone's GRID group whose two steps are the zone's picker presets
@@ -21,26 +21,25 @@ import {
 
 export const COLOR_EFFECT_SEQUENCE_OFFSET = 300;
 
-export function GetColorEffectSequenceNumber(zoneStart: number, shapeNumber: number): number {
-    return zoneStart + COLOR_EFFECT_SEQUENCE_OFFSET + shapeNumber;
+export function GetColorEffectSequenceNumber(zoneStart: number, slot: number): number {
+    return zoneStart + COLOR_EFFECT_SEQUENCE_OFFSET + slot;
 }
 
-/* The same shapes as the Dimmer family; the steps run selected colour -> FX colour of the zone. */
+/* Colour family, 7 effects (steps: selected colour -> FX colour of the zone). PWM = Snap 1/2 (hypothesis: uneven on/off). */
 export function GetColorEffectShapes(zoneId: number): ABEEffectShapeSpec[] {
-    const shapes = GetDimmerEffectShapes();
-    const result: ABEEffectShapeSpec[] = [];
-    for (let s = 0; s < shapes.length; s++) {
-        result.push({
-            shape: shapes[s].shape,
-            key: shapes[s].key,
-            name: shapes[s].name,
-            steps: [
-                { pool: 4, number: zoneId * 100 + 1 },
-                { pool: 4, number: zoneId * 100 + 2 },
-            ],
-        });
-    }
-    return result;
+    const steps = (): { pool: number; number: number }[] => [
+        { pool: 4, number: zoneId * 100 + 1 },
+        { pool: 4, number: zoneId * 100 + 2 },
+    ];
+    return [
+        { shape: 1, slot: 1, key: "SINE", name: "Sine", steps: steps(), phaseTo: -360, speed: 30 },
+        { shape: 1, slot: 2, key: "CENTER", name: "Center", steps: steps(), phaseTo: -360, speed: 30, wings: 2 },
+        { shape: 12, slot: 3, key: "PWM", name: "PWM", steps: steps(), phaseTo: -360, speed: 60 },
+        { shape: 5, slot: 4, key: "SNAP", name: "Snap", steps: steps(), phaseTo: -360, speed: 60 },
+        { shape: 7, slot: 5, key: "CHASE", name: "Chase", steps: steps(), phaseTo: -360, speed: 60 },
+        { shape: 5, slot: 6, key: "SNAP_EO", name: "Snap Even Odd", steps: steps(), phaseTo: -360, speed: 60, group: 2 },
+        { shape: 8, slot: 7, key: "BREATHE", name: "Breathe", steps: steps(), phaseTo: 0, speed: 12 },
+    ];
 }
 
 export function BuildColorEffectRecipePlan(fixtures: ABEFixture[]): ABEEffectRecipePlan[] {
@@ -55,7 +54,7 @@ export function BuildColorEffectRecipePlan(fixtures: ABEFixture[]): ABEEffectRec
 
         for (let s = 0; s < shapes.length; s++) {
             result.push({
-                sequence: GetColorEffectSequenceNumber(zone.start, shapes[s].shape),
+                sequence: GetColorEffectSequenceNumber(zone.start, shapes[s].slot),
                 name: "FX " + zone.key + " Color " + shapes[s].name,
                 group: groups[0],
                 extraGroups: groups.length > 1 ? groups.slice(1) : undefined,
@@ -63,8 +62,11 @@ export function BuildColorEffectRecipePlan(fixtures: ABEFixture[]): ABEEffectRec
                 zoneKey: zone.key,
                 shape: shapes[s],
                 phaseFrom: EFFECT_PHASE_FROM,
-                phaseTo: EFFECT_PHASE_TO,
-                speed: EFFECT_SPEED_BPM,
+                phaseTo: shapes[s].phaseTo !== undefined ? (shapes[s].phaseTo as number) : EFFECT_PHASE_TO,
+                speed: shapes[s].speed !== undefined ? (shapes[s].speed as number) : EFFECT_SPEED_BPM,
+                xWings: shapes[s].wings,
+                xGroup: shapes[s].group,
+                speedMaster: SPEED_MASTER_COL,
             });
         }
     }
@@ -100,7 +102,7 @@ export function ExecuteColorEffectBuild(fixtures: ABEFixture[]): { executed: num
     const removed = RemoveLegacyBaseSequences(fixtures);
     if (removed > 0) notes.push("usunięto " + String(removed) + " dawnych sekwencji koloru bazowego (zastąpiły je sekwencje koloru pickera)");
 
-    const effects = ExecuteEffectRecipePlan(BuildColorEffectRecipePlan(fixtures));
+    const effects = ExecuteEffectRecipePlan(BuildColorEffectRecipePlan(fixtures), { layout: 12, colour: true });
     for (let n = 0; n < effects.notes.length; n++) notes.push(effects.notes[n]);
     return { executed: effects.executed, failed: effects.failed, notes };
 }

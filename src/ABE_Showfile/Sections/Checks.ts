@@ -21,7 +21,11 @@ import {
     GetColorSequenceLinePath,
 } from "../Presets/ColorPicker";
 import { GetDimmerZoneRepresentatives } from "../Presets/Dimmer";
-import { BuildColorLayoutPlan, GetColorLayoutElementCount } from "../Presets/ColorLayout";
+import { BuildCurrentColorLayoutPlan, GetColorLayoutElementCount } from "../Presets/ColorLayout";
+import { ABEFxLayoutConfig, BuildCurrentFxLayoutPlan, BuildFxMacros } from "../Presets/FxLayout";
+import { GetLayoutElementCount } from "../Presets/LayoutEngine";
+import { BuildCurrentPosLayoutPlan, GetPosKinds, GetPosRows, GetPosSequenceNumber } from "../Presets/PosLayout";
+import { LAYOUT_POS_NUMBER } from "../Presets/Numbers";
 
 /* Read-only checks used by the verify() of the sections. `executed` of a section result = passed checks. */
 
@@ -417,13 +421,49 @@ export function CheckColorSequences(check: ABECheck, discovery: ABEDiscoveredPat
  * layout by hand (removing or adding buttons is legitimate), so a different count is a note, not a failure.
  */
 export function CheckColorLayout(check: ABECheck, discovery: ABEDiscoveredPatch): void {
-    const plan = BuildColorLayoutPlan(GetColorPickerZones(GetAllFixtures(discovery)));
+    const plan = BuildCurrentColorLayoutPlan(GetAllFixtures(discovery));
     const count = GetColorLayoutElementCount();
     Expect(check, count !== null, "Layout " + String(COLOR_PICKER_LAYOUT_NUMBER) + " is missing");
     if (count === null) return;
     Expect(check, count > 1, "Layout " + String(COLOR_PICKER_LAYOUT_NUMBER) + " is empty (" + String(count) + " elements)");
     if (count !== plan.length) {
         check.notes.push("INFO: layout " + String(COLOR_PICKER_LAYOUT_NUMBER) + " ma " + String(count) + " elementów, plan zakłada " + String(plan.length));
+    }
+}
+
+/* An FX layout (11 / 12): exists, is not empty (when any zone is shown) and its buttons point at existing objects. */
+export function CheckFxLayout(check: ABECheck, config: ABEFxLayoutConfig, discovery: ABEDiscoveredPatch): void {
+    const fixtures = GetAllFixtures(discovery);
+    const plan = BuildCurrentFxLayoutPlan(config, fixtures);
+    const count = GetLayoutElementCount(config.layoutNumber);
+    Expect(check, count !== null, "Layout " + String(config.layoutNumber) + " is missing");
+    if (count === null) return;
+    if (plan.length > 0) Expect(check, count > 1, "Layout " + String(config.layoutNumber) + " is empty (" + String(count) + " elements)");
+    if (count !== plan.length) {
+        check.notes.push("INFO: layout " + String(config.layoutNumber) + " ma " + String(count) + " elementów, plan zakłada " + String(plan.length));
+    }
+    const macros = BuildFxMacros(config, config.rows(fixtures));
+    for (let m = 0; m < macros.length; m++) CheckObjectExists(check, "Macros", macros[m].number, "Makro FX '" + macros[m].name + "'");
+}
+
+/* Layout 13 POS: layout present and non-empty, every zone x kind sequence exists. */
+export function CheckPosLayout(check: ABECheck, discovery: ABEDiscoveredPatch): void {
+    const fixtures = GetAllFixtures(discovery);
+    const plan = BuildCurrentPosLayoutPlan(fixtures);
+    const count = GetLayoutElementCount(LAYOUT_POS_NUMBER);
+    Expect(check, count !== null, "Layout " + String(LAYOUT_POS_NUMBER) + " is missing");
+    if (count !== null) {
+        if (plan.length > 0) Expect(check, count > 1, "Layout " + String(LAYOUT_POS_NUMBER) + " is empty (" + String(count) + " elements)");
+        if (count !== plan.length) {
+            check.notes.push("INFO: layout " + String(LAYOUT_POS_NUMBER) + " ma " + String(count) + " elementów, plan zakłada " + String(plan.length));
+        }
+    }
+    const kinds = GetPosKinds();
+    const rows = GetPosRows(fixtures);
+    for (let r = 0; r < rows.length; r++) {
+        for (let k = 0; k < kinds.length; k++) {
+            CheckObjectExists(check, "Sequences", GetPosSequenceNumber(rows[r].zone, k + 1), "Sekwencja POS " + rows[r].zone.key + " " + kinds[k].label);
+        }
     }
 }
 

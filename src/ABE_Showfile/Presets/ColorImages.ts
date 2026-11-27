@@ -59,7 +59,7 @@ export function GetImageLibraryPath(): string {
 }
 
 /* true / false when the file can be checked, null when this MA3 gives no file access. */
-function FileExists(path: string): boolean | null {
+export function FileExists(path: string): boolean | null {
     try {
         const handle: any = (io as any).open(path, "rb");
         if (handle === null || handle === undefined) return false;

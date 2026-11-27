@@ -6,8 +6,14 @@ import { DebugGoboChannelSetPlan } from "./Presets/Gobo";
 import { DebugRegistry } from "./Core/Registry";
 import { TestGlobalDimmerPlan, TestGlobalDimmerBuildExecute, TestGlobalDimmerRecall, TestProgrammerReadProbe } from "./Debug/DimmerTests";
 import { TestColorPlan, TestColorBuildExecute, TestColorAppearanceBuildExecute, TestColorRecall } from "./Debug/ColorTests";
+import { ProbeLayoutElements } from "./Debug/LayoutProbe";
+import { ProbeUiStyles } from "./Debug/UiProbe";
+import { ProbePreselect } from "./Debug/PreselectProbe";
+import { ProbeExecutors } from "./Debug/ExecutorProbe";
+import { PRESEL_ACTION_VAR, PRESEL_ARG_VAR, RunPreselectAction } from "./Presets/PreselectExec";
 import { RegisterBuiltinSections } from "./Sections/Builtin";
 import { SetupShellCallbacks, ShowShell } from "./UI/Shell";
+import { FindEditSequence, IsEditRequest, SetupFxEditorCallbacks, ShowFxEditor } from "./UI/FxEditor";
 import { BuildAllCommand, VerifyAllCommand, ListSectionsCommand, RunSectionCommand } from "./Sections/Commands";
 import { TestPrismWheelMapping, TestBeamPresetBuild, TestFocusPresetBuild, TestGoboPresetBuild, TestStrobePlan, TestStrobeCommand } from "./Debug/PresetPlanTests";
 import { TestFocusPresetBuildExecute, TestZoomPresetBuildExecute, TestFocusPlaceholderBuildExecute, TestBeamPresetBuildExecute, TestGoboPresetBuildExecute, TestGoboRotationPlaceholderBuild } from "./Debug/PresetBuildExecute";
@@ -42,11 +48,29 @@ function Main(...context: any[]): void {
     SetupConfigCallbacks(signalTable, pluginComponent);
     SetupGroupConfigCallbacks(signalTable, pluginComponent);
     SetupShellCallbacks(signalTable, pluginComponent);
+    SetupFxEditorCallbacks(signalTable, pluginComponent);
+    for (let i = 0; i < context.length; i++) {
+        const kind = typeof context[i];
+        Echo("[ABE] CONTEXT arg" + String(i + 1) + " " + kind + (kind === "string" ? " = " + String(context[i]) : ""));
+    }
+    if (IsEditRequest(context)) {
+        const editSequence = FindEditSequence(context);
+        Echo("[ABE] FX EDIT request sequence=" + String(editSequence));
+        if (editSequence !== null) ShowFxEditor(editSequence, context);
+        return;
+    }
+    /* PRESELECT control macros (T26b) set ABE_Preselect and call the plugin; the action runs here and the var is cleared at once. */
+    const preselAction: string | undefined = GetVar(GlobalVars(), PRESEL_ACTION_VAR);
+    if (typeof preselAction === "string" && preselAction !== "") {
+        SetVar(GlobalVars(), PRESEL_ACTION_VAR, "");
+        Echo("[ABE] PRESELECT " + RunPreselectAction(preselAction, Number(GetVar(GlobalVars(), PRESEL_ARG_VAR))));
+        return;
+    }
     const dbg: string | undefined = GetVar(GlobalVars(), "ABE_Debug");
     Echo("[ABE] ABE_Debug=" + String(dbg));
-    /* Debug modes are 1..38 and 40..43; anything else (unset, "0", "44", unknown) opens the GUI, as before. */
+    /* Debug modes are 1..38 and 40..46; anything else (unset, "0", unknown) opens the GUI, as before. */
     const mode = Number(dbg);
-    const isGui = !(mode === mode && Math.floor(mode) === mode && ((mode >= 1 && mode <= 38) || (mode >= 40 && mode <= 43)));
+    const isGui = !(mode === mode && Math.floor(mode) === mode && ((mode >= 1 && mode <= 38) || (mode >= 40 && mode <= 47)));
     if (isGui) {
         /* GUI: do not wait for the patch discovery before opening the window; it is read on the first action that needs it. */
         RegisterBuiltinSections();
@@ -64,6 +88,10 @@ function Main(...context: any[]): void {
         });
         return;
     }
+    if (dbg === "44") { ProbeLayoutElements(); return; }
+    if (dbg === "45") { ProbeUiStyles(); return; }
+    if (dbg === "46") { ProbePreselect(); return; }
+    if (dbg === "47") { ProbeExecutors(); return; }
     const discovery = DiscoverPatch();
     if (discovery === null) return;
     if (dbg === "1") { Echo("[ABE] DEBUG subfixture probe ON"); DebugSubfixtures(); return; }
