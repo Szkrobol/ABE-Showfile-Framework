@@ -30,7 +30,7 @@ npm.cmd run typecheck   # tsc --noEmit
 npm.cmd run test        # unit tests of the pure logic (node:test)
 ```
 
-At the time of writing, `npm run test` reports **65 passing tests, 0 failures**. Checks that need a running grandMA3 (Build All / Verify All) are described in [`docs/BUILD_AND_TEST.md`](docs/BUILD_AND_TEST.md); they cannot be run without the console.
+At the time of writing, `npm run test` reports **148 passing tests, 0 failures**. Checks that need a running grandMA3 (Build All / Verify All) are described in [`docs/BUILD_AND_TEST.md`](docs/BUILD_AND_TEST.md); they cannot be run without the console.
 
 ## Build and packaging
 
