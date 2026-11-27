@@ -378,6 +378,8 @@ Cook Sequence N /Overwrite /NoConfirm
 - **Obrazy w appearance przycisków koloru (2026-10-25) `[FAKT]`:** grafiki ze starego pickera są w bibliotece MA3 (`gma3_library/media/images/tsz_*.png` + `.png.xml`) i są białymi maskami tintowanymi przez `ImageR/G/B`. Import do puli Images (pula 3): `UpdateContent Image 'Images'`, `Import Image "Images".<n> /File "<nazwa>.png.xml" /Path "<biblioteka>" /nc` (OK), potem `Assign Image 3.<n> At Appearance <a>` (OK; eksport appearance pokazuje zależność `ShowData.MediaPools.Images.<nazwa>` i `MediaFileName="CUSTOM/<nazwa>.png"`). `Set Appearance 'ImageMode' 'Image'` -> „Illegal value”, działa `'Bar'` (jak w starym pluginie). ABE używa 4 obrazów pod 3.901–3.904: `tsz_col_single_inactive` (okrąg), `tsz_col_single_active` (okrąg z gwiazdką), `tsz_col_fx_active` (okrąg „FX”), `tsz_col_all_active` (strzałka). Appearance: `200+n` okrąg (sekwencja nieaktywna), `300+n` gwiazdka (cue = wybrany), `400+n` FX, `500+n` strzałka (ALL); presety nadal mają paski `100+n`. Przycisk wybrany/niewybrany to appearance sekwencji vs cue, tint = RGB koloru.
 - `[FAKT]` Niedostępne w bibliotece: wariant „błyskawica” `col_fx_active_a` (jest tylko w `Desktop/images/tsz__color_picker__v2_2_2_dev.zip`). Pliki obrazów NIE są osadzone w ABE (korzysta z biblioteki MA3 na tym komputerze); na innym komputerze brak plików = appearance zostaje paskiem koloru, z notatką w wyniku sekcji.
 - `[TEST]` do potwierdzenia okiem na konsoli: wygląd przycisków (aktywny/nieaktywny) na layoucie, płynność przejścia kolorów (CueFade 1 s).
+- **Odczyt elementów layoutu (sonda `ABE_Debug=44`, `Debug/LayoutProbe.ts`, MA3 2.5.1.1, 2026-11-05) `[FAKT]`:** `Layouts[10]` to `10 'COLOR PICKER'` (nazwa dziecka z apostrofami: `ma3_inspect` jej nie przyjmie, stąd sonda w pluginie). `layout[k]` zwraca element z `Dump()`: `OBJECT = "88 'ALL FX Zircon Cool Blue 6'"` (numer + nazwa obiektu), `ASSIGNTYPE = "Macro"`, `POSX`, `POSY`, `WIDTH`, `HEIGHT`, `ACTION`, `VISIBILITY*`, `CUSTOMTEXTTEXT`. Czyli stan layoutu można odczytać i porównać z planem. `[FAKT]` (sync na żywo, 2026-11-05): `Delete Layout 10.k /NoConfirm` pojedynczego elementu i `Set Layout 10.k posx/posy` na istniejącym elemencie działają. Pułapka: `Get(el, "POSY")` zwraca ujemną współrzędną jako wartość 16-bitowa bez znaku (-300 → 65236), choć `Dump()` pokazuje -300; odczyt normalizuje wartości > 32767.
+- `[FAKT]` `ma3_run_test` przyjmuje tylko tryby 1–43 (walidacja mostu); tryb 44: `SetGlobalVar "ABE_Debug" "44"` + `Plugin "abe-showfile-framework"`, wynik w System Monitor, potem **koniecznie** `SetGlobalVar "ABE_Debug" "0"`.
 
 #### Efekty koloru (sekcja `fx_color`, 2.5.1.1, 2026-10-25) `[FAKT]`
 - Receptura phasera na grupie GRID strefy, kroki = `Preset 4.<id*100+1>` i `4.<id*100+2>`; sekwencja `zone.start + 300 + nr kształtu`, kolor bazowy `zone.start + 300` (standard recipe: GRID + `4.<id*100+1>`).
@@ -392,3 +394,71 @@ Cook Sequence N /Overwrite /NoConfirm
   robił to przez `recipe.selection = FromAddr("Groups.<n+1>", DataPool())` + `Cook Sequence N /Overwrite` (LINEAR = GRID + 1);
   `Cook` nie był tu potrzebny. Weryfikacja sekcji akceptuje GRID albo LINEAR na linii. Ponowne uruchomienie sekcji przywraca GRID.
 - Wyjście `ma3_run_test` bywa obcięte przed końcem sekcji: wynik sekcji brać z System Monitor (`SECTION … run -> executed=… failed=…`).
+
+## 11. Sekwencje 3-cue na presetach pozycji (sonda 2026-11-05, MA3 2.5.1.1) `[FAKT]`
+- `Store Sequence N Cue c Part 1.l` + `Assign Group` + `Assign Preset 2.n` tworzy sekwencję z receptą pozycji; N musi mieścić się w puli (99901 odrzucone: „Cannot Create Object”, 9901 działa).
+- Go+ po ostatnim cue zawija do pierwszego (HIGH → LOW → MID), odczyt z nazw cue w System Monitorze.
+- `List` zwraca pustą listę w odpowiedzi mostu; treść jest w `sysmon.log`.
+- `[TEST]` nie sprawdzone: `OffWhenOverridden` między sekwencjami POS tej samej strefy.
+
+### 11.1 Load + Go+ Loaded (sonda 2026-11-05, MA3 2.5.1.1, sekwencje 9902/9903 usunięte po teście) `[FAKT]`
+- `Load Sequence N Cue c` (można kilka w jednej linii `;`) przyjęte (OK), wysyła OSC `Load` i NIE odpala cue.
+- `Go+ Loaded` jedną komendą odpala wszystkie załadowane cue naraz (OSC `Goto` dla każdej sekwencji w tym samym ms).
+- `[TEST]` (oczy na światłach): czy fade/delay cue są respektowane przy `Go+ Loaded`; czy po GO stan "loaded" się czyści.
+
+### 11.2 Właściwość `Action` elementu layoutu (sonda ABE_Debug=44, 2026-11-05) `[FAKT]`
+- Odczyt `element.Action` zwraca liczbę (enum). Przyjęte przez `Set Layout L.i 'Action' '<x>'` i odczytane wstecz: nazwy `Go+` (3), `Go-` (4), `Pause` (18), `Off` (8); liczby 3, 4, 5, 6, 8 (0 = None).
+- Odrzucone (odczyt `<Object: PoolDefault>`, czyli bez zmiany/niepoprawne): `Load`, `Loaded`, `Preload`, `Toggle`, `Flash`, `Swop`, `Go`, `Goto`, `Select`, `Learn`, `Temp`, `On`, `Kill`, `Release`, `Top`, `Rate`. Wniosek: kafelek layoutu nie ma akcji "Load" pod tymi nazwami; tryb PRESELECT nie da się zrobić przełączeniem `Action`.
+- Elementy typu LABEL odpowiadają "Illegal property" na `Action`. Log odrzuceń (`ma3_refused`) nie wykrywa złej wartości enum: trzeba odczytu wstecz.
+- `[HIPOTEZA]` liczby 5, 6 to inne akcje (nazwy nieustalone).
+
+## 12. Style natywnych komponentów UI okien pluginu (sonda ABE_Debug=45, 2026-11-05, MA3 2.5.1.1) `[FAKT]`
+Sonda: `src/ABE_Showfile/Debug/UiProbe.ts` (okno tymczasowe, Dump + próba ustawienia kandydatów, okno usuwane; nic nie zapisuje w show). Uruchomienie: `SetGlobalVar "ABE_Debug" "45"; Call Plugin 1`, potem `SetGlobalVar "ABE_Debug" "0"`. Wynik w sysmon.log (`UIPROBE`).
+- Klasy tworzone przez `Append`: BaseInput, TitleBar, TitleButton, CloseButton, DialogFrame, UILayoutGrid, Button, UIObject. `Label` i `Edit` -> nil (nie istnieją).
+- Właściwości stylu `Button` (Dump): TEXTURE, FONT, LOWDPIFONT, TEXT, TOOLTIP, BACKCOLOR, TEXTCOLOR, TEXTSHADOWCOLOR, MIXINBACKCOLOR, HIGHLIGHTEDCOLOR, TEXTVERTICAL, TEXTAUTOADJUST, FRAMEWIDTH, PADDING, TRANSPARENT, HASHOVER, SEPARATOR, HASPRESSEDANIMATION, TEXTSHADOW, ENABLED, VISIBLE; Icon (TitleButton/CloseButton/Button).
+- **Kolory i czcionki to uchwyty (handle) obiektów, nie wartości RGB.** BACKCOLOR = `18 'Button'.1 'Background'` (wpis motywu kolorów). `Set BackColor "1,0,0,1"` -> `Could not resolve object address` (wartość zostaje nil). Podobnie TextColor i Font. Czyli kolor przycisku = wskazanie istniejącego wpisu motywu (pula Colors), nie dowolny RGB.
+- **Icon** przyjmuje nazwę: `Icon = "star"` -> `Root 19.2.1.148` (działa na TitleButton, CloseButton, Button; nie na TitleBar/DialogFrame/UILayoutGrid).
+- **Text** i **TextAlignmentH** (Left/Center) ustawiają się zwykłym stringiem. `Image`, `Appearance`, `FontSize` nie istnieją jako właściwości UI.
+- Obraz z pul (`3.941`) jako Texture: `Could not resolve handle` (potrzebna pełna ścieżka uchwytu, nie ustalona).
+- `[TEST]` do zrobienia: ustawianie BACKCOLOR/TEXTCOLOR pełną ścieżką wpisu motywu (np. inny wpis z puli kolorów), MIXINBACKCOLOR (czy przyjmuje RGBA), Font przez ścieżkę, Texture przez ścieżkę, FRAMEWIDTH/PADDING/TEXTSHADOW.
+- Pułapka TSTL: `continue` wewnątrz `catch` generuje nieprawidłowy `goto` (Lua: `no visible label`), plugin się wtedy nie ładuje. Używać flagi.
+
+## 13. Fade sekwencji layoutów (T26, 2026-11-05)
+- `[FAKT]` (sekcja 10, eksport XML) `Set Sequence N Cue c Property "CueFade" "<s>"` -> `CueInFade="<s>"`; sprawdzone dla Cue 1 (kolor). W pliku funkcji Lua 2.5.1.1 nie ma wpisu o CueFade (to właściwość obiektu, nie funkcja).
+- `[HIPOTEZA]` ta sama właściwość działa dla Cue 2..n (POS 3 wysokości, przełącznik dimmera) - kod ABE wysyła ją w pętli po cue.
+- `[HIPOTEZA]` fade działa na całe cue (wszystkie linie recepty, wszystkie atrybuty), nie per grupa/atrybut. Dlatego wyjątek koła barw jest na poziomie STREFY (sekwencja koloru = grupy jednej strefy): `CueFade "0"`.
+- `[HIPOTEZA]` nazwy atrybutów koła barw to `Color1`/`Color2`/`ColorWheel*` (bez `ColorRGB_*`); model ABE klasyfikuje tylko role COLOR / COLOR_RGB, koła barw osobno nie rozpoznaje. Auto-podpowiedź `(?)` w GUI FADE jest tylko wskazówką.
+- `[TEST]` sonda bezpieczna (nie uruchomiona): tymczasowa sekwencja (np. 9904), `Store Sequence 9904 Cue 1`, `Store ... Cue 2`, `Set Sequence 9904 Cue 2 Property "CueFade" "2"`, odczyt `Sequence 9904 Cue 2` (`CueInFade`) / `ma3_obj_dump`, potem `Delete Sequence 9904 /NoConfirm`. Potem oczy na światłach: płynność Goto między cue POS oraz brak obrotu koła przy strefie z `ABE_FadeNoCol_Zxx=1`.
+- `[TEST]` czy `Go+ Loaded` / `Goto Sequence N Cue c` respektują CueFade (pkt 11.1).
+- Zmienne: `ABE_Fade_L<layout>` (sekundy, 0/brak = bez zmian; kolor 10 zachowuje historyczny 1 s), `ABE_FadeNoCol_Z<strefa>` ("1" = ignoruj fade koloru). Kod: `Presets/FadeSettings.ts`, `Core/FadeState.ts`, GUI: główne menu `FADE >`.
+- (T26, doprecyzowanie) Zmienna `ABE_Fade_Default` = wartość dla całego pliku; layout bez własnego `ABE_Fade_L<n>` idzie za nią; przycisk "USTAW WSZYSTKIE" przepisuje ją do layoutów 10-15. Przyciski 0/0.5/1/2 s + pole `LineEdit` (`Content`, wzór: paleta w Shell) + SET. Fade wpięty też w sekwencje efektów (layout 11 dim, 12 kolor z wyjątkiem koła barw), 14 i 15. `[TEST]` pole `LineEdit` na stronie FADE (jak na stronie palety) oraz efekt na konsoli.
+
+## 14. PRESELECT — sonda ABE_Debug=46 (2026-11-05, MA3 2.5.1.1)
+- `[FAKT]` `Root().Temp.RunningPlaybacksCollect` jest nil w 2.5.1.1 — stary sposób odczytu aktywnych sekwencji (virtual_preselect.lua) nie działa. Stan preselectu trzymamy sami w global vars.
+- `[FAKT]` element layoutu wystawia `.Object` (np. "Macro 53") i `.AssignType` (np. "Macro") — odczyt działa.
+- `[FAKT]` `Assign Appearance N At Macro X` jako linia makra działa (ColorPicker.ts, makra FX) — kafelek-makro może zmieniać swój wygląd.
+- `[TEST]` niejednoznaczne: `Lua "SetVar(...)"` z linii komend nie zmieniło zmiennej (zła składnia lub opóźnione wykonanie); odczyt `.Appearance` makra dał nil. Dlatego mechanizm preselectu opieramy na gołych komendach w liniach makra (`SetGlobalVar`, `Assign Appearance`, `Go`/`Off`), bez wywołań Lua.
+- Kod sondy: Debug/PreselectProbe.ts (tryb 46, tymczasowe makro 9990 usuwane na końcu).
+
+## 15. PRESELECT — mechanizm wdrożony i zweryfikowany na konsoli (2026-11-06, MA3 2.5.1.1)
+- `[FAKT]` Sekcja `preselect` zbudowała layouty lustrzane 110–115 (kafelki-makra) i layout sterujący 116; `preselect:verify` = executed 33 / failed 0.
+- `[FAKT]` Kafelek-makro (np. 5001) wykonuje linie: `SetGlobalVar "ABE_Presel_<layout>_<grupa>" "<seq>:<cue>"`, `Assign Appearance 980 At Macro <rodzeństwo>` (ciemna czerwień = OFF) i `Assign Appearance 981 At Macro <ten kafelek>` (czerwień = ON). Działa z makra (log sysmon).
+- `[FAKT]` Makro sterujące: `SetGlobalVar "ABE_PreselArg" "<n>"` + `SetGlobalVar "ABE_Preselect" "<akcja>"` + `Call Plugin 1` → `Main` czyta `ABE_Preselect` przed `ABE_Debug`, czyści zmienną i wykonuje akcję (log: `[ABE] PRESELECT clear: ...`, `look_save: slot 1 <- 1 wyborów`). Sprawdzone: CLEAR (makro 6903), kafelek 5001, SAVE 1 (makro 6911).
+- `[HIPOTEZA/TEST]` niezweryfikowane na lampach: TAKE (Off reszty + Goto), COMBINE (Goto), LOOK TAKE/ADD, zachowanie CueFade przy `Goto`, wygląd czerwieni, kolejność Off→Goto (migotanie).
+- Ograniczenia: looki nie zapisują jeszcze masterów playbacków; brak CAPTURE realnego stanu (brak `RunningPlaybacksCollect`).
+- Numeracja: makra kafelków 5000+(layout−10)*300+k, sterujące 6900+ (TAKE 6901, COMBINE 6902, CLEAR 6903, SAVE 6911..18, LOOK TAKE 6921..28, LOOK ADD 6931..38), appearance 980/981.
+
+## 16. Executory, faderów i działające sekwencje — sonda 47 (2026-11-06, MA3 2.5.1.1, read-only + jeden zapis fadera 201)
+
+- **[FAKT]** `DataPool().Pages[1]` to `Page` (`Count`=390), ale jego dzieci NIE są dostępne przez `page[i]` (nil); lista dzieci: `page:Children()`. Wygodny dostęp: globalna funkcja `GetExecutor(n)` (n = numer executora na bieżącej stronie, np. 201); dla pustego slotu zwraca nil.
+- **[FAKT]** Executor ma m.in. `NO`, `NAME`, `OBJECT` (np. `Sequence 2`), `FADER` (`Master`), `KEYPRESS` (`Go+`), `EXEC` (`Page 1.201`). Na stronie 1 w showfile'u: 201 (Sequence 2), 203 (Sequence 3), 208 (MOVE SPEED).
+- **[FAKT]** Odczyt fadera: `executor:GetFader({})` → liczba 0..100 (tokeny `{token="FaderMaster"}` i `{token="Master"}` dają to samo). Pole `e.Object` zwraca obiekt sekwencji.
+- **[FAKT]** Zapis fadera: komenda `Fader 201 At 40` (numer executora BEZ strony) jest wykonywana (`OK: Fader 201 At 40`); formy `Fader 1.201 At 40` i `Executor 1.201 At 40` są odrzucane (`Cannot Create Object`). `executor:SetFader(e, {value=40})` też jest przyjęte bez błędu (nie rozstrzygnięto, które z dwóch zadziałało, bo oba wywołano w jednej próbie). Nowa wartość jest widoczna w `GetFader` dopiero w KOLEJNYM wywołaniu Lua (odczyt w tym samym wywołaniu zwraca starą). Fader 201 przywrócony do 48.753.
+- **[FAKT]** `Sequence` ma właściwości `CurrentCue`, `LoadedCue`, `SpeedMaster`, `RateMaster`, `PlaybackMaster` (None w testowanej sekwencji). `CurrentCue` jest nil dla nigdy nie uruchomionej sekwencji; dla innych sekwencji jest obiektem cue (`name`, `no`; numer cue ×1000, 1000 = cue 1).
+- **[HIPOTEZA/TEST]** `CurrentCue ≠ nil` ⇔ sekwencja działa. Sonda 47 widziała w showfile'u 12+ sekwencji z `CurrentCue` (np. 3, 1190, 1201–1207); czy `Off Sequence` zeruje `CurrentCue`, nie sprawdzono (wymagałoby wyłączenia czegoś na lampach). CAPTURE opiera się na tej hipotezie.
+- **Zastosowanie:** looki (`SAVE`) zapisują teraz mastery executorów z fader (`PB|<nr>|<wartość>`), recall (`LOOK n TAKE/ADD`) ustawia je komendą `Fader <nr> At <wartość>`; wyłączenie: `SetGlobalVar "ABE_PreselMasters" "0"`. Makro `CAPTURE` (6904) wczytuje stan z działających sekwencji layoutów 10–15. Tryb debug 47 (`Debug/ExecutorProbe.ts`) jest tylko do odczytu.
+
+## 17. PRESELECT — fade, preview, eksport looków (T29, 2026-11-06)
+- `[FAKT]` (§13) `Set Sequence N Cue c Property "CueFade" "<s>"` działa; PRESELECT wpisuje go tuż przed `Goto` (wyłącznik `ABE_PreselFade=0`). `[TEST]` czy `Goto Sequence N Cue c` respektuje CueFade.
+- `[FAKT]` `io.open` w sandboxie wtyczki działa (potwierdzone 2026-11-06) (eksport looków do `ProgramData/ABE_MA3_Bridge/presel_looks.txt`); zawsze działa log `[ABE] LOOKEXPORT`.
+- Nie ma potwierdzonego API do zmiany tekstu etykiety elementu layoutu w locie, dlatego PREVIEW jest w Echo i w zmiennej `ABE_PreselPreview`.

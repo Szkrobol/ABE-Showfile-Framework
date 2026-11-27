@@ -79,7 +79,7 @@ Zakończone zadania (7) przeniesione do [TASKS-archive.md](TASKS-archive.md).
   parametrów generowanymi z `ParamDef`; domyślne wejście pluginu.
 - **Zależności:** ABE-T10.
 
-### ABE-T13 — Analiza starego showfile'a (`Show_do_inspiracji`) → `docs/OLD_SHOWFILE_ANALYSIS.md`
+### ABE-T13 — Analiza starego showfile'a (`Show_do_inspiracji`) → analiza lokalna (dokument nieopublikowany)
 - **Status:** IN_PROGRESS
 - **Cel:** pełny obraz tego, co i jak zbudowano w starym showfile'u, jako podstawa do odtworzenia i ulepszenia
   funkcji w ABE (katalog funkcji, status: odtworzone / częściowo / brak / do poprawy; ranking kandydatów na sekcje).
@@ -197,6 +197,28 @@ Zakończone zadania (7) przeniesione do [TASKS-archive.md](TASKS-archive.md).
 - **Niezweryfikowane [TEST]:** wygląd i działanie strony GUI (SAVE, SAVE & BUILD, APPLY COUNT, RESET), `SetGlobalVar "X" ""` jako reset; layout 10
   nie rośnie dla kolorów 19+ bez `rebuild` (kasuje ręczne poprawki; tylko za zgodą).
 
+### ABE-T26b — PRESELECT (wariant C) + impact looki
+- **Status:** WAITING-USER (zbudowane i zweryfikowane na konsoli; lampy czekają na użytkownika)
+- **Cel:** layouty lustrzane 110–115 (kafelki-makra wybierają bez odpalania), layout sterujący 116: TAKE, COMBINE, CLEAR, SAVE/LOOK TAKE/LOOK ADD (8 slotów). Decyzje użytkownika 2026-11-06: TAKE i COMBINE osobno; wszystkie layouty naraz; stary system może współistnieć.
+- **Wynik (2026-11-06) [FAKT]:** `preselect` zbudowany, `preselect:verify` executed=33 failed=0; dispatch makro → wtyczka (`ABE_Preselect` + `Call Plugin 1`) działa (CLEAR, kafelek 5001, SAVE 1 w sysmon); testy 131/131, typecheck czysty. Przycisk `PRESELECT BUILD` w głównym oknie (`UI/Shell.ts`). Pliki: `Presets/Preselect*.ts`, `Sections/Preselect.ts`, `Debug/PreselectProbe.ts`, `docs/GRANDMA3_REFERENCE.md` §14–15.
+- **Niezweryfikowane [TEST]:** TAKE/COMBINE/LOOK na lampach, CueFade przy Goto, wygląd czerwieni; looki bez masterów PB; brak CAPTURE. Lista na rano: `docs/MORNING_CHECKLIST.md`.
+- **Dalej:** layout ALL-RIG „RIG Group…” (kombinacje Dim+Move, wspólny speed master 3.3).
+
+### ABE-T27 — kolejka porządków i rozszerzeń PRESELECT (zlecone 2026-11-06, zgoda użytkownika na samodzielne rozwiązanie)
+- **T27a:** mastery playbacku w looku. Status: DONE w kodzie i wdrożone (2026-11-06, WAITING-USER: recall na lampach). [FAKT] `executor:GetFader({})` czyta 0..100, zapis komendą `Fader <nr> At <wartość>` (GRANDMA3_REFERENCE §16); SAVE zapisuje mastery executorów z fader (na tym showfile: 201, 203, 208 → `masterów=3`), LOOK TAKE/ADD ustawia je (wyłącznik `ABE_PreselMasters=0`). Recall na lampach [TEST].
+- **T27b:** CAPTURE. Status: DONE w kodzie i wdrożone (2026-11-06, WAITING-USER). Makro `CAPTURE` (6904, layout 116) czyta `Sequence.CurrentCue` (non-nil = działa) dla sekwencji layoutów 10-15, ustawia wybory i wygląd kafelków (opcjonalnie slot looku przez arg). `preselect:verify` executed=34 failed=0; na konsoli: capture zwrócił 15 wyborów. [HIPOTEZA/TEST] czy `CurrentCue` zeruje się po `Off Sequence` — porównać z faktycznym stanem lamp. Sonda: ABE_Debug=47 (`Debug/ExecutorProbe.ts`, read-only).
+- **T27c:** MOVE FX +600 → +700 (BEAM/OPT zostaje +600). Status: DONE (2026-11-06, WAITING-USER: oględziny layoutu 14). [FAKT] `fx_move` run executed=45 failed=0, `layout_move_fx` run executed=51 failed=0, `:verify` 8/0; layout 14 zsynchronizowany (45 starych kafelków usunięte, 45 nowych dodanych, `legacySequence` w `MoveFxLayout.ts` czyści stare numery). Usunięto po snapshocie `snap-20261105-232204-pre-T27c.json` osierocone 4604..4609 i 5604..5609 (nazwy "FX Z04/Z05 Move …"); x601..x603 zostały jako OPT. Do zrobienia: PRESELECT layout 114 odbija stare sekwencje — przebuduj sekcją `preselect` z parametrem rebuild (kasuje ręczne zmiany layoutu 114).
+- **T27d:** porządki: skrócenie listy kandydatów w `Debug/LayoutProbe.ts`, duplikat nazwy makra 302 „STOP ALL#2”. Status: DONE w kodzie (2026-11-06, niewdrożone)
+
+### ABE-T29 — PRESELECT: fade przy TAKE, PREVIEW, eksport/import looków (2026-11-06)
+- **Status:** DONE w kodzie (WAITING-USER: lampy). Czysta logika w `Presets/Preselect.ts` (`ABEPickFade`, `PickFadeSeconds`, `ZoneFromSequenceName`, `FormatPreview`, `FormatLookExport`/`ParseLookExport`), wykonanie w `PreselectExec.ts`; testy w `tests/unit/preselect.test.ts` (145/145).
+- **Fade:** TAKE, COMBINE i LOOK TAKE/ADD przed każdym `Goto` zapisują `Set Sequence N Cue c Property "CueFade" "<s>"` z ustawień fade layoutu (`ABE_Fade_L<n>` lub default); gdy nic nie ustawiono — nic nie piszą. Wyjątek koła kolorów: layouty 10 i 12, strefa z `ABE_FadeNoCol_Zxx=1` → 0 s (strefa z numeru "Zxx" w nazwie sekwencji). Wyłącznik: `SetGlobalVar "ABE_PreselFade" "0"`. [TEST] czy `Goto` respektuje CueFade.
+- **PREVIEW (makro 6905):** wypisuje wybory do Echo (`[ABE] PRESELECT PREVIEW ...`) i do `ABE_PreselPreview`. Ograniczenie: etykiety elementu layoutu nie zmieniam w locie (brak potwierdzonego API), więc nie ma żywego kafelka tekstowego.
+- **EXPORT LOOKS (6906) / IMPORT LOOKS (6907):** eksport zawsze wypisuje linie `[ABE] LOOKEXPORT LOOK <slot> <tekst>` do logu; dodatkowo próbuje zapisać `C:/ProgramData/ABE_MA3_Bridge/presel_looks.txt` przez `io` w osłonie `pcall`-style (try/catch) — `io.open` w wtyczce MA3 działa [FAKT, 2026-11-06: plik zapisany i odczytany przez IMPORT]. Import czyta ten plik; bez niego import ręczny: `SetGlobalVar "ABE_PreselLook_<n>" "<tekst>"` (to jest sprawdzona droga).
+  - Przyczyna [FAKT]: trzy makra STOP ALL (301 DIM, 302 COL, 303 MOVE; `FxLayout.ts`) miały tę samą nazwę „STOP ALL”, MA3 dopisał „#2”. Fix: nazwa = „STOP ALL ” + nazwa layoutu (`config.layoutName`).
+  - [TEST]: istniejące makra zmienią nazwę dopiero po ponownym zbudowaniu sekcji FX (czy `Label Macro` nadpisze „STOP ALL#2”, niezweryfikowane).
+  - `LayoutProbe.ts` `ProbeActionValues`: kandydaci przycięci do Go+, Go-, Off, Pause + „Load” jako kontrola negatywna.
+
 ## Backlog (wstrzymane — wymagają decyzji użytkownika, nie są wymaganiami)
 
 - **Color:** nie jest zatwierdzonym wymaganiem (brak w R1–R4); do planowania dopiero po decyzji użytkownika.
@@ -214,7 +236,13 @@ Zakończone zadania (7) przeniesione do [TASKS-archive.md](TASKS-archive.md).
   Layout 10 nie kurczy się sam przy mniejszej liczbie stref (budowany tylko w pusty layout; przebudowa = `rebuild`, kasuje ręczne zmiany).
 - **Potwierdzone przez użytkownika (2026-11-05):** okno grup ma ten sam rozmiar co Shell. Niezweryfikowane [TEST]: przypadek niepoprawnego patchu (tylko przegląd kodu).
 ### ABE-T20 — Synchronizacja layoutów z liczbą stref i kolorów (wspólny mechanizm dla wszystkich layoutów)
-- **Status:** TODO (wymaganie zgłoszone przez użytkownika 2026-11-05; plan i implementacja w osobnej sesji)
+- **Status:** IN_PROGRESS — layout COLOR (10) zrobiony i sprawdzony na MA3 (2026-11-05); zostają kolejne layouty (powstaną z tym mechanizmem), kasowanie sekwencji/makr usuniętej strefy poza pickerem, oględziny użytkownika
+- **Zrobione (2026-11-05, wdrożone, niezacommitowane):** `Presets/LayoutSync.ts` (czysty `DiffLayout`: dodaj/przesuń/usuń etykiety; kafelki poza siatką 50 px i obiekty spoza planu nietknięte),
+  `ExecuteColorLayoutSync` + `ReadColorLayoutElements` w `Presets/ColorLayout.ts`; zbudowany layout jest synchronizowany zamiast „nie nadpisuję”, `rebuild` zostaje, `repair` usunięty;
+  paleta (Shell) zawsze synchronizuje layout. Testy 78/78, Verify All `PASS 1883/0`. Sonda `ABE_Debug=44` (`Debug/LayoutProbe.ts`, read-only).
+- **Sprawdzone na żywo [FAKT]:** celowo rozjechany layout (kafelek przesunięty na siatce, usunięta etykieta, dodatkowy pusty element) wrócił do planu: add/move/remove wykonane, `failed=0`;
+  `Delete Layout 10.k /NoConfirm` pojedynczego elementu działa; `Set Layout 10.k posx/posy` na istniejącym elemencie działa; pułapka: `Get(el,"POSY")` zwraca ujemne współrzędne zawinięte do 16 bitów (-300 → 65236), obsłużone w `ReadNumber`.
+- **Niesprawdzone [TEST]:** zmiana liczby stref/kolorów na żywo (paleta 18→21→18 przez GUI); etykieta dodana ręcznie przez `Set … 'CustomTextText'` na pustym elemencie nie zachowała tekstu (build ustawia ją poprawnie).
 - **Wymaganie:** rozmiar layoutu ma odpowiadać temu, co realnie potrzebne: kolumny = liczba kolorów/kształtów/presetów, wiersze = liczba stref.
   Ten sam mechanizm dla layoutów COLOR (10), POS, DIM, MOVE FX, DIM FX, COLOR FX, GOBO, ZOOM itd.
 - **Ustalone z użytkownikiem:** gdy znika strefa ze środka listy, wiersze się zasuwają (bez luki). Reszta niżej to propozycja do zatwierdzenia.
@@ -223,6 +251,27 @@ Zakończone zadania (7) przeniesione do [TASKS-archive.md](TASKS-archive.md).
   co z ręcznie przesuniętymi kafelkami w zasuwanych wierszach; sprzątanie sekwencji/makr usuniętej strefy; kolejność wprowadzania (najpierw COLOR jako wzór).
 - **Bramka:** zatwierdzenie planu (tryb plan), zgoda na zapisy w showfile.
 - **Zależności:** brak (punkt wyjścia: `Presets/ColorLayout.ts`, `Sections/ColorPicker.ts`).
+
+### ABE-T21 — Macierz strefa × layout w GUI (selektor jak w starym showfile)
+- **Status:** IN_PROGRESS — wdrożone, strona macierzy otwiera się (potwierdził użytkownik); działanie APPLY na MA3 (3 testy niżej) niesprawdzone
+- **Zakres:** strona `LAYOUT MATRIX >` w Shell: wiersze = strefy (`LoadZones`), kolumny = DIM FX, COL, COL FX, POS, POS FX, BEAM/OPT; `[X]`/`[ ]` + APPLY / ALL ON / BACK.
+  Stan w global vars `ABE_Fam_Z<id>_<KOD>` ("0" = wyłączona, brak = włączona). Działają dziś tylko COL (wiersze stref w layoucie 10) i COL FX (wiersz FX COLOR, widoczny gdy ≥1 strefa ma COLFX);
+  pozostałe kolumny są zapisywane (oznaczone `*`), bo ich layouty jeszcze nie istnieją. Prawe kolumny starego layoutu (PMG, DIM DEFAULT, AUTO POS, GEN Layouts) poza zakresem.
+- **Kod:** `Presets/LayoutFamilies.ts` (czysta logika), `Core/FamilyState.ts` (global vars), `DiffLayout(plan, current, retire)` usuwa kafelki wyłączonych stref wszędzie, gdzie leżą,
+  `ColorLayout.ts` (`GetColorLayoutSelection`, `BuildColorLayoutRetired`, `ComputeColorLayoutDiff`), `UI/Shell.ts`. Testy: `tests/unit/layout-families.test.ts`.
+- **Do sprawdzenia [TEST]:** na MA3 wyłączyć COL dla strefy → APPLY → wiersz znika i reszta się zasuwa; włączyć → wraca; wyłączenie COLFX wszystkich stref chowa wiersz FX COLOR.
+- **Bramka:** zgoda na `ma3_deploy` w sesji.
+- **Zależności:** T20.
+
+### ABE-T22 — Wspólny silnik layoutów + layouty DIM FX (11) i COL FX (12)
+- **Status:** IN_PROGRESS — wdrożone 2026-11-05; Verify All PASS passed=2020 failed=0; czeka na oględziny użytkownika (ikony, wygląd) i ustawienie executorów speed masterów
+- **Stan 2026-11-05:** zestawy po 7 efektów. DIM (sekwencje start+200+slot): WAVE, CENTER (XWings 2), EVEN_ODD (XGroup 2), BOUNCE (PhaseTo -180), BREATHE (Sine 1/2, wolny), PUNCH (Ramp Down, szybki), CHASE. COL (start+300+slot): SINE, CENTER, PWM (Snap 1/2), SNAP, CHASE, SNAP_EO, BREATHE. Slot 8 wycofany (build kasuje stare „FX …” 8). Speed mastery `Master 3.1 "DIM FX"`, `3.2 "COL FX"` tworzone przez build; każda sekwencja dostaje `Assign Master 3.n At Sequence S "SpeedMaster"` (komenda przyjęta; **[TEST]** czy fader faktycznie zmienia tempo, executory na fader ustawia użytkownik). **[HIPOTEZA]** PWM = Snap 1/2 i Bounce = PhaseTo -180 wyglądają tak, jak zakładamy. Ikony: nowe klucze INSIDE_OUT, ODD_EVEN, LEFT_RIGHT, SNAP2 (dołączone po STOP). Uwaga: przy przebudowie ze starego zestawu `fx_color` trzeba było uruchomić dwa razy (kolizja nazw `#2` ze starymi sekwencjami).
+- **Zakres:** `Presets/LayoutEngine.ts` (geometria, komendy, odczyt, build/sync — wyciągnięte z `ColorLayout.ts`, zachowanie layoutu 10 bez zmian), `Presets/FxLayout.ts` + `FxLayoutConfigs.ts` (wiersze FX),
+  `Sections/FxLayouts.ts` (sekcje `layout_dim_fx`, `layout_col_fx` z parametrem `rebuild`), `CheckFxLayout` w `Checks.ts`. Numery: layout 11 DIM FX, 12 COL FX (13 POS, 14 POS FX, 15 BEAM/OPT zarezerwowane); makra `300 + id*10 + {1 bulb, 2 stop dim, 3 stop col}`, 301/302 STOP ALL.
+  Wiersz: `[etykieta strefy] [FULL] [6 kształtów] [STOP]`, nagłówek `[ALL] … [STOP ALL]`. Strefy filtruje macierz T21 (kolumny DIM FX / COL FX).
+- **Założenia [HIPOTEZA/TEST]:** komenda `Off Sequence a + b + c` w makrze; makro FULL = `Group …` + `At Preset 1.11`; ikony z biblioteki użytkownika (tsz_sine, sine2, saw, snap_on, step2, step4, dimmer, stop) w obrazach 3.921+ i wyglądach 601+/651+; Ramp Up ma zastępczą ikonę (trójkąt). Kalkulator (otwarcie edytora) pominięty — API niezweryfikowane.
+- **Bramka:** zgoda na `ma3_deploy` i na zapis (makra 301–393, layouty 11/12).
+- **Zależności:** T20, T21.
 
 ### ABE-T12 — Szerokości kolumn w oknie SECTIONS (ROZWIĄZANE w T19 przez `grid[2][kolumna]`)
 - **Status:** DONE (zob. T19)
@@ -236,3 +285,57 @@ Zakończone zadania (7) przeniesione do [TASKS-archive.md](TASKS-archive.md).
 - **Wariant 1 (do zrobienia):** RUN/VERIFY/DETAILS w jednej komórce zewnętrznego gridu jako osobny, zagnieżdżony grid
   na wiersz; jego kolumny ustawiane `SizePolicy`. Najpierw sonda read-only zagnieżdżonego gridu na MA3.
 - **Bramka:** zgoda na każdy deploy; test przez okno SECTIONS (potwierdza użytkownik).
+
+### T22 — dopisek 2026-11-05 (przełącznik dimmera, EDIT)
+- DIM FX: kolumna 0 = sekwencja przełącznika (seq start+190, cue 1 ON = Preset 1.11, cue 2 OFF = Preset 1.1); makro BULB wycofane. COL FX nie ma przełącznika. [TEST] czy OFF faktycznie gasi lampy przy aktywnych efektach (ten sam priorytet) oraz forma `Cue 2 Part 1.g` — komendy przyjęte, efekt do oceny na świetle.
+- ~~Makra EDIT per efekt~~ odrzucone (otwierały standardowy edytor MA3). Zamiast tego JEDEN przycisk **FX EDIT** w nagłówku layoutu (obok STOP ALL): makro 3390 (DIM) / 3590 (COL), linia `Call Plugin <nr> 'EDITFX:` z `AddToCmdline=Yes`, `Execute=No`. Klik efektu dopisuje `Sequence N`, Enter woła plugin, który otwiera własne okno (`UI/FxEditor.ts`): ± dla Phase from/to, Block, Group, Wings, Shuffle (X i Y) oraz Speed; zapis do linii receptury + `Cook`; "ALL ZONES" = ten sam efekt we wszystkich strefach.
+- [FAKT] zweryfikowane na MA3: argument cmdline dochodzi do `Main` jako arg2 (string); Get/Set właściwości linii receptury działa (jawne self); makro zapisuje `AddToCmdline=Yes`, `Execute=No`; `Call Plugin 1 'EDITFX: Sequence 1301'` otwiera okno i loguje wartości. Plugin wołany po NUMERZE (nazwa z myślnikami jest rozbijana przez parser); numer wyznaczany przy budowie makra. W wartości `Set ... Property "Command"` apostrof w `'...'` nie jest escape'owany przez `''` — linia z apostrofem idzie w cudzysłowach.
+- [TEST] (oko użytkownika): wygląd okna, faktyczne wpisanie tekstu do linii poleceń po kliknięciu makra i dopisanie "Sequence N" po kliknięciu efektu w layoucie; Group/Wings/Shuffle/Speed i ALL ZONES w oknie.
+- Stare makra EDIT 3400–3499/3600–3699 usunięte; ich kafelki wycofywane z layoutów (`legacyEditBase`).
+- Brak jeszcze: cue "ring" dla stref pikselowych.
+- Weryfikacja: 94/94 testów, typecheck czysty, deploy, layout_dim_fx/layout_col_fx failed=0 (layout zgodny z planem), Verify All PASS 2008/0.
+
+### ABE-T23 — Layout POS (13) — 2026-11-05
+- **Zrobione:** wiersz = strefa z Pan+Tilt (filtr macierzy T21, kolumna POS), 10 przycisków: STRAIGHT, FAN IN, FAN OUT, CENTER, X, 3 FAN (po JEDNEJ sekwencji z 3 cue LOW/MID/HIGH = globalne presety 2.1–2.18) oraz BACKLIGHT, BACKLIGHT 2, SPECIAL 1, SPECIAL 2 (1 cue, presety 2.19–2.22). Sekwencje `start+500+slot` (slot 1–10), grupa GRID strefy + Preset 2.n, `OffWhenOverridden`, `PreferCueAppearance`. Kod: `Presets/PosLayout.ts`, sekcja `layout_pos` w `Sections/FxLayouts.ts`, `CheckPosLayout`, `LayoutFamilies` POS `implemented: true`.
+- **[FAKT]** sonda 2026-11-05 (MA3 2.5.1.1): sekwencja 3-cue na presetach pozycji, Go+ zawija HIGH → LOW → MID; `Store Sequence N` działa tylko dla N w zakresie puli (99901 odrzucone, 9901 OK).
+- **[TEST]** (oko użytkownika): wykluczanie rodzajów w strefie (`OffWhenOverridden`), faktyczne ruchy głowic, wygląd (przyciski mają nazwy; ikony dostarczy użytkownik ze starego showfile).
+- Weryfikacja: 97/97 testów, typecheck, deploy, `layout_pos` 106/0, verify 52/0.
+- **Ikony POS (2026-11-05):** `FxIcons.ts` (GetPosIcons, ImportPosIcons, numeracja 3.941+, appearances 700+), `PosLayout.ExecutePosAppearances`, kafelki bez nazw. Mapa ikon: `docs/ICONS.md`. Braki: ikona X i BACKLIGHT (zamienniki). [TEST] oko użytkownika; MA3: sekcja NIE zweryfikowana po poprawce (zob. raport sesji).
+
+### ABE-T26 — Tryb PRESELECT + GO (nowe, z prośby użytkownika 2026-11-05) — TODO
+- Dwa tryby globalne dla wszystkich presetów (kolor, efekty, POS): **NATYCHMIAST** (klik od razu włącza, jak teraz) albo **PRESELECT**: klik tylko zaznacza (kolejka), przycisk GO odpala wszystko naraz z FADE. Bezpośredni wybór wysokości przez `Goto Sequence N Cue c`.
+- Do ustalenia: czy MA3 ma natywne „załaduj bez odpalenia” (nie zakładać); najpewniej kolejka w pluginie + jedna linia komend po GO. [TEST]
+- [FAKT 2026-11-05] MA3 ma natywne `Load Sequence N Cue c` + `Go+ Loaded` (jedna komenda odpala wszystkie załadowane naraz), zob. GRANDMA3_REFERENCE 11.1. Zostaje do zaprojektowania: kafelki sekwencji w layoucie wołają Go+ bezpośrednio, więc PRESELECT wymaga przycisków-makr (`Load ...`) albo przełącznika trybu; `Goto Sequence N Cue c` dla bezpośredniego wyboru wysokości. [TEST] fade przy Go+ Loaded.
+- [FAKT 2026-11-05] Akcja kafelka layoutu nie ma wartości „Load" (GRANDMA3_REFERENCE 11.2), więc przełączanie `Action` odpada. PRESELECT = osobne kafelki-makra (`Load Sequence N Cue c`) + makro GO (`Go+ Loaded`). Do sprawdzenia [TEST]: czy da się podmienić obiekt istniejącego elementu layoutu bez utraty pozycji.
+- Wymagania dodane 2026-11-05: (a) czas fade ustawiany osobno w każdym layoucie, także poza PRESELECT (płynne przejścia pozycji i presetów); (b) lampy z kołem barw (color wheel) ignorują fade przy kolorze (obracające się koło wygląda źle); lista ustawiana ręcznie w konfiguracji GUI; (c) MOVE FX.
+- [WYKONANE 2026-11-05, część fade] `Presets/FadeSettings.ts` (+ `Core/FadeState.ts`, `tests/unit/fade-settings.test.ts`), strona GUI `FADE >` w Shell, wpięte w budowę sekwencji layoutów 10 (kolor), 11 (przełącznik dimmera), 13 (POS). Zmienne `ABE_Fade_L<n>` i `ABE_FadeNoCol_Z<xx>`; wyjątek koła barw = CueFade 0 dla sekwencji koloru strefy. ZOSTAJE: wpięcie w sekwencje efektów (EffectRecipes, layouty 11/12 - kolor z wyjątkiem), layouty 14/15, sonda [TEST] z GRANDMA3_REFERENCE 13, uruchomienie RUN sekcji po zmianie fade.
+- Stary show jako źródło MOVE FX: `reference/old-show/layouts/all_layouts.xml` (layout „PFX": per grupa wiersz [grupa][makro MATricks][10 sekwencji „Group B PFX n"][makro OFF]) i `gma3_library/datapools/sequences/ABE_TEST_all_sequences.xml`. 10 efektów (Circle, Eight, Pan Sine, Tilt Sine, Pan Snap, Tilt Snap, Tilt+ Sine, FlyIn, FlyOut + stop) to phasery Pan/Tilt z `RelPreset` z puli „FX Generic" (np. `01 Circle`, `02 Eight`, `07 Tilt+ Sine`). W MA3 2.5 FX Generic odpadł (zob. migracja 2.5), więc MOVE FX trzeba odtworzyć jako receptury phasera na GRID (jak `EffectRecipes.ts`), a nie importem.
+
+### ABE-T25 — MOVE FX = layout 14 POS FX (2026-11-05) — kod gotowy, NIE wdrożone
+- **Zrobione (kod + testy, bez deployu):** 9 efektów Pan/Tilt jako receptury phasera na GRID strefy (jak DIM/COL FX): Circle (Shape 14), Eight (16), Pan Sine (1), Tilt Sine (1), Pan Snap (5), Tilt Snap (5), Tilt+ Sine (18 Relative Sine), Fly In (20), Fly Out (19). Kroki: Pan = Preset 2.23 -> 2.24 (referencje Pan), Tilt = 2.1 -> 2.3 (STRAIGHT LOW/UP); Circle/Eight/Fly na referencjach Pan. Numeracja: sekwencje `start+600+slot` (601–609), makra STOP `300+id*10+4`, STOP ALL 303, Master 3.3 "MOVE FX", layout 14 "POS FX" (rodzina POSFX `implemented: true`). Wiersze = strefy z Pan+Tilt (jak POS). Fade layoutu 14 podpięty (`ResolveCueFade` / `BuildCueFadeCommands` na Cue 1). Brak makra FX EDIT i przełącznika dimmera.
+- **Kod:** `Presets/MoveFx.ts` (kształty, plan, komendy, executor), `Presets/MoveFxLayout.ts` (config `MOVE_FX_LAYOUT`, plan/diff przez silnik `FxLayout`), `Sections/MoveFxLayouts.ts` (sekcje `fx_move`, `layout_move_fx`), stałe w `Numbers.ts`, klucze ikon w `FxIcons.ts`, `Builtin.ts` (rejestracja). Testy: `tests/unit/move-fx.test.ts`.
+- **[HIPOTEZA]/[TEST] na konsoli:** czy Circle/Eight ruszają też Tilt przy krokach Pan (inaczej zmienić kroki na parę presetów z Pan+Tilt); kierunek Fly In/Out (19/20); Relative Sine jako "Tilt+ Sine"; kroki Tilt 2.1->2.3 faktycznie różnią się Tilt; `OffWhenOverridden` między efektami strefy; amplituda/prędkość (30 BPM, snap 60). Stary show miał też warianty "unison" (faza 180 dla wszystkich) — pominięte (9 efektów z listy użytkownika). Ikony Circle/Eight/Fly: domyślna (STEP4).
+
+### ABE-T24 — Layout BEAM/OPT (15) — 2026-11-05
+- **Status:** IN_PROGRESS — kod + testy gotowe (118/118, typecheck czysty); NIE wdrożone, NIE sprawdzone na MA3.
+- **Ustalone z kodu [FAKT]:** presety optyki są LOKALNE dla strefy, nie globalne jak Dimmer/Position/Color: Gobo `Store Preset 3.<zone.start+i>` (`Gobo.ts`), Beam `5.<zone.start+offset>` (`Beam.ts`), Zoom/Focus `6.<zone.start+offset>` (`Focus.ts`); liczba i kolejność zależą od channel setów typu lampy. Strobe nie ma presetów (tylko plan, T03/T04) — poza layoutem.
+- **Zrobione:** wiersz = strefa (filtr macierzy T21, kolumna BEAM/OPT, `OPT` `implemented: true`), kafelek 50x50 na każdy istniejący preset (kolejność Gobo -> Beam -> Zoom, max 99). Kafelek = jednocue'owa sekwencja `start+600+slot` (grupa MASTER strefy + `Assign Preset <pula>.<nr>`, `OffWhenOverridden`, Priority Lowest, jak singiel POS); Go+ z layoutu. Placeholdery (pusta komenda wartości: Iris, rotacje pryzmatu/gobo, Focus) bez kafelka. Fade: `ResolveCueFade(15, ...)` + `BuildCueFadeCommands` (T26).
+- **Ikony:** zoom narrow/mid/wide, prism, frost (+light/medium) z biblioteki tsz_* (obrazy 3.961+, wyglądy off 801+/on 851+). Gobo: ikona po nazwie (patrz Dodane), inaczej domyślna + nazwa; wygląd tsz_gobo* to rysunek konkretnego slotu, więc dopasowanie jest [HIPOTEZA].
+- **Kod:** `Presets/BeamLayout.ts` (czysta logika), `Presets/BeamLayoutExec.ts` (MA3), `Sections/BeamLayouts.ts` (sekcja `layout_opt`, param `rebuild`), stałe w `Numbers.ts`; testy `tests/unit/beam-layout.test.ts`.
+- **[TEST]:** Go+ na sekwencji 1-cue (czy włącza i czy ponowne Go+ nie gasi/zawija), `OffWhenOverridden` między presetami tej samej strefy, nazwy presetów zoom (Narrow/Mid/Wide) -> ikony, import ikon, `CueFade`.
+- **Dodane (noc 2026-11-06, wymaga [TEST] na MA3):** (1) kafelek "optics off" = ostatni w wierszu, makro `8100+zone.id` (`Off Sequence <start+600+slot>` po jednej linii na slot; bez wyglądu, nazwa na kafelku; sprzątane gdy strefa znika z layoutu); (2) limit 99: `BuildOptEntries` nadal tnie do 99, ale `CountOptOverflow`/`BuildOptOverflowNote` dają notatkę z budowy (`row.dropped`), test 99 kafelków; (3) gobo -> ikona po nazwie: `GetGoboIconKey` rozpoznaje `gobo` + 11/12/13/21/22/23 (jedyne pliki tsz_gobo* w bibliotece MA3), reszta = ikona domyślna `GOBO_11` z nazwą na kafelku [HIPOTEZA: nazwy channel setów lampy mają ten wzorzec].
+- **Otwarte pytania:** Strobe po T03/T04.
+- **Bramka:** zgoda na `ma3_deploy` i zapis (sekwencje x601.., makra 8100+, layout 15, wyglądy 801-857).
+
+- **ABE-T26c** (ALL RIG, layout 16 "RIG FX"): sekcja `layout_rig_fx` (Presets/RigFx.ts, RigFxExec.ts, Sections/RigFx.ts) — 6 kombinacji Dim+Move + 2 pojedyncze na grupie "RIG Group…", sekwencje 9001-9008, makro 8001 STOP RIG, Master 3.3. Status: kod gotowy, verify bez grupy = notatka (0/0); [TEST] budowa po utworzeniu grupy ręcznie, dwie linie przepisu na jednej grupie, rate Move.
+
+- **ABE-T28** (regresja + GUI): `scripts/regression.mjs` (`node scripts/regression.mjs`) = typecheck + testy + ostatni wynik Verify All z sysmon.log → `docs/REGRESSION_LAST.md` (tylko odczyt MA3; Verify All uruchamia się osobno, mode 41). Status: DONE; stan 2026-11-06 00:3x: typecheck OK, testy 142/0, ostatni Verify All w sysmon = FAIL 2434/42 (z 22h58, sprzed wdrożeń — do powtórzenia). Ocena układu okna głównego (11 wierszy) przez screena NIEWYKONANA: okno MA3 było małe/zasłonięte, brak zmian w `UI/Shell.ts` [TEST użytkownik rano].
+- **ABE-T26c / E (2026-11-06):** do layoutu 16 dodany przełącznik dimmera RIG (sekwencja 9010, cue 1 ON = grupa RIG na Dimmer FULL, cue 2 OFF; kafelek w kolumnie po STOP) i ikony: kafelki efektów/przełącznik/STOP dostają appearances z `FxIcons` (`BuildRigFxAppearanceCommands`, `ImportFxIcons` wołane przy budowie). Ikony PRESELECT: nowy `Presets/PreselectIcons.ts` (obrazy 3.991–3.995, appearances 561–565; TAKE/COMBINE/CLEAR/SAVE/LOOK; wołane z sekcji `preselect`). Na konsoli [FAKT]: import 5 obrazów OK, appearances zapisane, `preselect:verify` 33/0. Niesprawdzone [TEST]: wygląd na layoucie 116 (screena z MA3 nie dało się zrobić — okno MA3 zasłonięte), cała budowa RIG (brak grupy "RIG Group…"). Testy 142/142.
+- **ABE-T30** (dokumentacja): `docs/USER_GUIDE.md` - krotka instrukcja operatora (budowanie, layouty 10-16/110-116, PRESELECT, fade, RIG Group, bledy). Status: DONE (tekst; [TEST] oznaczone). 
+
+### ABE-T30 — POS: kafelek z Goto (zamiast Go+) + kompaktowe GOBO (2026-11-06) — TODO, sonda zrobiona
+- **Zlecenie użytkownika:** POS (layout 13): kliknięcie ma robić `Goto` na cue LOW/MID/HIGH, nie `Go+` z zawijaniem. Sekwencje z 3 cue'ami już są dobre (`PosLayout.ts`, `zone.start+500+slot`), zmienia się tylko akcja kafelka. GOBO: osobny kompaktowy blok wydzielony z layoutu 15 (OPEN dla obu kół, sekwencja koła 1, sekwencja koła 2, wszystko przez Goto). Użytkownik twierdzi, że Goto na kafelku/sekwencji da się ustawić bezpośrednio w MA3 (robił tak wcześniej).
+- **Sonda 2026-11-06 [FAKT, MA3 2.5.1.1]:** `Action` elementu layoutu przyjmuje tylko 3 (Go+), 4 (Go-), 5 (`>>>`), 6 (`<<<`), 8 (Off), 18 (Pause); 0..30 poza tym wracają jako 0 (odrzucenie widać tylko po odczycie). Kafelek-sekwencja (`ASSIGNTYPE="Sequence"`, `OBJECT="1501 'Z01 POS STRAIGHT'"`) ma ok. 60 właściwości, żadnej o cue/Goto/Command: wskazuje na całą sekwencję. `Assign Sequence N Cue k At Layout L` i `Assign Cue k At Layout L` → "Illegal object". Test na layoucie 199 usunięty.
+- **Niesprawdzone:** czy jest inny sposób ustawienia Goto (właściwość samej sekwencji, edytor, `>>>`/`<<<` = Next/Prev?). Stary show NIE był oglądany: `C:\ProgramData\MALightingTechnology\gma3_2.4.2\shared\shows\Show_do_inspiracji.show` (zapis 2.4.2; `LoadShow` na deny-liście mostu — użytkownik ładuje ręcznie, po zapisaniu obecnego).
+- **Plan na nową sesję:** (1) użytkownik zapisuje ABE i ładuje `Show_do_inspiracji`; odczyt layoutów POS/GOBO i makr starego show (Action, ASSIGNTYPE, OBJECT, komendy makr, przez `ma3_inspect`/Dump); (2) gdy nie ma natywnego Goto: kafelek-makro `Goto Sequence N Cue k` (wzorzec `GotoLine`, `Preselect.ts:77`), wygląd stanu przez `Assign Appearance` (§11, linia 439); (3) PRESELECT (`PreselectLayout.ts:48-51` lustruje kafelki SEQUENCE) obsłużyć lub jawnie wyłączyć dla kafelków POS; (4) GOBO: rozdzielić `Gobo1`/`Gobo2` w `Gobo.ts`, usunąć gobo z layoutu 15, sekwencje na +800. Plan: `~/.claude/plans/warm-exploring-thimble.md`.
+- **Stan kodu:** `Debug/LayoutProbe.ts` zmieniony (tryb 44: zrzut elementów layoutu 13; `ProbeActionValues` eksportowana, już nie wołana). Wdrożone do MA3, `ABE_Debug=0`. Niezacommitowane.
