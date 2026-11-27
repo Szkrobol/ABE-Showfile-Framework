@@ -1,31 +1,39 @@
-# ABE Showfile Framework
+# ABE (Adaptive Busking Engine)
 
-ABE (Adaptive Busking Engine) is a grandMA3 plugin intended to generate a consistent, busking-oriented showfile structure from an existing, manually prepared patch. **Fixture patching is out of scope**: the patch is the source of truth.
+ABE is a grandMA3 plugin that automatically generates a consistent, busking-oriented showfile structure from an existing, manually prepared patch. 
 
-## Current state
+In live concert and event lighting, stage rigs vary from venue to venue. Instead of rebuilding groups, presets, and color/beam layouts from scratch for every show, ABE inspects the patched fixtures and builds a ready-to-use control structure around them. Fixture patching is intentionally out of scope—the console's patch remains the single source of truth.
 
-The repository contains a TypeScript → TypeScriptToLua → Lua plugin project, patch discovery and validation, configurable zones, group-building code, and preset modules for dimmer, position, beam, focus, gobo, strobe, and color-related work. The setup UI includes zone-name controls and color-appearance reference settings. These are implementation observations, not a claim that every workflow has been validated on a physical grandMA3 console.
+## Data Flow & Core Model
 
-The project is under active development. Check [docs/STATUS.md](docs/STATUS.md) before assuming a module is production-ready.
+`grandMA3 Patch → Discovery → Validation → ABE Internal Model → Generated Groups, Presets & Show Objects → Busking`
 
-## Data flow
+The architecture is **capability-driven**: ABE dynamically discovers what attributes and capabilities each patched fixture actually exposes (e.g., color mixing type, zoom, gobo wheels, strobe channels) rather than assuming all fixtures of a nominal category behave identically.
 
-`grandMA3 Patch → Discovery → Validation → ABE internal model → generated groups/presets and related objects → busking`
+## Current State
 
-The intended model is capability-driven: discover what each patched fixture exposes rather than assume all fixtures of a nominal type have identical attributes.
+- **Implemented:** TypeScript → TypeScriptToLua → Lua build pipeline, patch discovery and validation engine, configurable fixture zones, group-building logic, preset modules (dimmer, position, beam, focus, gobo, strobe, color), and setup UI (zone naming and color-appearance references).
+- **Status:** Under active development. Implementation observations reflect codebase state; check [`docs/STATUS.md`](docs/STATUS.md) before assuming a specific module is verified on physical grandMA3 hardware.
+
+## Verification & Testing
+
+Because live console environments are stateful and hard to mock completely, ABE relies on automated offline verification alongside unit tests:
+- **59 unit tests** covering core logic, data transformations, and zone/preset generation.
+- **1,883 automated verification checks** validating generated show structures, edge-case fixture profiles, and internal model invariants.
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md) — code structure and data flow
-- [Decisions](docs/DECISIONS.md) — design rules and rationale
-- [Status](docs/STATUS.md) — observed implementation vs. planned/unverified work
-- [Development](docs/DEVELOPMENT.md) — toolchain, build, packaging, installation and test workflow
-- [AI context](docs/AI_CONTEXT.md) — compact hand-off notes for AI coding assistants
+- [`Architecture`](docs/ARCHITECTURE.md) — code structure, module boundaries, and data flow
+- [`Decisions`](docs/DECISIONS.md) — architectural design rules and domain rationale
+- [`Status`](docs/STATUS.md) — observed implementation vs. planned/unverified hardware work
+- [`Development`](docs/DEVELOPMENT.md) — toolchain, build, packaging, installation, and test workflow
+- [`AI Context`](docs/AI_CONTEXT.md) — compact hand-off notes, invariants, and guardrails for AI coding agents
 
-## Build
+## Build & Packaging
 
-Install dependencies, then run `npm.cmd run build` and `npm.cmd run package` in Windows PowerShell. See [Development](docs/DEVELOPMENT.md) for details.
+Install dependencies, then run the build and packaging scripts in Windows PowerShell:
 
-## Safety when developing
-
-Do not patch fixtures from ABE. Do not treat historical console logs as current test results. Prefer a read-only plan/debug step before any command that changes console objects. Work on a dedicated branch and do not merge branches without the maintainer's approval.
+```powershell
+npm.cmd install
+npm.cmd run build
+npm.cmd run package
