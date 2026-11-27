@@ -8,7 +8,7 @@ import {
     GetColorPickerZones,
 } from "../Presets/ColorPicker";
 import { BuildColorEffectRecipePlan, ExecuteColorEffectBuild } from "../Presets/ColorEffects";
-import { BuildColorLayoutPlan, ExecuteColorLayoutBuild, ExecuteColorLayoutRepair } from "../Presets/ColorLayout";
+import { BuildCurrentColorLayoutPlan, ComputeColorLayoutDiff, ExecuteColorLayoutBuild, ReadColorLayoutElements } from "../Presets/ColorLayout";
 import { COLOR_PICKER_LAYOUT_NAME, COLOR_PICKER_LAYOUT_NUMBER } from "../Presets/Numbers";
 import { IsParamTrue, SetParamValue } from "./Params";
 import { GetEffectGroups } from "../Presets/EffectRecipes";
@@ -99,21 +99,20 @@ const colorLayoutSection: ABESection = {
     dependsOn: ["color_picker"],
     params: [
         { key: "rebuild", label: "Zbuduj layout od nowa (nadpisuje ręczne zmiany)", kind: "bool", defaultValue: "0" },
-        { key: "repair", label: "Dołóż brakujące przyciski makr (reszta layoutu bez zmian)", kind: "bool", defaultValue: "0" },
     ],
     plan(context: ABESectionContext): string[] {
-        const plan = BuildColorLayoutPlan(GetColorPickerZones(GetAllFixtures(context.discovery)));
-        return ["Layout " + String(COLOR_PICKER_LAYOUT_NUMBER) + " '" + COLOR_PICKER_LAYOUT_NAME + "': " + String(plan.length) +
-            " elementów (etykiety, makra, sekwencje); budowany tylko w pustym layoucie lub z parametrem 'rebuild'"];
+        const fixtures = GetAllFixtures(context.discovery);
+        const plan = BuildCurrentColorLayoutPlan(fixtures);
+        const lines = ["Layout " + String(COLOR_PICKER_LAYOUT_NUMBER) + " '" + COLOR_PICKER_LAYOUT_NAME + "': " + String(plan.length) +
+            " elementów (etykiety, makra, sekwencje); pusty layout jest budowany, zbudowany jest synchronizowany z planem (parametr 'rebuild' buduje od nowa)"];
+        const current = ReadColorLayoutElements();
+        if (current !== null && current.length > 1) {
+            const diff = ComputeColorLayoutDiff(fixtures, current);
+            lines.push("Sync: dodać " + String(diff.add.length) + ", przesunąć " + String(diff.move.length) + ", usunąć etykiety " + String(diff.remove.length));
+        }
+        return lines;
     },
     run(context: ABESectionContext): ABESectionResult {
-        /* Repair only appends missing macro buttons; it is a one-off like rebuild and wins over it. */
-        if (IsParamTrue(context.params, "repair")) {
-            const repaired = ExecuteColorLayoutRepair(GetAllFixtures(context.discovery));
-            if (repaired.failed === 0) SetParamValue("color_layout", "repair", "0");
-            return { executed: repaired.executed, failed: repaired.failed, notes: repaired.notes };
-        }
-
         const rebuild = IsParamTrue(context.params, "rebuild");
         const result = ExecuteColorLayoutBuild(GetAllFixtures(context.discovery), rebuild);
         /* A requested rebuild is a one-off: switch the parameter back so the next Build All keeps the operator's layout. */

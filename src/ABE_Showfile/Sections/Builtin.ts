@@ -26,6 +26,11 @@ import { ABESection, ABESectionContext, ABESectionResult } from "./Types";
 import { IsParamTrue } from "./Params";
 import { RegisterColorPickerSections } from "./ColorPicker";
 import { RegisterEffectSections } from "./Effects";
+import { RegisterFxLayoutSections } from "./FxLayouts";
+import { RegisterBeamLayoutSections } from "./BeamLayouts";
+import { RegisterPreselectSections } from "./Preselect";
+import { RegisterMoveFxSections } from "./MoveFxLayouts";
+import { RegisterRigFxSections } from "./RigFx";
 import { RegisterSection } from "./Registry";
 import {
     CheckColorRecall,
@@ -434,4 +439,9 @@ export function RegisterBuiltinSections(): void {
     RegisterSection(focusSection);
     RegisterColorPickerSections();
     RegisterEffectSections();
+    RegisterFxLayoutSections();
+    RegisterBeamLayoutSections();
+    RegisterPreselectSections();
+    RegisterMoveFxSections();
+    RegisterRigFxSections();
 }

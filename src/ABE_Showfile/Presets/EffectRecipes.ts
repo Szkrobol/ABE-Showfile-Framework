@@ -1,7 +1,10 @@
+import { FindChildByName } from "../Core/PoolRead";
+import { ReadFadeVar } from "../Core/FadeState";
+import { BuildCueFadeCommands, ResolveCueFade } from "./FadeSettings";
 import { ABEFixture } from "../Fixtures/Types";
 import { GetZoneGridGroups, GetZoneLinearGroups } from "../Groups/GridGroups";
 import { GetDimmerZoneRepresentatives } from "./Dimmer";
-import { PRESET_DIMMER_GLOBAL_FULL, PRESET_DIMMER_GLOBAL_OFF } from "./Numbers";
+import { PRESET_DIMMER_GLOBAL_FULL, PRESET_DIMMER_GLOBAL_OFF, SPEED_MASTER_DIM, SPEED_MASTER_DIM_NAME, SPEED_MASTER_COL_NAME } from "./Numbers";
 
 /*
  * Effects as PHASER RECIPES (MA3 2.5.1.1): one recipe line per sequence = group + Shape (built-in Shapes pool) + steps
@@ -29,10 +32,18 @@ export interface ABEEffectStepPreset {
 export interface ABEEffectShapeSpec {
     /* number in the built-in Shapes pool */
     shape: number;
+    /* position of the effect in its family (1..N): the sequence number is start + offset + slot, the column in the layout */
+    slot: number;
     key: string;
-    /* name in the Shapes pool (checked by verify) */
+    /* name of the effect shown to the operator (the Shapes-pool name is checked by verify through `shape`) */
     name: string;
     steps: ABEEffectStepPreset[];
+    /* recipe line settings that make the effect interesting out of the box (all optional) */
+    phaseTo?: number;
+    speed?: number;
+    /* XWINGS (2 = mirrored: centre out / edges in) and XGROUP (2 = alternating fixtures) of the MAtricks of the line */
+    wings?: number;
+    group?: number;
 }
 
 export interface ABEEffectRecipePlan {
@@ -48,6 +59,10 @@ export interface ABEEffectRecipePlan {
     phaseFrom: number;
     phaseTo: number;
     speed: number;
+    xWings?: number;
+    xGroup?: number;
+    /* Speed master (Master 3.<n>) of the effect family; absent = none */
+    speedMaster?: number;
 }
 
 function DimmerSteps(): ABEEffectStepPreset[] {
@@ -57,20 +72,28 @@ function DimmerSteps(): ABEEffectStepPreset[] {
     ];
 }
 
-/* Dimmer family: shapes from the built-in pool (numbers verified 2026-10-25), steps OFF -> FULL. */
+/*
+ * Dimmer family, 7 effects that work without tuning (shapes from the built-in pool, numbers verified 2026-10-25; MAtricks
+ * XWINGS / XGROUP verified settable on 2.5.1.1, 2026-11-05). Direction is not an effect of its own: reversing is one click
+ * in the editor. Steps OFF -> FULL. Slots 1..7.
+ */
 export function GetDimmerEffectShapes(): ABEEffectShapeSpec[] {
     return [
-        { shape: 1, key: "SINE", name: "Sine", steps: DimmerSteps() },
-        { shape: 8, key: "SINE_2", name: "Sine 1/2", steps: DimmerSteps() },
-        { shape: 3, key: "RAMP_UP", name: "Ramp Up", steps: DimmerSteps() },
-        { shape: 4, key: "RAMP_DOWN", name: "Ramp Down", steps: DimmerSteps() },
-        { shape: 5, key: "SNAP", name: "Snap", steps: DimmerSteps() },
-        { shape: 7, key: "CHASE", name: "Chase", steps: DimmerSteps() },
+        { shape: 1, slot: 1, key: "WAVE", name: "Wave", steps: DimmerSteps(), phaseTo: -360, speed: 60 },
+        { shape: 1, slot: 2, key: "CENTER", name: "Center", steps: DimmerSteps(), phaseTo: -360, speed: 60, wings: 2 },
+        { shape: 1, slot: 3, key: "EVEN_ODD", name: "Even Odd", steps: DimmerSteps(), phaseTo: -360, speed: 60, group: 2 },
+        { shape: 1, slot: 4, key: "BOUNCE", name: "Bounce", steps: DimmerSteps(), phaseTo: -180, speed: 60 },
+        { shape: 8, slot: 5, key: "BREATHE", name: "Breathe", steps: DimmerSteps(), phaseTo: 0, speed: 24 },
+        { shape: 4, slot: 6, key: "PUNCH", name: "Punch", steps: DimmerSteps(), phaseTo: -360, speed: 120 },
+        { shape: 7, slot: 7, key: "CHASE", name: "Chase", steps: DimmerSteps(), phaseTo: -360, speed: 60 },
     ];
 }
 
-export function GetEffectSequenceNumber(zoneStart: number, shapeNumber: number): number {
-    return zoneStart + EFFECT_SEQUENCE_OFFSET + shapeNumber;
+/* Sequences of the retired effect set (slot 8 was "Sine 1/2"): removed by the build when they still carry an ABE name. */
+export const EFFECT_RETIRED_SLOTS = [8];
+
+export function GetEffectSequenceNumber(zoneStart: number, slot: number): number {
+    return zoneStart + EFFECT_SEQUENCE_OFFSET + slot;
 }
 
 export function BuildEffectRecipePlan(fixtures: ABEFixture[]): ABEEffectRecipePlan[] {
@@ -85,7 +108,7 @@ export function BuildEffectRecipePlan(fixtures: ABEFixture[]): ABEEffectRecipePl
         if (groups.length === 0) continue;
         for (let s = 0; s < shapes.length; s++) {
             result.push({
-                sequence: GetEffectSequenceNumber(zone.start, shapes[s].shape),
+                sequence: GetEffectSequenceNumber(zone.start, shapes[s].slot),
                 name: "FX " + zone.key + " Dim " + shapes[s].name,
                 group: groups[0],
                 extraGroups: groups.length > 1 ? groups.slice(1) : undefined,
@@ -93,8 +116,11 @@ export function BuildEffectRecipePlan(fixtures: ABEFixture[]): ABEEffectRecipePl
                 zoneKey: zone.key,
                 shape: shapes[s],
                 phaseFrom: EFFECT_PHASE_FROM,
-                phaseTo: EFFECT_PHASE_TO,
-                speed: EFFECT_SPEED_BPM,
+                phaseTo: shapes[s].phaseTo !== undefined ? (shapes[s].phaseTo as number) : EFFECT_PHASE_TO,
+                speed: shapes[s].speed !== undefined ? (shapes[s].speed as number) : EFFECT_SPEED_BPM,
+                xWings: shapes[s].wings,
+                xGroup: shapes[s].group,
+                speedMaster: SPEED_MASTER_DIM,
             });
         }
     }
@@ -146,6 +172,11 @@ export function BuildEffectRecipeCommands(item: ABEEffectRecipePlan): string[] {
         commands.push('Set ' + line + ' Property "PhaseFromX" "' + String(item.phaseFrom) + '"');
         commands.push('Set ' + line + ' Property "PhaseToX" "' + String(item.phaseTo) + '"');
         commands.push('Set ' + line + ' Property "SpeedFromX" "' + String(item.speed) + '"');
+        if (item.xWings !== undefined) commands.push('Set ' + line + ' Property "XWings" "' + String(item.xWings) + '"');
+        if (item.xGroup !== undefined) commands.push('Set ' + line + ' Property "XGroup" "' + String(item.xGroup) + '"');
+    }
+    if (item.speedMaster !== undefined) {
+        commands.push("Assign Master 3." + String(item.speedMaster) + " At Sequence " + String(item.sequence) + " \"SpeedMaster\"");
     }
     commands.push('Label Sequence ' + String(item.sequence) + ' "' + item.name + '"');
     commands.push("Cook Sequence " + String(item.sequence) + " /Overwrite /NoConfirm");
@@ -175,17 +206,50 @@ function IsOk(result: any): boolean {
 
 /* Writes the effect sequences of the Dimmer plan (idempotent). */
 export function ExecuteEffectRecipeBuild(fixtures: ABEFixture[]): { executed: number; failed: number; notes: string[] } {
-    return ExecuteEffectRecipePlan(BuildEffectRecipePlan(fixtures));
+    return ExecuteEffectRecipePlan(BuildEffectRecipePlan(fixtures), { layout: 11, colour: false });
 }
 
 /* Writes the given effect sequences (idempotent). A failed command stops that effect and is reported. */
-export function ExecuteEffectRecipePlan(plan: ABEEffectRecipePlan[]): { executed: number; failed: number; notes: string[] } {
+/* fade: layout number + whether the effects are colour ones (T26: CueFade on Cue 1, colour-wheel zones get 0) */
+export function ExecuteEffectRecipePlan(plan: ABEEffectRecipePlan[], fade?: { layout: number; colour: boolean }): { executed: number; failed: number; notes: string[] } {
     const notes: string[] = [];
     let executed = 0;
     let failed = 0;
 
+    /* Sequences of the retired effect set (only while they still carry an ABE name). */
+    const sequencePool: any = FindChildByName(DataPool(), "Sequences");
+    for (let i = 0; i < plan.length; i++) {
+        if (plan[i].shape.slot !== 1 || sequencePool === null || sequencePool === undefined) continue;
+        for (let r = 0; r < EFFECT_RETIRED_SLOTS.length; r++) {
+            const number = plan[i].sequence - 1 + EFFECT_RETIRED_SLOTS[r];
+            const old: any = sequencePool[number];
+            if (old === null || old === undefined || String(old.name).indexOf("FX ") !== 0) continue;
+            Cmd("Delete Sequence " + String(number) + " /NoConfirm");
+            notes.push("usunięto wycofaną sekwencję " + String(number));
+        }
+    }
+
+    /* Speed masters of the families in the plan (Store is idempotent; the executor/fader is placed by the operator). */
+    const ensured: number[] = [];
+    for (let i = 0; i < plan.length; i++) {
+        const master = plan[i].speedMaster;
+        if (master === undefined || ensured.indexOf(master) >= 0) continue;
+        ensured.push(master);
+        const name = master === SPEED_MASTER_DIM ? SPEED_MASTER_DIM_NAME : SPEED_MASTER_COL_NAME;
+        Cmd("Store Master 3." + String(master));
+        if (!IsOk(Cmd('Label Master 3.' + String(master) + ' "' + name + '"'))) notes.push("speed master " + String(master) + ": etykieta odrzucona");
+    }
+
     for (let i = 0; i < plan.length; i++) {
         const commands = BuildEffectRecipeCommands(plan[i]);
+        if (fade !== undefined) {
+            const cueFade = ResolveCueFade(fade.layout, Number(plan[i].zoneKey.substring(1)), fade.colour, ReadFadeVar);
+            /* the last two commands are Cook + ClearAll: the property goes in before them */
+            const tail = commands.splice(commands.length - 2, 2);
+            const fadeCommands = BuildCueFadeCommands(plan[i].sequence, 1, cueFade);
+            for (let f = 0; f < fadeCommands.length; f++) commands.push(fadeCommands[f]);
+            for (let t = 0; t < tail.length; t++) commands.push(tail[t]);
+        }
         let ok = true;
         for (let c = 0; c < commands.length; c++) {
             if (!IsOk(Cmd(commands[c]))) {

@@ -14,21 +14,22 @@ import {
 
 function Plan(steps: number): ABEEffectRecipePlan {
     const shape = GetDimmerEffectShapes()[0];
-    const spec = { shape: shape.shape, key: shape.key, name: shape.name, steps: shape.steps.slice(0, 2) };
+    const spec = { shape: shape.shape, slot: shape.slot, key: shape.key, name: shape.name, steps: shape.steps.slice(0, 2) };
     while (spec.steps.length < steps) spec.steps.push({ pool: 1, number: 6 });
     return { sequence: 1201, name: "FX Z01 Dim Sine", group: 1000, zoneKey: "Z01", shape: spec, phaseFrom: 0, phaseTo: EFFECT_PHASE_TO, speed: 60 };
 }
 
-test("sequence numbers sit in the zone block, offset 200 + the Shapes pool number", () => {
+test("sequence numbers sit in the zone block, offset 200 + the effect slot", () => {
     assert.equal(EFFECT_SEQUENCE_OFFSET, 200);
     assert.equal(GetEffectSequenceNumber(1000, 1), 1201);
-    assert.equal(GetEffectSequenceNumber(3000, 8), 3208);
+    assert.equal(GetEffectSequenceNumber(3000, 7), 3207);
 });
 
-test("Dimmer shapes: unique Shapes-pool numbers and names, steps run OFF -> FULL", () => {
+test("Dimmer shapes: unique slots and names, 7 effects, steps run OFF -> FULL", () => {
     const shapes = GetDimmerEffectShapes();
-    const numbers = shapes.map((s) => s.shape);
-    assert.equal(new Set(numbers).size, numbers.length);
+    const slots = shapes.map((s) => s.slot);
+    assert.equal(shapes.length, 7);
+    assert.deepEqual(slots, [1, 2, 3, 4, 5, 6, 7]);
     assert.equal(new Set(shapes.map((s) => s.name)).size, shapes.length);
     for (const shape of shapes) {
         assert.deepEqual(shape.steps, [{ pool: 1, number: 1 }, { pool: 1, number: 11 }], shape.name);
@@ -37,7 +38,7 @@ test("Dimmer shapes: unique Shapes-pool numbers and names, steps run OFF -> FULL
 
 test("none of the new sequence numbers collides with the retired 1xx effect sequences", () => {
     const retired = new Set([102, 103, 104, 108, 117, 121].map((n) => 1000 + n));
-    for (const shape of GetDimmerEffectShapes()) assert.equal(retired.has(GetEffectSequenceNumber(1000, shape.shape)), false, shape.name);
+    for (const shape of GetDimmerEffectShapes()) assert.equal(retired.has(GetEffectSequenceNumber(1000, shape.slot)), false, shape.name);
 });
 
 test("command list builds the recipe in the verified order", () => {

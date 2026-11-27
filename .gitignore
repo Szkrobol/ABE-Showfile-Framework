@@ -39,5 +39,9 @@ stare grafiki i appearances/
 assets/
 docs/screens/
 
-# Lokalna analiza cudzego showfile (nieopublikowana)
+# Lokalne logi robocze i analiza cudzego pluginu (nieopublikowane)
+docs/NIGHT_LOG.md
+docs/MORNING_CHECKLIST.md
+docs/REGRESSION_LAST.md
+docs/PRESELECT_ANALYSIS.md
 docs/OLD_SHOWFILE_ANALYSIS.md

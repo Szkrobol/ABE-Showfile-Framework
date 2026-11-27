@@ -6,6 +6,15 @@ import { ABEUIObject } from "../Core/UI/Types";
 import { Append } from "../Core/UI/Builder";
 import { DeleteObject } from "../Core/UI/Object";
 import { FindChildByName } from "../Core/PoolRead";
+import { ReadFamilyVar, WriteFamilyEnabled } from "../Core/FamilyState";
+import { ReadFadeVar, WriteColourFadeIgnored, WriteFadeDefault, WriteLayoutFade } from "../Core/FadeState";
+import {
+    FADE_LAYOUTS, FormatFadeSeconds, GetDefaultFade, GetLayoutFade, IsColourFadeIgnored, NextFadeStep, ParseFadeSeconds, SuggestWheelZones,
+} from "../Presets/FadeSettings";
+import { ABEZone } from "../Core/Zones";
+import { GetColorPickerZones } from "../Presets/ColorPicker";
+import { GetAllFixtures } from "../Sections/Checks";
+import { FAMILIES, ABEFamily, FamilyVarName, IsFamilyEnabled } from "../Presets/LayoutFamilies";
 import { FindSection, GetSections, PlanSection, RunAll, RunSection, VerifyAll, VerifySection } from "../Sections/Registry";
 import { GetParamValue, SetParamValue } from "../Sections/Params";
 import { ABEParamDef, ABESectionResult, ABESectionRunRecord } from "../Sections/Types";
@@ -266,7 +275,7 @@ function ShowMain(): void {
     if (built === null) return;
     const grid = built.grid;
     grid.Columns = 1;
-    grid.Rows = 8;
+    grid.Rows = 11;
 
     AddLabel(grid, 0, 0, "ABE SHOWFILE  -  " + String(GetSections().length) + " sections");
     shell.statusLabel = AddLabel(grid, 0, 1, shell.status);
@@ -296,7 +305,25 @@ function ShowMain(): void {
         paletteResetArmed = false;
         ShowPalette();
     });
-    AddButton(grid, 0, 7, "CLOSE", "ABE_UI_Close", () => { CloseShell(); });
+    AddButton(grid, 0, 7, "LAYOUT MATRIX >", "ABE_UI_Matrix", () => {
+        matrixDraft = null;
+        /* the patch is read before the page is cleared (the window does not repaint during a read), and outside any pcall */
+        if (!EnsurePatch()) return;
+        ShowMatrix();
+    });
+    AddButton(grid, 0, 8, "FADE >", "ABE_UI_Fade", () => {
+        if (!EnsurePatch()) return;
+        ShowFade();
+    });
+    AddButton(grid, 0, 9, "PRESELECT BUILD", "ABE_UI_Preselect", () => {
+        if (!EnsurePatch()) return;
+        SetStatus("PRESELECT building...");
+        const built = RunSection("preselect", CurrentDiscovery());
+        const verified = VerifySection("preselect", CurrentDiscovery());
+        lastResults["preselect"] = (verified.failed === 0 ? "PASS " : "FAIL ") + ResultText(verified);
+        SetStatus("PRESELECT run: " + ResultText(built) + " | verify: " + (verified.failed === 0 ? "PASS " : "FAIL ") + ResultText(verified));
+    });
+    AddButton(grid, 0, 10, "CLOSE", "ABE_UI_Close", () => { CloseShell(); });
 
     shell.page = built.frame;
 }
@@ -358,28 +385,22 @@ function SavePalette(): boolean {
 }
 
 /*
- * Builds the palette's sections. When the palette SIZE changed the colour layout (10) is rebuilt too: shrinking the palette
- * deletes the macros/sequences of the dropped colours and MA3 removes their layout buttons, and growing adds colours the layout
- * never had. (A rebuild replaces manual changes of layout 10, so it happens only when the size changed.)
+ * Builds the palette's sections. The colour layout (10) is synchronised with the palette (T20): buttons of dropped colours vanish
+ * with their macros/sequences, new colours get their columns; manual arrangements of the layout stay.
  */
-function BuildPaletteSections(rebuildLayout: boolean): void {
+function BuildPaletteSections(): void {
     if (!EnsurePatch()) return;
     SetStatus("budowanie palety...");
     const ids = ["color", "color_appearance", "color_picker", "color_layout"];
     let executed = 0;
     let failed = 0;
     for (let i = 0; i < ids.length; i++) {
-        const isLayout = ids[i] === "color_layout";
-        if (isLayout && !rebuildLayout) continue;
-        if (isLayout) SetParamValue("color_layout", "rebuild", "1");
         const result = RunSection(ids[i], CurrentDiscovery());
-        if (isLayout) SetParamValue("color_layout", "rebuild", "0");
         lastResults[ids[i]] = "RUN " + ResultText(result);
         executed += result.executed;
         failed += result.failed;
     }
-    SetStatus("paleta zbudowana (" + String(paletteStoredCount) + " kolorow): executed=" + String(executed) + " failed=" + String(failed) +
-        (rebuildLayout ? ", layout 10 przebudowany" : ""));
+    SetStatus("paleta zbudowana (" + String(paletteStoredCount) + " kolorow): executed=" + String(executed) + " failed=" + String(failed));
 }
 
 function ShowPalette(): void {
@@ -456,9 +477,8 @@ function ShowPalette(): void {
     });
     AddButton(grid, 1, row, "SAVE & BUILD", "ABE_UI_PaletteBuild", () => {
         paletteResetArmed = false;
-        const before = paletteStoredCount;
         if (!SavePalette()) return;
-        BuildPaletteSections(before !== paletteStoredCount);
+        BuildPaletteSections();
     });
     AddButton(grid, 2, row, paletteResetArmed ? "CONFIRM RESET" : "RESET DEFAULT", "ABE_UI_PaletteReset", () => {
         if (!paletteResetArmed) {
@@ -468,12 +488,11 @@ function ShowPalette(): void {
             return;
         }
         paletteResetArmed = false;
-        const before = paletteStoredCount;
         const commands = BuildPaletteResetCommands();
         for (let i = 0; i < commands.length; i++) Cmd(commands[i]);
         paletteDraft = null;
         paletteStoredCount = GetActivePalette().length;
-        BuildPaletteSections(before !== paletteStoredCount);
+        BuildPaletteSections();
         ShowPalette();
     });
     row++;
@@ -483,6 +502,185 @@ function ShowPalette(): void {
         paletteDraft = null;
         ShowMain();
     });
+
+    shell.page = built.frame;
+}
+
+/* ------------------------------------------------------------ zone x layout matrix (T21) */
+
+let matrixDraft: { [varName: string]: boolean } | null = null;
+
+function MatrixEnabled(zoneId: number, family: ABEFamily): boolean {
+    const name = FamilyVarName(zoneId, family);
+    if (matrixDraft !== null && matrixDraft[name] !== undefined) return matrixDraft[name];
+    return IsFamilyEnabled(zoneId, family, ReadFamilyVar);
+}
+
+/* Writes the draft to the global vars and brings the colour layout (10) in line with it (rows close up, tiles of switched-off zones go). */
+function ApplyMatrix(zones: ABEZone[]): void {
+    if (matrixDraft === null) return;
+    for (let z = 0; z < zones.length; z++) {
+        for (let f = 0; f < FAMILIES.length; f++) {
+            WriteFamilyEnabled(zones[z].id, FAMILIES[f].code, MatrixEnabled(zones[z].id, FAMILIES[f].code));
+        }
+    }
+    if (!EnsurePatch()) return;
+    SetStatus("matryza: synchronizacja layoutu...");
+    const result = RunSection("color_layout", CurrentDiscovery());
+    lastResults["color_layout"] = "RUN " + ResultText(result);
+    SetStatus("matryca zapisana; layout COLOR: executed=" + String(result.executed) + " failed=" + String(result.failed));
+}
+
+function ShowMatrix(): void {
+    if (shell === null) return;
+    ClearPage();
+    shell.currentSection = null;
+    if (matrixDraft === null) matrixDraft = {};
+
+    Echo("[ABE] UI matrix: start");
+    const zones = GetColorPickerZones(GetAllFixtures(CurrentDiscovery()));
+    Echo("[ABE] UI matrix: " + String(zones.length) + " stref");
+    const built = BuildFrame();
+    if (built === null) return;
+    const grid = built.grid;
+    grid.Columns = 1 + FAMILIES.length;
+    grid.Rows = zones.length + 8;
+
+    AddSpanLabel(grid, 0, FAMILIES.length, 0, "LAYOUT MATRIX   -   strefa x layout   ([X] = strefa w layoucie)");
+    shell.statusLabel = AddSpanLabel(grid, 0, FAMILIES.length, 1, shell.status);
+    AddLabel(grid, 0, 3, "STREFA");
+    for (let f = 0; f < FAMILIES.length; f++) AddLabel(grid, f + 1, 3, FAMILIES[f].label + (FAMILIES[f].implemented ? "" : " *"));
+
+    for (let z = 0; z < zones.length; z++) {
+        const zone = zones[z];
+        AddLabel(grid, 0, z + 4, zone.name);
+        for (let f = 0; f < FAMILIES.length; f++) {
+            const family = FAMILIES[f].code;
+            AddButton(grid, f + 1, z + 4, MatrixEnabled(zone.id, family) ? "[X]" : "[ ]", "ABE_UI_Mx_" + String(zone.id) + "_" + family, () => {
+                if (matrixDraft !== null) matrixDraft[FamilyVarName(zone.id, family)] = !MatrixEnabled(zone.id, family);
+                SetStatus("zmieniono (jeszcze nie zastosowano): APPLY");
+                ShowMatrix();
+            });
+        }
+    }
+
+    const row = zones.length + 5;
+    AddSpanLabel(grid, 0, FAMILIES.length, row, "* layout tej rodziny jeszcze nie jest generowany: ustawienie jest tylko zapisywane");
+    AddButton(grid, 0, row + 1, "APPLY", "ABE_UI_MxApply", () => {
+        ApplyMatrix(zones);
+        matrixDraft = null;
+        ShowMatrix();
+    });
+    AddButton(grid, 1, row + 1, "ALL ON", "ABE_UI_MxAllOn", () => {
+        matrixDraft = {};
+        for (let z = 0; z < zones.length; z++) {
+            for (let f = 0; f < FAMILIES.length; f++) matrixDraft[FamilyVarName(zones[z].id, FAMILIES[f].code)] = true;
+        }
+        SetStatus("wszystko wlaczone (jeszcze nie zastosowano): APPLY");
+        ShowMatrix();
+    });
+    AddButton(grid, 2, row + 1, "< BACK", "ABE_UI_MxBack", () => {
+        matrixDraft = null;
+        ShowMain();
+    });
+
+    shell.page = built.frame;
+    Echo("[ABE] UI matrix: strona zbudowana");
+}
+
+/* ------------------------------------------------------------ fade per layout + colour-wheel exception (T26) */
+
+/* typed seconds ("1,5" ok) or null when it is not a non-negative number */
+function ParseTypedFade(text: string): number | null {
+    const value = Number(text.replace(",", "."));
+    if (text === "" || value !== value || value < 0) return null;
+    return ParseFadeSeconds(text);
+}
+
+let fadeInputs: { [layout: number]: ABEUIObject } = {};
+
+/* Applies at the next build of the layout's sequences (RUN of the section); 0 = fade untouched. */
+function ShowFade(): void {
+    if (shell === null) return;
+    ClearPage();
+    shell.currentSection = null;
+
+    const fixtures = GetAllFixtures(CurrentDiscovery());
+    const zones = GetColorPickerZones(fixtures);
+    const rows: { zoneId: number; attributeNames: string[] }[] = [];
+    for (let i = 0; i < fixtures.length; i++) {
+        const names: string[] = [];
+        for (let a = 0; a < fixtures[i].attributes.length; a++) names.push(fixtures[i].attributes[a].name);
+        rows.push({ zoneId: fixtures[i].zone.id, attributeNames: names });
+    }
+    const suggested = SuggestWheelZones(rows);
+
+    const built = BuildFrame();
+    if (built === null) return;
+    const grid = built.grid;
+    grid.Columns = 4;
+    grid.Rows = FADE_LAYOUTS.length + zones.length + 8;
+    fadeInputs = {};
+
+    AddSpanLabel(grid, 0, 3, 0, "FADE   -   czas fade (s) sekwencji; przycisk = 0/0.5/1/2, pole = wlasna wartosc + SET; dziala po ponownym RUN sekcji");
+    shell.statusLabel = AddSpanLabel(grid, 0, 3, 1, shell.status);
+
+    /* row 2 = file-wide default (layouts without their own value follow it), ALL = copy it into every layout */
+    AddLabel(grid, 0, 2, "DOMYSLNY (caly plik)");
+    AddButton(grid, 1, 2, FormatFadeSeconds(GetDefaultFade(ReadFadeVar)) + " s", "ABE_UI_FdDef", () => {
+        WriteFadeDefault(NextFadeStep(GetDefaultFade(ReadFadeVar)));
+        ShowFade();
+    });
+    const defInput = Append(grid, "LineEdit");
+    defInput.Anchors = "2,2";
+    defInput.Content = FormatFadeSeconds(GetDefaultFade(ReadFadeVar));
+    fadeInputs[0] = defInput;
+    AddButton(grid, 3, 2, "SET", "ABE_UI_FdDefSet", () => {
+        const typed = ParseTypedFade(ReadInput(defInput));
+        if (typed === null) { SetStatus("fade: podaj liczbe >= 0"); return; }
+        WriteFadeDefault(typed);
+        ShowFade();
+    });
+    AddButton(grid, 0, 3, "USTAW WSZYSTKIE = DOMYSLNY", "ABE_UI_FdAll", () => {
+        const value = GetDefaultFade(ReadFadeVar);
+        for (let i = 0; i < FADE_LAYOUTS.length; i++) WriteLayoutFade(FADE_LAYOUTS[i].layout, value);
+        SetStatus("wszystkie layouty = " + FormatFadeSeconds(value) + " s");
+        ShowFade();
+    });
+    for (let l = 0; l < FADE_LAYOUTS.length; l++) {
+        const info = FADE_LAYOUTS[l];
+        const row = l + 4;
+        AddLabel(grid, 0, row, String(info.layout) + "  " + info.label);
+        AddButton(grid, 1, row, FormatFadeSeconds(GetLayoutFade(info.layout, ReadFadeVar)) + " s", "ABE_UI_Fd_" + String(info.layout), () => {
+            WriteLayoutFade(info.layout, NextFadeStep(GetLayoutFade(info.layout, ReadFadeVar)));
+            ShowFade();
+        });
+        const input = Append(grid, "LineEdit");
+        input.Anchors = "2," + String(row);
+        input.Content = FormatFadeSeconds(GetLayoutFade(info.layout, ReadFadeVar));
+        fadeInputs[info.layout] = input;
+        AddButton(grid, 3, row, "SET", "ABE_UI_FdSet_" + String(info.layout), () => {
+            const typed = ParseTypedFade(ReadInput(input));
+            if (typed === null) { SetStatus("fade: podaj liczbe >= 0"); return; }
+            WriteLayoutFade(info.layout, typed);
+            ShowFade();
+        });
+    }
+
+    const zoneRow = FADE_LAYOUTS.length + 5;
+    AddSpanLabel(grid, 0, 2, zoneRow, "KOLO BARW: [X] = strefa bez fade przy kolorze (10, 12); decyduje reczna lista, (?) = podpowiedz");
+    for (let z = 0; z < zones.length; z++) {
+        const zone = zones[z];
+        const hint = suggested.indexOf(zone.id) >= 0 ? "  (?) wyglada na kolo barw" : "";
+        AddLabel(grid, 0, zoneRow + 1 + z, zone.name + hint);
+        AddButton(grid, 1, zoneRow + 1 + z, IsColourFadeIgnored(zone.id, ReadFadeVar) ? "[X]" : "[ ]", "ABE_UI_FdZ_" + String(zone.id), () => {
+            WriteColourFadeIgnored(zone.id, !IsColourFadeIgnored(zone.id, ReadFadeVar));
+            ShowFade();
+        });
+    }
+    const last = zoneRow + zones.length + 2;
+    AddSpanLabel(grid, 0, 2, last, "Layout bez wlasnej wartosci idzie za DOMYSLNYM; 10 bez ustawien = 1 s (jak dotad)");
+    AddButton(grid, 0, last + 1, "< BACK", "ABE_UI_FdBack", () => { ShowMain(); });
 
     shell.page = built.frame;
 }

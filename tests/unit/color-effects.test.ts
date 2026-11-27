@@ -34,23 +34,23 @@ test("the LINEAR counterparts keep the order of the GRID groups (zone start + 2;
     assert.deepEqual(linear, grid.map((n) => n + 1));
 });
 
-test("colour effects: steps are the zone's selected and FX colour presets, shapes as in the Dimmer family", () => {
+test("colour effects: steps are the zone's selected and FX colour presets, 7 effects", () => {
     const shapes = GetColorEffectShapes(3);
-    assert.ok(shapes.length > 0);
+    assert.equal(shapes.length, 7);
     for (const shape of shapes) {
         assert.deepEqual(shape.steps, [{ pool: 4, number: 301 }, { pool: 4, number: 302 }], shape.name);
     }
 });
 
-test("effect sequence numbers: zone start + 300 + Shapes-pool number, clear of the Dimmer 2xx", () => {
+test("effect sequence numbers: zone start + 300 + slot, clear of the Dimmer 2xx", () => {
     assert.equal(GetColorEffectSequenceNumber(1000, 1), 1301);
-    assert.equal(GetColorEffectSequenceNumber(6000, 8), 6308);
+    assert.equal(GetColorEffectSequenceNumber(6000, 7), 6307);
     const dimmerRange = (n: number) => n >= 1201 && n <= 1299;
-    for (const shape of GetColorEffectShapes(1)) assert.equal(dimmerRange(GetColorEffectSequenceNumber(1000, shape.shape)), false);
+    for (const shape of GetColorEffectShapes(1)) assert.equal(dimmerRange(GetColorEffectSequenceNumber(1000, shape.slot)), false);
 });
 
 test("an effect with two groups builds two recipe lines of one sequence; one group keeps the verified single-line list", () => {
-    const shape = { shape: 1, key: "SINE", name: "Sine", steps: [{ pool: 4, number: 601 }, { pool: 4, number: 602 }] };
+    const shape = { shape: 1, slot: 1, key: "SINE", name: "Sine", steps: [{ pool: 4, number: 601 }, { pool: 4, number: 602 }] };
     const base = { sequence: 6301, name: "FX Z06 Color Sine", group: 6011, zoneKey: "Z06", shape, phaseFrom: 0, phaseTo: -360, speed: 60 };
 
     const single = BuildEffectRecipeCommands(base);
