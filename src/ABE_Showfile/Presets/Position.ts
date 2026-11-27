@@ -4,6 +4,7 @@ import { GROUP_ROLE_MASTER, GetZoneGroupNumber } from "../Groups/Numbers";
 import { ABEPresetDefinition, ABEFixtureValueCommand, ABEPresetCaptureStep } from "./Types";
 import { ABECalibratedPosition, ABEPositionCalibration, ResolveCalibratedPosition } from "./PositionCalibration";
 import { ABEResolvedPosition } from "./PositionResolver";
+import { ABEPanReference, PanFanInCommand, PanFanOutCommand } from "./PanFan";
 import {
     PRESET_POSITION_STRAIGHT_LOW,
     PRESET_POSITION_STRAIGHT_MID,
@@ -103,6 +104,7 @@ export function BuildReferencePositionCaptureStep(
     definition: ABEPresetDefinition,
     presetNumber: number,
     targets?: ABEResolvedPosition[],
+    pan: ABEPanReference | null = null,
 ): ABEPositionCaptureStep {
     void targets;
     if (fixtures.length === 0) return { key: definition.key, name: definition.name, selectionCommand: "ClearAll", valueCommand: "", storeCommand: "", clearCommand: "ClearAll" };
@@ -121,16 +123,16 @@ export function BuildReferencePositionCaptureStep(
         valueCommand = "At Preset 2." + String(straightPreset) + "; Attribute \"Pan\" At Preset 2." + String(PRESET_POSITION_CENTER_MID) + "; Attribute \"Tilt\" At Preset 2." + String(straightPreset);
     }
     else if (definition.key.indexOf("X_") === 0) {
-        valueCommand = "At Preset 2." + String(straightPreset) + "; Attribute \"Pan\" At Absolute Physical (Max Pan) Thru (Min Pan)";
+        valueCommand = "At Preset 2." + String(straightPreset) + "; " + PanFanInCommand(pan);
     }
     else if (definition.key.indexOf("FAN_OUT_") === 0) {
-        valueCommand = "At Preset 2." + String(straightPreset) + "; Attribute \"Pan\" At Absolute Physical (Min Pan) Thru (Max Pan)";
+        valueCommand = "At Preset 2." + String(straightPreset) + "; " + PanFanOutCommand(pan);
     }
     else if (definition.key.indexOf("FAN_IN_") === 0) {
-        valueCommand = "At Preset 2." + String(straightPreset) + "; Attribute \"Pan\" At Absolute Physical (Max Pan) Thru (Min Pan)";
+        valueCommand = "At Preset 2." + String(straightPreset) + "; " + PanFanInCommand(pan);
     }
     else if (definition.key.indexOf("FAN_3_") === 0) {
-        valueCommand = "At Preset 2." + String(straightPreset) + "; Set Selection MAtricks \"XWings\" 3; Attribute \"Pan\" At Absolute Physical (Max Pan) Thru (Min Pan); Reset Selection MAtricks; Attribute \"Tilt\" At Preset 2." + String(straightPreset);
+        valueCommand = "At Preset 2." + String(straightPreset) + "; Set Selection MAtricks \"XWings\" 3; " + PanFanInCommand(pan) + "; Reset Selection MAtricks; Attribute \"Tilt\" At Preset 2." + String(straightPreset);
     }
 
     return {

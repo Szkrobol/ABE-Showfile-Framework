@@ -14,16 +14,6 @@ import {
 } from "../Fixtures/Patch";
 
 import {
-    DiscoverPatch,
-} from "../Fixtures/Discovery";
-
-import {
-    ABEColorAppearanceReference,
-    GetStoredColorAppearanceReference,
-    SetColorAppearanceReference,
-} from "../Presets/Color";
-
-import {
     ABEUIObject,
 } from "./UI/Types";
 
@@ -42,10 +32,6 @@ interface ABEConfigContext {
     window: ABEUIObject;
     inputs: ABEUIObject[];
     zones: ABEZone[];
-    colorReference: ABEColorAppearanceReference;
-    colorReferenceFixtures: number[];
-    colorModeButton: ABEUIObject;
-    colorFixtureButton: ABEUIObject;
 }
 
 
@@ -61,7 +47,6 @@ const CONFIG_WIDTH = 700;
 const CONFIG_TITLE_HEIGHT = 60;
 const CONFIG_ZONE_ROW_HEIGHT = 45;
 const CONFIG_BUTTON_ROW_HEIGHT = 50;
-const CONFIG_COLOR_ROW_HEIGHT = 45;
 
 
 function GetConfigHeight(
@@ -74,7 +59,6 @@ function GetConfigHeight(
             zoneCount *
             CONFIG_ZONE_ROW_HEIGHT
         ) +
-        CONFIG_COLOR_ROW_HEIGHT * 2 +
         CONFIG_BUTTON_ROW_HEIGHT +
         CONFIG_BUTTON_ROW_HEIGHT
     );
@@ -174,31 +158,6 @@ function ResetZoneUI(
     const zones =
         LoadZones();
 
-    const colorReference =
-        GetStoredColorAppearanceReference();
-
-    const colorReferenceFixtures =
-        GetColorReferenceFixtures();
-
-    if (
-        colorReference.mode === "FIXTURE" &&
-        colorReference.fixtureNo !== null
-    ) {
-        let exists = false;
-        for (let i = 0; i < colorReferenceFixtures.length; i++) {
-            if (colorReferenceFixtures[i] === colorReference.fixtureNo) {
-                exists = true;
-                break;
-            }
-        }
-        if (!exists) {
-            colorReference.fixtureNo =
-                colorReferenceFixtures.length > 0
-                    ? colorReferenceFixtures[0]
-                    : null;
-        }
-    }
-
 
     for (
         let i = 0;
@@ -256,99 +215,8 @@ export function SetupConfigCallbacks(
     signalTable.RemoveZone = () => {
         RemoveZoneUI();
     };
-
-    signalTable.ShowConfigUI = () => {
-        ShowConfigUI();
-    };
-
-    signalTable.ColorAppearanceMode = () => {
-        CycleColorAppearanceMode();
-    };
-
-    signalTable.ColorAppearanceFixture = () => {
-        CycleColorAppearanceFixture();
-    };
 }
 
-
-function GetColorReferenceFixtures(): number[] {
-    const result: number[] = [];
-    const discovery = DiscoverPatch();
-
-    if (discovery === null) {
-        return result;
-    }
-
-    for (let z = 0; z < discovery.zones.length; z++) {
-        const fixtures = discovery.zones[z].fixtures;
-        for (let f = 0; f < fixtures.length; f++) {
-            if (!fixtures[f].capabilities.color) continue;
-            result.push(fixtures[f].number);
-        }
-    }
-
-    return result;
-}
-
-function ColorReferenceLabel(reference: ABEColorAppearanceReference): string {
-    if (reference.mode === "AUTO") return "AUTO";
-    if (reference.mode === "MANUAL") return "MANUAL";
-    if (reference.fixtureNo !== null) return "FIXTURE " + String(reference.fixtureNo);
-    return "FIXTURE ?";
-}
-
-function UpdateColorReferenceButtons(): void {
-    if (configContext === null) return;
-
-    configContext.colorModeButton.Text =
-        "MODE: " + configContext.colorReference.mode;
-
-    configContext.colorFixtureButton.Text =
-        ColorReferenceLabel(configContext.colorReference);
-}
-
-function CycleColorAppearanceMode(): void {
-    if (configContext === null) return;
-
-    const reference = configContext.colorReference;
-
-    if (reference.mode === "AUTO") {
-        reference.mode = "FIXTURE";
-        if (reference.fixtureNo === null && configContext.colorReferenceFixtures.length > 0) {
-            reference.fixtureNo = configContext.colorReferenceFixtures[0];
-        }
-    } else if (reference.mode === "FIXTURE") {
-        reference.mode = "MANUAL";
-    } else {
-        reference.mode = "AUTO";
-        reference.fixtureNo = null;
-    }
-
-    UpdateColorReferenceButtons();
-}
-
-function CycleColorAppearanceFixture(): void {
-    if (configContext === null) return;
-    if (configContext.colorReference.mode !== "FIXTURE") return;
-
-    const fixtures = configContext.colorReferenceFixtures;
-    if (fixtures.length === 0) return;
-
-    let currentIndex = -1;
-    for (let i = 0; i < fixtures.length; i++) {
-        if (fixtures[i] === configContext.colorReference.fixtureNo) {
-            currentIndex = i;
-            break;
-        }
-    }
-
-    const nextIndex = currentIndex < 0
-        ? 0
-        : (currentIndex + 1) % fixtures.length;
-
-    configContext.colorReference.fixtureNo = fixtures[nextIndex];
-    UpdateColorReferenceButtons();
-}
 
 function CreateConfigWindow():
     ABEConfigContext {
@@ -363,31 +231,6 @@ function CreateConfigWindow():
 
     const zones =
         LoadZones();
-
-    const colorReference =
-        GetStoredColorAppearanceReference();
-
-    const colorReferenceFixtures =
-        GetColorReferenceFixtures();
-
-    if (
-        colorReference.mode === "FIXTURE" &&
-        colorReference.fixtureNo !== null
-    ) {
-        let exists = false;
-        for (let i = 0; i < colorReferenceFixtures.length; i++) {
-            if (colorReferenceFixtures[i] === colorReference.fixtureNo) {
-                exists = true;
-                break;
-            }
-        }
-        if (!exists) {
-            colorReference.fixtureNo =
-                colorReferenceFixtures.length > 0
-                    ? colorReferenceFixtures[0]
-                    : null;
-        }
-    }
 
 
     const baseInput =
@@ -528,7 +371,7 @@ function CreateConfigWindow():
 
 
     grid.Rows =
-        zones.length + 4;
+        zones.length + 2;
 
 
     grid.Anchors = {
@@ -646,36 +489,8 @@ function CreateConfigWindow():
     }
 
 
-    const colorHeaderRow = zones.length;
-    const colorHeader = Append(grid, "UIObject");
-    colorHeader.Anchors = "0," + colorHeaderRow;
-    colorHeader.Text = "COLOR APPEARANCE";
-
-    const colorModeButton = Append(grid, "Button");
-    colorModeButton.Anchors = "1," + colorHeaderRow;
-    colorModeButton.PluginComponent = pluginComponent;
-    colorModeButton.Clicked = "ColorAppearanceMode";
-
-    const colorFixtureButton = Append(grid, "Button");
-    colorFixtureButton.Anchors = "2," + colorHeaderRow;
-    colorFixtureButton.PluginComponent = pluginComponent;
-    colorFixtureButton.Clicked = "ColorAppearanceFixture";
-
-    const colorReferenceRow = zones.length + 1;
-    const colorReferenceLabel = Append(grid, "UIObject");
-    colorReferenceLabel.Anchors = "0," + colorReferenceRow;
-    colorReferenceLabel.Text = "REFERENCE";
-    colorReferenceLabel.TextAlignmentH = "Left";
-    colorReferenceLabel.TextAlignmentV = "Centre";
-
-    const colorReferenceInfo = Append(grid, "UIObject");
-    colorReferenceInfo.Anchors = "1," + colorReferenceRow;
-    colorReferenceInfo.Text = "Appearance metadata only";
-    colorReferenceInfo.TextAlignmentH = "Left";
-    colorReferenceInfo.TextAlignmentV = "Centre";
-
     const addButtonRow =
-        zones.length + 2;
+        zones.length;
 
 
     const addButton =
@@ -727,7 +542,7 @@ function CreateConfigWindow():
 
 
     const saveButtonRow =
-        zones.length + 3;
+        zones.length + 1;
 
 
     const saveButton =
@@ -792,20 +607,11 @@ function CreateConfigWindow():
         inputs,
 
         zones,
-
-        colorReference,
-
-        colorReferenceFixtures,
-
-        colorModeButton,
-
-        colorFixtureButton,
     };
+
 
     configContext =
         context;
-
-    UpdateColorReferenceButtons();
 
 
     return context;
@@ -835,10 +641,6 @@ export function SaveConfigUI(): void {
         return;
     }
 
-
-    SetColorAppearanceReference(
-        configContext.colorReference,
-    );
 
     for (
         let i = 0;

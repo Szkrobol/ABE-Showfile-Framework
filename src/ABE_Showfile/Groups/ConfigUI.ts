@@ -21,6 +21,10 @@ import {
     SetGroupBuildConfig,
 } from "./Config";
 
+import {
+    ReadWindowSize,
+} from "../UI/WindowSize";
+
 
 interface GroupConfigContext {
     parent: ABEUIObject;
@@ -45,8 +49,6 @@ let signalTable: any = null;
 let pluginComponent: any = null;
 
 
-const WIDTH = 1200;
-const HEIGHT = 900;
 const TITLE_HEIGHT = 70;
 
 
@@ -403,8 +405,9 @@ export function ShowGroupConfigUI(
 
     const base = Append(screenOverlay, "BaseInput");
     base.Name = "ABE_GROUP_CONFIG";
-    base.W = WIDTH;
-    base.H = HEIGHT;
+    const size = ReadWindowSize();
+    base.W = size.w;
+    base.H = size.h;
     base.Columns = 1;
     base.Rows = 2;
     base[1][1].SizePolicy = "Fixed";

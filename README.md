@@ -1,39 +1,59 @@
 # ABE (Adaptive Busking Engine)
 
-ABE is a grandMA3 plugin that automatically generates a consistent, busking-oriented showfile structure from an existing, manually prepared patch. 
+ABE is a grandMA3 plugin that generates and maintains the structure of a showfile for an existing, manually patched lighting rig: groups, presets (dimmer, colour, position, gobo, beam, focus/zoom), position macros and an object registry. Every generation is idempotent and can be verified from the console.
 
-In live concert and event lighting, stage rigs vary from venue to venue. Instead of rebuilding groups, presets, and color/beam layouts from scratch for every show, ABE inspects the patched fixtures and builds a ready-to-use control structure around them. Fixture patching is intentionally out of scope—the console's patch remains the single source of truth.
+The plugin is written in **TypeScript** and compiled to Lua with [TypeScriptToLua](https://typescripttolua.github.io/). It runs inside grandMA3 (onPC or console).
 
-## Data Flow & Core Model
+## Design principles
 
-`grandMA3 Patch → Discovery → Validation → ABE Internal Model → Generated Groups, Presets & Show Objects → Busking`
+- **The patch is the source of truth.** ABE never creates or replaces the fixture patch. It discovers the patch made by the operator, validates it and builds objects on top of it.
+- **Capability-driven.** Fixture attributes, channel sets and hierarchy are read from grandMA3 objects instead of being assumed from a fixture's category.
+- **Plan, then execute.** Presets are described as explicit capture plans (selection → value → store → clear) and run through one shared builder, which makes the generated commands easy to inspect and test.
+- **Idempotent and verifiable.** A second run produces an empty diff; a *Verify All* mode checks the generated objects against the object registry.
 
-The architecture is **capability-driven**: ABE dynamically discovers what attributes and capabilities each patched fixture actually exposes (e.g., color mixing type, zoom, gobo wheels, strobe channels) rather than assuming all fixtures of a nominal category behave identically.
+## Pipeline
 
-## Current State
+```
+grandMA3 patch → discovery → validation → sections (plan / run / verify) → presets & groups → object registry
+```
 
-- **Implemented:** TypeScript → TypeScriptToLua → Lua build pipeline, patch discovery and validation engine, configurable fixture zones, group-building logic, preset modules (dimmer, position, beam, focus, gobo, strobe, color), and setup UI (zone naming and color-appearance references).
-- **Status:** Under active development. Implementation observations reflect codebase state; check [`docs/STATUS.md`](docs/STATUS.md) before assuming a specific module is verified on physical grandMA3 hardware.
+Source layout (`src/ABE_Showfile/`): `Core/` (zones, registry, numbering), `Fixtures/` (discovery, capability model, validation), `Groups/`, `Presets/`, `Sections/`, `UI/`, `Debug/`. The entry point is `plugin.ts`.
 
-## Verification & Testing
+## Status
 
-Because live console environments are stateful and hard to mock completely, ABE relies on automated offline verification alongside unit tests:
-- **59 unit tests** covering core logic, data transformations, and zone/preset generation.
-- **1,883 automated verification checks** validating generated show structures, edge-case fixture profiles, and internal model invariants.
+Work in progress (version `0.1.0`). The project was developed against grandMA3 2.4.2.2 and is being migrated to 2.5; see [`docs/CURRENT_STATUS.md`](docs/CURRENT_STATUS.md) for what is verified on a real grandMA3 and what is still open. Statements in the docs are tagged `[FAKT]` (confirmed), `[HIPOTEZA]` (unverified) or `[TEST]` (needs a check on the console).
 
-## Documentation
+## Tests
 
-- [`Architecture`](docs/ARCHITECTURE.md) — code structure, module boundaries, and data flow
-- [`Decisions`](docs/DECISIONS.md) — architectural design rules and domain rationale
-- [`Status`](docs/STATUS.md) — observed implementation vs. planned/unverified hardware work
-- [`Development`](docs/DEVELOPMENT.md) — toolchain, build, packaging, installation, and test workflow
-- [`AI Context`](docs/AI_CONTEXT.md) — compact hand-off notes, invariants, and guardrails for AI coding agents
+```powershell
+npm.cmd run typecheck   # tsc --noEmit
+npm.cmd run test        # unit tests of the pure logic (node:test)
+```
 
-## Build & Packaging
+At the time of writing, `npm run test` reports **65 passing tests, 0 failures**. Checks that need a running grandMA3 (Build All / Verify All) are described in [`docs/BUILD_AND_TEST.md`](docs/BUILD_AND_TEST.md); they cannot be run without the console.
 
-Install dependencies, then run the build and packaging scripts in Windows PowerShell:
+## Build and packaging
 
 ```powershell
 npm.cmd install
-npm.cmd run build
-npm.cmd run package
+npm.cmd run build      # TypeScript -> Lua (dist/)
+npm.cmd run package    # rebuilds and recreates plugins/ABE_Showfile
+```
+
+`npm run package` deletes and recreates `plugins/ABE_Showfile/`. The generated Lua is output, not source: fix behaviour in the TypeScript. Details, including the plugin entry-point contract (`export = [Main]` plus the wrapper in `scripts/package.mjs`), are in [`docs/BUILD_AND_TEST.md`](docs/BUILD_AND_TEST.md) and [`docs/DECISIONS.md`](docs/DECISIONS.md).
+
+## Documentation
+
+Most of the project documentation is written in Polish.
+
+| File | Content |
+|---|---|
+| [`docs/PROJECT_OVERVIEW.md`](docs/PROJECT_OVERVIEW.md) | goal, architecture, numbering of zones, groups and presets |
+| [`docs/CURRENT_STATUS.md`](docs/CURRENT_STATUS.md) | what works, what is unfinished, known problems |
+| [`docs/DECISIONS.md`](docs/DECISIONS.md) | confirmed design decisions (see also [`docs/DECISIONS_ARCHITECTURE.md`](docs/DECISIONS_ARCHITECTURE.md)) |
+| [`docs/BUILD_AND_TEST.md`](docs/BUILD_AND_TEST.md) | build, packaging, debug modes |
+| [`docs/GRANDMA3_REFERENCE.md`](docs/GRANDMA3_REFERENCE.md) | verified grandMA3 API behaviour and Lua/TSTL pitfalls |
+| [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md), [`docs/TASKS.md`](docs/TASKS.md) | requirements and task queue |
+| [`docs/EFFECTS_DESIGN.md`](docs/EFFECTS_DESIGN.md) | design of colour and movement effects |
+
+`tools/ma3-bridge/` contains a small development bridge (MCP server plus Lua handler) used to deploy the plugin to a running grandMA3 and read its state.

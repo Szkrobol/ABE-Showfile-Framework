@@ -12,7 +12,11 @@ import {
     ABEFixturePosition,
 } from "./Types";
 
-import { DetectCapabilities } from "./Capabilities";
+import {
+    DetectCapabilities,
+    GetSemanticAttributesByRole,
+    ResolveSemanticCapabilityModel,
+} from "./Capabilities";
 import { GetGroupingFixtureNumber } from "./Numbers";
 import {
     GetPatchContext,
@@ -209,6 +213,20 @@ function DiscoverFixture(zone: ABEZone, fixtureHandle: any): ABEFixture | null {
 
     const subfixtures = BuildSubfixtures(fixtureHandle, number);
     const capability = DetectCapabilities(fixtureHandle);
+
+    /*
+     * Multi-instance fixtures (e.g. pixel fixtures) often carry colour only on their instances
+     * (ColorRGB_R/G/B on pixel groups), which the root-level detection above does not see.
+     * Walk the hierarchy only for those fixtures and only when colour was not found yet.
+     */
+    if (!capability.caps.color && subfixtures.length > 1) {
+        const model = ResolveSemanticCapabilityModel(fixtureHandle);
+        if (GetSemanticAttributesByRole(model, "COLOR_RGB").length > 0 ||
+            GetSemanticAttributesByRole(model, "COLOR").length > 0) {
+            capability.caps.color = true;
+        }
+    }
+
     const profile = BuildFixtureProfile(number, subfixtures);
     const position = BuildFixturePosition(fixtureHandle);
 

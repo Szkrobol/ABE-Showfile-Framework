@@ -6,6 +6,8 @@
   "license": "MIT",
   "gma_version": "2.4.2.2",
   "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsc -p tsconfig.test.json && node scripts/run-unit-tests.mjs",
     "build": "tstl",
     "dev": "tstl --watch",
     "package": "npm run build && node scripts/package.mjs"
@@ -20,7 +22,6 @@
     "typescript-to-lua": "^1.36.0"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.30.0",
-    "dotenv": "^17.4.2"
+    "@modelcontextprotocol/sdk": "^1.30.0"
   }
 }

@@ -10,10 +10,12 @@ import {
     PRESET_POSITION_CENTER_MID,
 } from "./Numbers";
 import { ABEPositionCaptureStep, BuildPositionCaptureStep, BuildReferencePositionCaptureStep } from "./Position";
-import { BuildDimmerCapturePlan } from "./Dimmer";
+import { BuildGlobalDimmerCapturePlan } from "./Dimmer";
 import { BuildBeamCapturePlan } from "./Beam";
 import { ABEPresetExecutionResult, ExecutePresetCapturePlan } from "./Builder";
 import { ResolvePositionPreset } from "./PositionResolver";
+import { PositionKeyNeedsPan } from "./PanFan";
+import { PAN_REFERENCE_MISSING_NOTE, ReadZonePanReference } from "./PanReference";
 
 function IsPositionCalibrationPreset(number: number): boolean {
     return number === PRESET_POSITION_STRAIGHT_LOW ||
@@ -66,6 +68,7 @@ export function BuildReferencePositionCapturePlan(fixtures: ABEFixture[]): ABEPo
     const steps: ABEPositionCaptureStep[] = [];
     if (fixtures.length === 0) return steps;
 
+    const pan = ReadZonePanReference(fixtures[0].zone);
     const definitions = GetPositionDefinitions(fixtures[0]);
     for (let d = 0; d < definitions.length; d++) {
         const definition = definitions[d];
@@ -73,6 +76,10 @@ export function BuildReferencePositionCapturePlan(fixtures: ABEFixture[]): ABEPo
 
         const presetNumber = GetGlobalPositionPresetNumber(definition.offset);
         if (IsPositionCalibrationPreset(presetNumber)) continue;
+        if (pan === null && PositionKeyNeedsPan(definition.key)) {
+            Echo("[ABE] SKIP " + definition.name + " -> " + PAN_REFERENCE_MISSING_NOTE + fixtures[0].zone.key);
+            continue;
+        }
 
         const targets = ResolvePositionPreset(fixtures, definition.key);
         steps.push(
@@ -81,6 +88,7 @@ export function BuildReferencePositionCapturePlan(fixtures: ABEFixture[]): ABEPo
                 definition,
                 presetNumber,
                 targets,
+                pan,
             ),
         );
     }
@@ -100,13 +108,14 @@ export function ExecutePositionPresetBuild(fixture: ABEFixture): ABEPresetExecut
     return ExecutePresetCapturePlan(steps);
 }
 
-export function BuildDimmerPresetPlan(fixture: ABEFixture): ABEDimmerCaptureStep[] {
-    return BuildDimmerCapturePlan(fixture);
+/* Global, universal Dimmer presets 1.1 (OFF) .. 1.11 (FULL), merged from every zone. */
+export function BuildGlobalDimmerPresetPlan(fixtures: ABEFixture[]): ABEDimmerCaptureStep[] {
+    return BuildGlobalDimmerCapturePlan(fixtures);
 }
 
-export function ExecuteDimmerPresetBuild(fixture: ABEFixture): ABEPresetExecutionResult {
-    const steps = BuildDimmerPresetPlan(fixture);
-    Echo("[ABE] EXECUTE DIMMER PRESETS -> " + fixture.name + " / " + String(steps.length) + " steps");
+export function ExecuteGlobalDimmerPresetBuild(fixtures: ABEFixture[]): ABEPresetExecutionResult {
+    const steps = BuildGlobalDimmerPresetPlan(fixtures);
+    Echo("[ABE] EXECUTE GLOBAL DIMMER PRESETS -> " + String(steps.length) + " steps");
     return ExecutePresetCapturePlan(steps);
 }
 

@@ -1,4 +1,8 @@
-export const ABE_REGISTRY_VERSION = "3";
+/*
+ * "4": the Beam entries of version 3 came from an older generator (Shutter1 inside Beam, other numbering)
+ * and no longer matched the pools. A version change makes EnsureRegistryVersion() reset the index.
+ */
+export const ABE_REGISTRY_VERSION = "4";
 export const ABE_REGISTRY_INDEX_VAR = "ABE_Registry_Index";
 export const ABE_REGISTRY_VERSION_VAR = "ABE_Registry_Version";
 export const ABE_REGISTRY_PREFIX = "ABE_Registry_";
@@ -152,6 +156,47 @@ export function RegisterObject(entry: ABERegistryEntry): void {
     WriteGlobalVar(ABE_REGISTRY_INDEX_VAR, ids.join(","));
 }
 
+/*
+ * Drops index entries whose object number starts with `prefix` (e.g. "21." after the pool was retired). The payload
+ * variables stay (a GlobalVar cannot be deleted from here) but nothing lists them any more. Returns the number removed.
+ */
+export function UnregisterObjectsByNumberPrefix(prefix: string): number {
+    const currentIndex = ReadGlobalVar(ABE_REGISTRY_INDEX_VAR);
+    if (currentIndex.length === 0) return 0;
+    const ids = currentIndex.split(",");
+    const kept: string[] = [];
+    let removed = 0;
+    for (let i = 0; i < ids.length; i++) {
+        const fields = ReadGlobalVar(ABE_REGISTRY_PREFIX + ids[i]).split("|");
+        if (fields.length >= 3 && fields[2].indexOf(prefix) === 0) removed++;
+        else kept.push(ids[i]);
+    }
+    if (removed > 0) WriteGlobalVar(ABE_REGISTRY_INDEX_VAR, kept.join(","));
+    return removed;
+}
+
+/* Drops index entries whose object number is exactly one of `numbers` (e.g. "4.19" after the palette shrank). Returns the number removed. */
+export function UnregisterObjectsByNumbers(numbers: string[]): number {
+    const currentIndex = ReadGlobalVar(ABE_REGISTRY_INDEX_VAR);
+    if (currentIndex.length === 0 || numbers.length === 0) return 0;
+    const ids = currentIndex.split(",");
+    const kept: string[] = [];
+    let removed = 0;
+    for (let i = 0; i < ids.length; i++) {
+        const fields = ReadGlobalVar(ABE_REGISTRY_PREFIX + ids[i]).split("|");
+        let stale = false;
+        if (fields.length >= 3) {
+            for (let k = 0; k < numbers.length; k++) {
+                if (fields[2] === numbers[k]) { stale = true; break; }
+            }
+        }
+        if (stale) removed++;
+        else kept.push(ids[i]);
+    }
+    if (removed > 0) WriteGlobalVar(ABE_REGISTRY_INDEX_VAR, kept.join(","));
+    return removed;
+}
+
 export function ResolveObjectNumber(id: string): string {
     const sanitized = SanitizeIdPart(id);
     const payload = ReadGlobalVar(ABE_REGISTRY_PREFIX + sanitized);
@@ -159,6 +204,11 @@ export function ResolveObjectNumber(id: string): string {
     const fields = payload.split("|");
     if (fields.length < 3) return "";
     return fields[2];
+}
+
+/** Raw registry payload "version|type|number|zone|fixtureType|group|attribute|logicalIndex|name" ("" if missing). */
+export function GetRegistryPayload(id: string): string {
+    return ReadGlobalVar(ABE_REGISTRY_PREFIX + id);
 }
 
 export function GetRegistryIds(): string[] {
