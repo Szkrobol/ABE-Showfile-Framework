@@ -18,3 +18,16 @@ wiedza referencyjna z programowania ma3/Stare pluginy/*_Resources.lua
 # OS
 .DS_Store
 Thumbs.db
+
+# Tylko lokalnie, nie publikować (cudze pluginy, stare show, materiały pomocnicze, grafiki, zrzuty)
+wiedza referencyjna z programowania ma3/
+reference/
+stare grafiki i appearances/
+assets/
+docs/screens/
+
+# Secrets / local Claude Code config
+.env
+.env.*
+.claude/settings.local.json
+CLAUDE.local.md
