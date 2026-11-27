@@ -31,3 +31,10 @@ CLAUDE.local.md
 # Local Claude Code runtime / bridge rollback copies
 .claude/scheduled_tasks.lock
 tools/ma3-bridge/server/*.pre-hotreload
+
+# Tylko lokalnie, nie publikować (cudze pluginy, stare show, materiały pomocnicze, grafiki, zrzuty)
+wiedza referencyjna z programowania ma3/
+reference/
+stare grafiki i appearances/
+assets/
+docs/screens/
