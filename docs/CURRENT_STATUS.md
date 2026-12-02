@@ -1,10 +1,46 @@
 # CURRENT_STATUS — stan prac ABE Showfile Framework
 
-> Aktualizacja 2026-10-13: patrz sekcja 0 poniżej (reszta dokumentu opisuje stan z 2026-10-10 i jest uzupełniana
-> punktowo). Branch roboczy: `review/opencode-full-state`; **większość prac z 2026-10-11..13 jest niezacommitowana**.
+> Aktualizacja 2026-12-02: aktualny stan opisuje sekcja „Stan na 2026-12-02”. Sekcje 0–5 to zapis historyczny
+> (2026-10-10 i 2026-10-13), uzupełniany punktowo; przy rozbieżności obowiązuje sekcja z 2026-12-02.
 > `[FAKT]` — potwierdzone w kodzie; `[HIPOTEZA]` — niezweryfikowane; `[TEST]` — wymaga sprawdzenia na konsoli MA3.
 
-## 0. Stan na koniec sesji 2026-10-13 (punkt wznowienia)
+## Stan na 2026-12-02 (przegląd kodu i dokumentacji, bez konsoli)
+
+**Repozytorium i kontrole**
+- Prace z gałęzi `review/opencode-full-state` są w `main` (merge `9b7e672`).
+- `npm run typecheck`, `npm run test` (148/148) i `npm run build` kończą się kodem 0. `npm run package`,
+  wdrożenie i testy na grandMA3 nie były uruchamiane.
+
+**Co jest w kodzie `[FAKT]`** (działanie na konsoli: statusy w `docs/TASKS.md`)
+- 23 sekcje: `groups`, `position_derived`, `position_macro`, `dimmer`, `color`, `color_appearance`, `gobo`,
+  `gobo_rotation`, `beam`, `zoom`, `focus_placeholders`, `color_picker`, `color_layout`, `fx_color`, `fx_dimmer`,
+  `fx_move`, `layout_pos`, `layout_dim_fx`, `layout_col_fx`, `layout_move_fx`, `layout_opt`, `preselect`,
+  `layout_rig_fx`.
+- Layouty: 10 COLOR PICKER, 11 DIM FX, 12 COL FX, 13 POS, 14 POS FX (MOVE FX), 15 BEAM OPT, 16 RIG FX;
+  PRESELECT: 110–115 (lustra 10–15) i 116 (sterowanie). MOVE FX = start strefy + 700, BEAM/OPT = + 600.
+- GUI (`UI/Shell.ts`): Build/Verify everything, Sections, Zones & groups, Colour palette, Layout matrix, Fade,
+  Preselect build. Edytor efektów: `UI/FxEditor.ts`.
+- `ABE_Debug`: wtyczka obsługuje 1–38 i 40–47 (44–47 to sondy; 46 tworzy i kasuje tymczasowe makro 9990), każda
+  inna wartość otwiera GUI. Most `tools/ma3-bridge` przyjmuje tylko 1–43.
+- Strobe nadal ma tylko plan (T03/T04).
+
+**Wersja grandMA3:** `package.json` i XML wtyczki deklarują `2.4.2.2`, a nowsze wpisy `[FAKT]` pochodzą z onPC
+`2.5.1.1`. Ujednolicenie nie jest zrobione.
+
+**Ostatnie znane wyniki z konsoli (nie powtórzone):** Verify All z 2026-11-06 00:30: `PASS 2489 / FAIL 21`
+(12 błędów nazw naprawionych potem; 9 to wartości zmienione ręcznie). Po późniejszych zmianach z 2026-11-06 pełny
+wynik nie jest zapisany w dokumentacji.
+
+**Otwarte** (szczegóły w `docs/TASKS.md`)
+- Oględziny na lampach: PRESELECT (TAKE/COMBINE/LOOK/CAPTURE, fade), MOVE FX, layouty 11–16.
+- Uwagi z 2026-11-06 niezrealizowane lub niepotwierdzone: POS przez `Goto` zamiast `Go+` (w kodzie nadal `Go+`),
+  kompaktowy blok GOBO, przeróbka PRESELECT według wcześniejszego rozwiązania operatora, poprawa efektów i grafik
+  MOVE FX.
+- Przegląd kodu `docs/REVIEW_2026-11-06.md`: poprawki #3, #7, #9 zrobione; pozostałe punkty opisane tam.
+- `docs/PROJECT_OVERVIEW.md` i `docs/BUILD_AND_TEST.md` są częściowo nieaktualne (liczba sekcji i testów, zakres
+  trybów).
+
+## 0. Stan na koniec sesji 2026-10-13 (historyczny)
 
 **Działa i jest zweryfikowane na MA3 (2.4.2.2 onPC):**
 - **Sekcje** (`src/ABE_Showfile/Sections/`): 11 sekcji, Build All `sections=11 executed=585 failed=0`, ponowny przebieg
@@ -84,7 +120,7 @@ Pełna mapa z podziałem read-only / zapisujące: `docs/BUILD_AND_TEST.md`.
 7. **Sprzątanie kodu:** ~~~600 z 1055 linii `plugin.ts` to funkcje `Test*`/`Debug*`~~ — wydzielone do `src/ABE_Showfile/Debug/` (ABE-T01); `plugin.ts` zawiera tylko `Main`, dispatch `ABE_Debug` i `export = [Main]`.
 8. **`grandma3-mcp.js`** — narzędzie deweloperskie z zakodowanymi ścieżkami lokalnymi; niepodłączone do builda.
 
-## 3. Aktualnie rozwijane: generator Beam
+## 3. Generator Beam (historyczne, stan 2026-10-10)
 
 Branch `fix/beam-preset-generator` — ostatnie 10 commitów:
 
@@ -111,7 +147,7 @@ Wykluczenie `Shutter1` z generatora Beam zostało **potwierdzone przez użytkown
 
 ## 4. Znane problemy i hipotezy
 
-1. **Martwe stałe numeracji Beam** — `PRESET_BEAM_ZOOM_NARROW=100` ... `PRESET_BEAM_STROBE_FULL=116`
+1. **(Rozwiązane, D24 — stałe usunięte.) Martwe stałe numeracji Beam** — `PRESET_BEAM_ZOOM_NARROW=100` ... `PRESET_BEAM_STROBE_FULL=116`
    w `Presets/Numbers.ts:58-74` nie są używane nigdzie poza definicją (grep potwierdza).
    Generator startuje od `PRESET_BEAM_EFFECT_START = 0`. `[FAKT]` że są nieużywane;
    `[HIPOTEZA]` że to pozostałość po starszym schemacie numeracji — do usunięcia lub przywrócenia.

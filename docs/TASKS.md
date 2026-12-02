@@ -1,6 +1,9 @@
 # TASKS — kolejka zadań ABE Showfile Framework
 
-> Kolejka zadań dla automatycznej pętli rozwoju. Stan na 2026-10-15, branch `review/opencode-full-state`.
+> Kolejka zadań dla automatycznej pętli rozwoju. Przegląd 2026-12-02: kod opisanych zadań jest w `main`
+> (merge `9b7e672`); dopiski „niezacommitowane” w starszych wpisach są historyczne. Statusy dotyczące konsoli
+> nie były ponownie sprawdzane. `MORNING_CHECKLIST.md`, `NIGHT_LOG.md`, `PRESELECT_ANALYSIS.md` i
+> `REGRESSION_LAST.md` to pliki lokalne, nieobecne w repozytorium.
 > Statusy: `TODO` / `IN_PROGRESS` / `BLOCKED` / `WAITING-DECISION` / `WAITING-MA3` / `DONE`.
 > Bramka obowiązkowa po każdej zmianie kodu: `npm run typecheck` → `npm run build` (patrz `docs/BUILD_AND_TEST.md`).
 
@@ -14,7 +17,7 @@
 5. Nie zmieniaj logiki ABE poza zakresem zadania; nie nadpisuj zmian użytkownika
    (`.gitignore`, `plugins/ABE_Showfile/*`, `copilot-instructions.md`).
 
-## Kontekst (stan na 2026-10-10)
+## Kontekst (historyczny, stan na 2026-10-10; aktualny stan: `CURRENT_STATUS.md`)
 
 - `typecheck` i `build` przechodzą; `package` wymaga zgody użytkownika (operacja destrukcyjna).
 - Generatory presetów rozwijane modułowo (`Presets/*.ts`); wymagania: R1–R4 (`docs/REQUIREMENTS.md`).
@@ -221,7 +224,7 @@ Zakończone zadania (7) przeniesione do [TASKS-archive.md](TASKS-archive.md).
 
 ## Backlog (wstrzymane — wymagają decyzji użytkownika, nie są wymaganiami)
 
-- **Color:** nie jest zatwierdzonym wymaganiem (brak w R1–R4); do planowania dopiero po decyzji użytkownika.
+- **Color:** (nieaktualne) zatwierdzony jako R5 i zaimplementowany (D22, ABE-T08, ABE-T16–T18).
 - **O1 (`docs/REQUIREMENTS.md`):** przeznaczenie nieużywanego poolu presetów 4.x.
 - **O2 (`docs/REQUIREMENTS.md`):** schemat nazw presetów a typ fixture (`GetFixtureLabel` używa nazwy strefy).
 - **ABE_Debug 19–31:** strefy/fixtury zakodowane na stałe w funkcjach testowych — parametryzacja do rozważenia.
@@ -303,6 +306,7 @@ Zakończone zadania (7) przeniesione do [TASKS-archive.md](TASKS-archive.md).
 - **Ikony POS (2026-11-05):** `FxIcons.ts` (GetPosIcons, ImportPosIcons, numeracja 3.941+, appearances 700+), `PosLayout.ExecutePosAppearances`, kafelki bez nazw. Mapa ikon: `docs/ICONS.md`. Braki: ikona X i BACKLIGHT (zamienniki). [TEST] oko użytkownika; MA3: sekcja NIE zweryfikowana po poprawce (zob. raport sesji).
 
 ### ABE-T26 — Tryb PRESELECT + GO (nowe, z prośby użytkownika 2026-11-05) — TODO
+- Uwaga 2026-12-02: tryb PRESELECT zbudowano jako ABE-T26b (WAITING-USER). Wpis poniżej to wcześniejsze ustalenia; zob. też „Uwagi z 2026-11-06” na końcu pliku.
 - Dwa tryby globalne dla wszystkich presetów (kolor, efekty, POS): **NATYCHMIAST** (klik od razu włącza, jak teraz) albo **PRESELECT**: klik tylko zaznacza (kolejka), przycisk GO odpala wszystko naraz z FADE. Bezpośredni wybór wysokości przez `Goto Sequence N Cue c`.
 - Do ustalenia: czy MA3 ma natywne „załaduj bez odpalenia” (nie zakładać); najpewniej kolejka w pluginie + jedna linia komend po GO. [TEST]
 - [FAKT 2026-11-05] MA3 ma natywne `Load Sequence N Cue c` + `Go+ Loaded` (jedna komenda odpala wszystkie załadowane naraz), zob. GRANDMA3_REFERENCE 11.1. Zostaje do zaprojektowania: kafelki sekwencji w layoucie wołają Go+ bezpośrednio, więc PRESELECT wymaga przycisków-makr (`Load ...`) albo przełącznika trybu; `Goto Sequence N Cue c` dla bezpośredniego wyboru wysokości. [TEST] fade przy Go+ Loaded.
@@ -312,12 +316,14 @@ Zakończone zadania (7) przeniesione do [TASKS-archive.md](TASKS-archive.md).
 - Stary show jako źródło MOVE FX: `reference/old-show/layouts/all_layouts.xml` (layout „PFX": per grupa wiersz [grupa][makro MATricks][10 sekwencji „Group B PFX n"][makro OFF]) i `gma3_library/datapools/sequences/ABE_TEST_all_sequences.xml`. 10 efektów (Circle, Eight, Pan Sine, Tilt Sine, Pan Snap, Tilt Snap, Tilt+ Sine, FlyIn, FlyOut + stop) to phasery Pan/Tilt z `RelPreset` z puli „FX Generic" (np. `01 Circle`, `02 Eight`, `07 Tilt+ Sine`). W MA3 2.5 FX Generic odpadł (zob. migracja 2.5), więc MOVE FX trzeba odtworzyć jako receptury phasera na GRID (jak `EffectRecipes.ts`), a nie importem.
 
 ### ABE-T25 — MOVE FX = layout 14 POS FX (2026-11-05) — kod gotowy, NIE wdrożone
+- Uwaga 2026-12-02: nagłówek jest nieaktualny — ABE-T27c [FAKT] opisuje późniejsze uruchomienie `fx_move` i `layout_move_fx` na konsoli (numeracja przeniesiona na +700, nie +600). Ocena na lampach nadal otwarta.
 - **Zrobione (kod + testy, bez deployu):** 9 efektów Pan/Tilt jako receptury phasera na GRID strefy (jak DIM/COL FX): Circle (Shape 14), Eight (16), Pan Sine (1), Tilt Sine (1), Pan Snap (5), Tilt Snap (5), Tilt+ Sine (18 Relative Sine), Fly In (20), Fly Out (19). Kroki: Pan = Preset 2.23 -> 2.24 (referencje Pan), Tilt = 2.1 -> 2.3 (STRAIGHT LOW/UP); Circle/Eight/Fly na referencjach Pan. Numeracja: sekwencje `start+600+slot` (601–609), makra STOP `300+id*10+4`, STOP ALL 303, Master 3.3 "MOVE FX", layout 14 "POS FX" (rodzina POSFX `implemented: true`). Wiersze = strefy z Pan+Tilt (jak POS). Fade layoutu 14 podpięty (`ResolveCueFade` / `BuildCueFadeCommands` na Cue 1). Brak makra FX EDIT i przełącznika dimmera.
 - **Kod:** `Presets/MoveFx.ts` (kształty, plan, komendy, executor), `Presets/MoveFxLayout.ts` (config `MOVE_FX_LAYOUT`, plan/diff przez silnik `FxLayout`), `Sections/MoveFxLayouts.ts` (sekcje `fx_move`, `layout_move_fx`), stałe w `Numbers.ts`, klucze ikon w `FxIcons.ts`, `Builtin.ts` (rejestracja). Testy: `tests/unit/move-fx.test.ts`.
 - **[HIPOTEZA]/[TEST] na konsoli:** czy Circle/Eight ruszają też Tilt przy krokach Pan (inaczej zmienić kroki na parę presetów z Pan+Tilt); kierunek Fly In/Out (19/20); Relative Sine jako "Tilt+ Sine"; kroki Tilt 2.1->2.3 faktycznie różnią się Tilt; `OffWhenOverridden` między efektami strefy; amplituda/prędkość (30 BPM, snap 60). Stary show miał też warianty "unison" (faza 180 dla wszystkich) — pominięte (9 efektów z listy użytkownika). Ikony Circle/Eight/Fly: domyślna (STEP4).
 
 ### ABE-T24 — Layout BEAM/OPT (15) — 2026-11-05
 - **Status:** IN_PROGRESS — kod + testy gotowe (118/118, typecheck czysty); NIE wdrożone, NIE sprawdzone na MA3.
+- Uwaga 2026-12-02: ABE-T27c i `USER_GUIDE.md` sugerują, że layout 15 został później zbudowany, ale brak zapisanego wyniku `layout_opt` run/verify — do potwierdzenia na konsoli.
 - **Ustalone z kodu [FAKT]:** presety optyki są LOKALNE dla strefy, nie globalne jak Dimmer/Position/Color: Gobo `Store Preset 3.<zone.start+i>` (`Gobo.ts`), Beam `5.<zone.start+offset>` (`Beam.ts`), Zoom/Focus `6.<zone.start+offset>` (`Focus.ts`); liczba i kolejność zależą od channel setów typu lampy. Strobe nie ma presetów (tylko plan, T03/T04) — poza layoutem.
 - **Zrobione:** wiersz = strefa (filtr macierzy T21, kolumna BEAM/OPT, `OPT` `implemented: true`), kafelek 50x50 na każdy istniejący preset (kolejność Gobo -> Beam -> Zoom, max 99). Kafelek = jednocue'owa sekwencja `start+600+slot` (grupa MASTER strefy + `Assign Preset <pula>.<nr>`, `OffWhenOverridden`, Priority Lowest, jak singiel POS); Go+ z layoutu. Placeholdery (pusta komenda wartości: Iris, rotacje pryzmatu/gobo, Focus) bez kafelka. Fade: `ResolveCueFade(15, ...)` + `BuildCueFadeCommands` (T26).
 - **Ikony:** zoom narrow/mid/wide, prism, frost (+light/medium) z biblioteki tsz_* (obrazy 3.961+, wyglądy off 801+/on 851+). Gobo: ikona po nazwie (patrz Dodane), inaczej domyślna + nazwa; wygląd tsz_gobo* to rysunek konkretnego slotu, więc dopasowanie jest [HIPOTEZA].
@@ -339,3 +345,8 @@ Zakończone zadania (7) przeniesione do [TASKS-archive.md](TASKS-archive.md).
 - **Niesprawdzone:** czy jest inny sposób ustawienia Goto (właściwość samej sekwencji, edytor, `>>>`/`<<<` = Next/Prev?). Stary show NIE był oglądany: `C:\ProgramData\MALightingTechnology\gma3_2.4.2\shared\shows\Show_do_inspiracji.show` (zapis 2.4.2; `LoadShow` na deny-liście mostu — użytkownik ładuje ręcznie, po zapisaniu obecnego).
 - **Plan na nową sesję:** (1) użytkownik zapisuje ABE i ładuje `Show_do_inspiracji`; odczyt layoutów POS/GOBO i makr starego show (Action, ASSIGNTYPE, OBJECT, komendy makr, przez `ma3_inspect`/Dump); (2) gdy nie ma natywnego Goto: kafelek-makro `Goto Sequence N Cue k` (wzorzec `GotoLine`, `Preselect.ts:77`), wygląd stanu przez `Assign Appearance` (§11, linia 439); (3) PRESELECT (`PreselectLayout.ts:48-51` lustruje kafelki SEQUENCE) obsłużyć lub jawnie wyłączyć dla kafelków POS; (4) GOBO: rozdzielić `Gobo1`/`Gobo2` w `Gobo.ts`, usunąć gobo z layoutu 15, sekwencje na +800. Plan: `~/.claude/plans/warm-exploring-thimble.md`.
 - **Stan kodu:** `Debug/LayoutProbe.ts` zmieniony (tryb 44: zrzut elementów layoutu 13; `ProbeActionValues` eksportowana, już nie wołana). Wdrożone do MA3, `ABE_Debug=0`. Niezacommitowane.
+
+
+### Uwagi z 2026-11-06 (po nocnej sesji) — dopisane 2026-12-02
+- Uwagi operatora; statusy WAITING-USER powyżej nie oznaczają, że funkcja działa zgodnie z oczekiwaniem: (1) POS: kafelek ma robić `Goto` na cue (zob. ABE-T30 POS; w kodzie nadal `Go+`); (2) GOBO: kompaktowy blok wydzielony z layoutu 15; (3) PRESELECT: do przerobienia według wcześniejszego rozwiązania operatora (capture/clear/combine/swap/take, impact looki; wygląd wskaźnika trybu dowolny); (4) MOVE FX: efekty i grafiki do poprawy.
+- Numer ABE-T30 występuje dwa razy (dokumentacja `USER_GUIDE.md` oraz POS Goto + GOBO).

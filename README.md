@@ -1,6 +1,6 @@
 # ABE (Adaptive Busking Engine)
 
-ABE is a grandMA3 plugin that generates and maintains the structure of a showfile for an existing, manually patched lighting rig: groups, presets (dimmer, colour, position, gobo, beam, focus/zoom), position macros and an object registry. Every generation is idempotent and can be verified from the console.
+ABE is a grandMA3 plugin that generates and maintains the structure of a showfile for an existing, manually patched lighting rig: groups, presets (dimmer, colour, position, gobo, beam, focus/zoom), position macros and an object registry. It also builds the busking layer on top of them: a configurable colour palette and picker, dimmer, colour and movement effects, operator layouts and a preselect mode. Generated objects can be verified from the console; see the status section for what has been checked on a real system.
 
 The plugin is written in **TypeScript** and compiled to Lua with [TypeScriptToLua](https://typescripttolua.github.io/). It runs inside grandMA3 (onPC or console).
 
@@ -21,7 +21,7 @@ Source layout (`src/ABE_Showfile/`): `Core/` (zones, registry, numbering), `Fixt
 
 ## Status
 
-Work in progress (version `0.1.0`). The project was developed against grandMA3 2.4.2.2 and is being migrated to 2.5; see [`docs/CURRENT_STATUS.md`](docs/CURRENT_STATUS.md) for what is verified on a real grandMA3 and what is still open. Statements in the docs are tagged `[FAKT]` (confirmed), `[HIPOTEZA]` (unverified) or `[TEST]` (needs a check on the console).
+Work in progress (version `0.1.0`). The project was started on grandMA3 2.4.2.2; later console checks were made on onPC 2.5.1.1, while `package.json` and the plugin XML still declare 2.4.2.2. Several features (preselect, movement effects, newer layouts) have not yet been confirmed on real fixtures. See [`docs/CURRENT_STATUS.md`](docs/CURRENT_STATUS.md) for what is verified on a real grandMA3 and what is still open. Statements in the docs are tagged `[FAKT]` (confirmed), `[HIPOTEZA]` (unverified) or `[TEST]` (needs a check on the console).
 
 ## Tests
 
@@ -53,7 +53,10 @@ Most of the project documentation is written in Polish.
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | confirmed design decisions (see also [`docs/DECISIONS_ARCHITECTURE.md`](docs/DECISIONS_ARCHITECTURE.md)) |
 | [`docs/BUILD_AND_TEST.md`](docs/BUILD_AND_TEST.md) | build, packaging, debug modes |
 | [`docs/GRANDMA3_REFERENCE.md`](docs/GRANDMA3_REFERENCE.md) | verified grandMA3 API behaviour and Lua/TSTL pitfalls |
-| [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md), [`docs/TASKS.md`](docs/TASKS.md) | requirements and task queue |
+| [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md), [`docs/TASKS.md`](docs/TASKS.md) | requirements and task queue (finished early tasks: [`docs/TASKS-archive.md`](docs/TASKS-archive.md)) |
+| [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | short operator guide: building, layouts, preselect, fade |
+| [`docs/NUMBERING_CHECK.md`](docs/NUMBERING_CHECK.md), [`docs/ICONS.md`](docs/ICONS.md) | object numbering check, icon map |
+| [`docs/REVIEW_2026-11-06.md`](docs/REVIEW_2026-11-06.md) | code review notes and open findings |
 | [`docs/EFFECTS_DESIGN.md`](docs/EFFECTS_DESIGN.md) | design of colour and movement effects |
 
 `tools/ma3-bridge/` contains a small development bridge (MCP server plus Lua handler) used to deploy the plugin to a running grandMA3 and read its state.
