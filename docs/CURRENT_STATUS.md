@@ -4,6 +4,21 @@
 > (2026-10-10 i 2026-10-13), uzupełniany punktowo; przy rozbieżności obowiązuje sekcja z 2026-12-02.
 > `[FAKT]` — potwierdzone w kodzie; `[HIPOTEZA]` — niezweryfikowane; `[TEST]` — wymaga sprawdzenia na konsoli MA3.
 
+## Stan na 2026-12-09 (weryfikacja w sandboxie Linux, bez konsoli)
+
+**Cel wpisu:** zapisać wynik kontroli, którą da się powtórzyć bez grandMA3, żeby kolejna sesja miała punkt odniesienia.
+
+| Kontrola | Wynik 2026-12-09 | Uwagi |
+|---|---|---|
+| `npm install` | OK (Node 24.22.1, npm 10.9.9) | świeży klon repo publicznego |
+| `npx tsc --noEmit` | kod 0 | bez błędów |
+| `npm run test` | 142/142, 0 błędów | w dokumentacji z 2026-12-02 było 148/148; różnica 6 testów do wyjaśnienia |
+| `npm run build` (tstl) | kod 0, `dist/` 1,1 MB | |
+| `npm run package` | nie uruchamiane | wymaga `plugins/ABE_Showfile`, decyzja o pakowaniu osobno |
+| Bramki `[TEST]` na konsoli | bez zmian | 25 wystąpień w `docs/`, lista w `docs/BUILD_AND_TEST.md` |
+
+**Wnioski:** kod źródłowy jest w stanie, który kompiluje się i przechodzi testy jednostkowe bez konsoli. Cały pozostały zakres albo wymaga decyzji użytkownika (ABE-T03), albo sprawdzenia na grandMA3 (bramki `[TEST]`, oględziny layoutów, PRESELECT, MOVE FX).
+
 ## Stan na 2026-12-02 (przegląd kodu i dokumentacji, bez konsoli)
 
 **Repozytorium i kontrole**
